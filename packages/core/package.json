@@ -30,6 +30,9 @@
     "test": "vitest run",
     "clean": "rm -rf dist *.tsbuildinfo"
   },
+  "dependencies": {
+    "@pen/types": "workspace:*"
+  },
   "devDependencies": {
     "tsup": "^8.4.0",
     "typescript": "^5.7.3",
