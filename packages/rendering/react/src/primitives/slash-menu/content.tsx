@@ -1,19 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
-import type { Editor } from "@pen/types";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContext } from "../../context/editorContext";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { composeRefs } from "../../utils/composeRefs";
 import { isDevelopmentEnvironment } from "../../utils/environment";
+import {
+	resolveAnchoredMenuPosition,
+	type AnchoredMenuPosition,
+	type MenuPlacementSide,
+} from "../../utils/menuPosition";
 import { useSlashMenuContext } from "./root";
 
-type Side = "top" | "bottom";
-
-interface SlashMenuPosition {
-	top: number;
-	left: number;
-	maxHeight: number;
-	side: Side;
-}
+type Side = MenuPlacementSide;
+type SlashMenuPosition = AnchoredMenuPosition;
 
 export interface SlashMenuContentProps extends AsChildProps {
 	/**
@@ -21,7 +19,7 @@ export interface SlashMenuContentProps extends AsChildProps {
 	 * @default "bottom"
 	 */
 	side?: Side;
-	/** Horizontal offset in px from the caret. @default 14 */
+	/** Horizontal offset in px from the trigger token. @default 0 */
 	alignOffset?: number;
 	/** Gap in px between the caret and menu. @default 10 */
 	sideOffset?: number;
@@ -34,7 +32,7 @@ export interface SlashMenuContentProps extends AsChildProps {
 
 export function SlashMenuContent(props: SlashMenuContentProps) {
 	const {
-		alignOffset = 14,
+		alignOffset = 0,
 		minHeight = 120,
 		ref,
 		side: preferredSide = "bottom",
@@ -50,45 +48,48 @@ export function SlashMenuContent(props: SlashMenuContentProps) {
 		open,
 		query,
 		selectedIndex,
+		target,
 	} = useSlashMenuContext();
 	const editor = controllerEditor ?? editorContext?.editor;
 	const contentRef = useRef<HTMLElement | null>(null);
 	const [position, setPosition] = useState<SlashMenuPosition | null>(null);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!open || !editor) {
 			setPosition(null);
 			return;
 		}
 
 		let frame = 0;
-		const syncPosition = () => {
+		const updatePosition = () => {
+			setPosition(
+				resolveAnchoredMenuPosition({
+					alignOffset,
+					editor,
+					element: contentRef.current,
+					minHeight,
+					preferredSide,
+					sideOffset,
+					target: target ?? null,
+					viewportPadding,
+				}),
+			);
+		};
+		const schedulePosition = () => {
 			window.cancelAnimationFrame(frame);
-			frame = window.requestAnimationFrame(() => {
-				setPosition(
-					resolveMenuPosition({
-						alignOffset,
-						editor,
-						element: contentRef.current,
-						minHeight,
-						preferredSide,
-						sideOffset,
-						viewportPadding,
-					}),
-				);
-			});
+			frame = window.requestAnimationFrame(updatePosition);
 		};
 
-		syncPosition();
-		window.addEventListener("resize", syncPosition);
-		window.addEventListener("scroll", syncPosition, true);
-		document.addEventListener("selectionchange", syncPosition);
+		updatePosition();
+		window.addEventListener("resize", schedulePosition);
+		window.addEventListener("scroll", schedulePosition, true);
+		document.addEventListener("selectionchange", schedulePosition);
 
 		return () => {
 			window.cancelAnimationFrame(frame);
-			window.removeEventListener("resize", syncPosition);
-			window.removeEventListener("scroll", syncPosition, true);
-			document.removeEventListener("selectionchange", syncPosition);
+			window.removeEventListener("resize", schedulePosition);
+			window.removeEventListener("scroll", schedulePosition, true);
+			document.removeEventListener("selectionchange", schedulePosition);
 		};
 	}, [
 		alignOffset,
@@ -99,6 +100,9 @@ export function SlashMenuContent(props: SlashMenuContentProps) {
 		preferredSide,
 		query,
 		sideOffset,
+		target?.blockId,
+		target?.endOffset,
+		target?.startOffset,
 		viewportPadding,
 	]);
 
@@ -122,7 +126,9 @@ export function SlashMenuContent(props: SlashMenuContentProps) {
 			contentRef.current?.querySelector<HTMLElement>(
 				"[data-pen-slash-menu-item][data-selected]",
 			);
-		selectedItemElement?.scrollIntoView({ block: "nearest" });
+		if (typeof selectedItemElement?.scrollIntoView === "function") {
+			selectedItemElement.scrollIntoView({ block: "nearest" });
+		}
 	}, [open, items.length, selectedIndex]);
 
 	if (!editor) {
@@ -139,17 +145,14 @@ export function SlashMenuContent(props: SlashMenuContentProps) {
 	const primitiveProps: Record<string, unknown> = {
 		"data-pen-slash-menu-content": "",
 		"data-side": position?.side ?? preferredSide,
+		"data-state": "open",
 		style: {
 			position: "fixed" as const,
-			top: 0,
-			left: 0,
-			transform: position
-				? `translate3d(${Math.round(position.left)}px, ${Math.round(position.top)}px, 0)`
-				: undefined,
+			top: position ? `${Math.round(position.top)}px` : 0,
+			left: position ? `${Math.round(position.left)}px` : 0,
 			maxHeight: position
 				? `${Math.round(position.maxHeight)}px`
 				: undefined,
-			willChange: "transform",
 			zIndex: 60,
 			visibility: position ? ("visible" as const) : ("hidden" as const),
 		},
@@ -160,104 +163,4 @@ export function SlashMenuContent(props: SlashMenuContentProps) {
 		"div",
 		primitiveProps,
 	);
-}
-
-function resolveMenuPosition(options: {
-	alignOffset: number;
-	editor: Editor;
-	element: HTMLElement | null;
-	minHeight: number;
-	preferredSide: Side;
-	sideOffset: number;
-	viewportPadding: number;
-}): SlashMenuPosition | null {
-	const {
-		alignOffset,
-		editor,
-		element,
-		minHeight,
-		preferredSide,
-		sideOffset,
-		viewportPadding,
-	} = options;
-
-	if (typeof window === "undefined") return null;
-
-	const anchorRect = getAnchorRect(editor);
-	if (!anchorRect) return null;
-
-	const elementRect = element?.getBoundingClientRect();
-	const menuWidth = elementRect?.width || 320;
-	const menuHeight = elementRect?.height || minHeight;
-	const viewportWidth = window.innerWidth;
-	const viewportHeight = window.innerHeight;
-
-	let side = preferredSide;
-	let top =
-		side === "top"
-			? anchorRect.top - sideOffset - menuHeight
-			: anchorRect.bottom + sideOffset;
-
-	if (
-		side === "bottom" &&
-		top + menuHeight > viewportHeight - viewportPadding
-	) {
-		side = "top";
-		top = anchorRect.top - sideOffset - menuHeight;
-	}
-
-	if (side === "top" && top < viewportPadding) {
-		side = "bottom";
-		top = anchorRect.bottom + sideOffset;
-	}
-
-	const left = clamp(
-		anchorRect.left - alignOffset,
-		viewportPadding,
-		viewportWidth - menuWidth - viewportPadding,
-	);
-	const availableHeight =
-		side === "bottom"
-			? viewportHeight - top - viewportPadding
-			: anchorRect.top - sideOffset - viewportPadding;
-
-	return {
-		top: Math.max(viewportPadding, top),
-		left,
-		maxHeight: Math.max(minHeight, availableHeight),
-		side,
-	};
-}
-
-function getAnchorRect(editor: Editor): DOMRect | null {
-	if (typeof window === "undefined") return null;
-
-	const domSelection = window.getSelection();
-	if (domSelection?.rangeCount) {
-		const range = domSelection.getRangeAt(0).cloneRange();
-		range.collapse(false);
-		const rect =
-			Array.from(range.getClientRects()).at(-1) ??
-			range.getBoundingClientRect();
-		if (rect.width > 0 || rect.height > 0) {
-			return rect;
-		}
-	}
-
-	const editorSelection = editor.selection;
-	if (editorSelection?.type !== "text") return null;
-
-	const blockElement = document.querySelector<HTMLElement>(
-		`[data-block-id="${escapeCssAttributeValue(editorSelection.anchor.blockId)}"]`,
-	);
-	return blockElement?.getBoundingClientRect() ?? null;
-}
-
-function escapeCssAttributeValue(value: string): string {
-	return value.replace(/["\\]/g, "\\$&");
-}
-
-function clamp(value: number, min: number, max: number) {
-	if (max < min) return min;
-	return Math.min(Math.max(value, min), max);
 }

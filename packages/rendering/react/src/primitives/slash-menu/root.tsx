@@ -109,8 +109,11 @@ function SlashMenuRootContent(props: SlashMenuRootContentProps) {
 			onOpenChange?.(false);
 		},
 		confirm: (index?: number) => {
-			controller.confirm(index);
-			onOpenChange?.(false);
+			const didConfirm = controller.confirm(index);
+			if (didConfirm) {
+				onOpenChange?.(false);
+			}
+			return didConfirm;
 		},
 	};
 	const wrappedStateRef = useRef(wrappedState);
@@ -121,29 +124,52 @@ function SlashMenuRootContent(props: SlashMenuRootContentProps) {
 
 		const handleKeyDown = (event: KeyboardEvent) => {
 			const currentState = wrappedStateRef.current;
+			if (event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
 
 			switch (event.key) {
-				case "ArrowDown":
+				case "ArrowDown": {
 					event.preventDefault();
-					currentState.select(
-						Math.min(
-							currentState.selectedIndex + 1,
-							currentState.items.length - 1,
-						),
-					);
+					event.stopPropagation();
+					const nextIndex =
+						currentState.items.length === 0
+							? 0
+							: (currentState.selectedIndex + 1) %
+								currentState.items.length;
+					wrappedStateRef.current = {
+						...currentState,
+						selectedIndex: nextIndex,
+					};
+					currentState.select(nextIndex);
 					break;
-				case "ArrowUp":
+				}
+				case "ArrowUp": {
 					event.preventDefault();
-					currentState.select(
-						Math.max(currentState.selectedIndex - 1, 0),
-					);
+					event.stopPropagation();
+					const nextIndex =
+						currentState.items.length === 0
+							? 0
+							: (currentState.selectedIndex -
+									1 +
+									currentState.items.length) %
+								currentState.items.length;
+					wrappedStateRef.current = {
+						...currentState,
+						selectedIndex: nextIndex,
+					};
+					currentState.select(nextIndex);
 					break;
+				}
 				case "Enter":
+				case "Tab":
 					event.preventDefault();
-					currentState.confirm();
+					event.stopPropagation();
+					currentState.confirm(currentState.selectedIndex);
 					break;
 				case "Escape":
 					event.preventDefault();
+					event.stopPropagation();
 					currentState.dismiss();
 					break;
 			}
