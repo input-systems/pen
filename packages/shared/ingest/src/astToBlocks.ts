@@ -1,7 +1,11 @@
 import type { BlockImportMatch, MarkdownNode, SchemaRegistry } from "@input/pen-types";
 import { pendingBlocksFromHtmlFragment } from "./htmlBlocks";
 import { collectInlineHtmlContent } from "./htmlInline";
-import { collectInlineContent, processInlineNodes } from "./inlineMarks";
+import {
+  collectInlineContent,
+  processBlockNodes,
+  processInlineNodes,
+} from "./inlineMarks";
 import { parseTable } from "./tableParser";
 import type {
   InlineMark,
@@ -172,7 +176,11 @@ function walkNodes(
         block.type !== "table"
       ) {
         const ctx = { text: "", marks: [] as InlineMark[], offset: 0 };
-        processInlineNodes(node.children, ctx);
+        if (node.type === "blockquote") {
+          processBlockNodes(node.children, ctx);
+        } else {
+          processInlineNodes(node.children, ctx);
+        }
         block.content = ctx.text;
         block.marks = ctx.marks;
       }
@@ -187,22 +195,33 @@ function walkNodes(
     }
 
     if (node.type === "listItem") {
-      const block = listItemToBlock(node as MdastListItem, listIndent);
-      blocks.push(block);
+      const item = node as MdastListItem;
+      blocks.push(listItemToBlock(item, listIndent));
+      walkListItemBody(item, blocks, registry, listIndent, source);
+      continue;
+    }
 
-      if (node.children) {
-        for (const child of node.children) {
-          if (child.type === "list") {
-            walkListItems(
-              child as MdastList,
-              blocks,
-              registry,
-              listIndent + 1,
-              source,
-            );
-          }
-        }
+    if (node.type === "footnoteDefinition") {
+      // No footnote block: keep the definition as literal text (`[^1]: …`).
+      const [first, ...rest] = node.children ?? [];
+      const prefix = `[^${node.label ?? node.identifier ?? ""}]: `;
+      const ctx = {
+        text: prefix,
+        marks: [] as InlineMark[],
+        offset: prefix.length,
+      };
+      if (first?.type === "paragraph") {
+        processInlineNodes(first.children ?? [], ctx);
+      } else if (first) {
+        rest.unshift(first);
       }
+      blocks.push({
+        type: "paragraph",
+        props: {},
+        content: ctx.text,
+        marks: ctx.marks,
+      });
+      walkNodes(rest, blocks, registry, listIndent, source);
       continue;
     }
 
@@ -219,6 +238,7 @@ function walkListItems(
   indent: number,
   source: string,
 ): void {
+  let interrupted = false;
   for (let index = 0; index < listNode.children.length; index += 1) {
     const item = listNode.children[index]!;
     const emptyParagraphCount =
@@ -231,20 +251,40 @@ function walkListItems(
           )
         : 0;
     const block = listItemToBlock(item, indent, listNode, index);
-    if (emptyParagraphCount > 0 && listNode.ordered) {
+    if ((emptyParagraphCount > 0 || interrupted) && listNode.ordered) {
       block.props = {
         ...block.props,
         start: (listNode.start ?? 1) + index,
       };
     }
     blocks.push(block);
-
-    for (const child of item.children ?? []) {
-      if (child.type === "list") {
-        walkListItems(child as MdastList, blocks, registry, indent + 1, source);
-      }
-    }
+    interrupted = walkListItemBody(item, blocks, registry, indent, source);
   }
+}
+
+/**
+ * The item's leading paragraph is its own text (`collectListItemInline`);
+ * every later child — further paragraphs, code, quotes, nested lists — is
+ * walked as blocks one level deeper so none of its text is joined or lost.
+ * Returns whether a non-list block was emitted, which breaks list numbering.
+ */
+function walkListItemBody(
+  item: MdastListItem,
+  blocks: PendingBlock[],
+  registry: SchemaRegistry,
+  indent: number,
+  source: string,
+): boolean {
+  const body = (item.children ?? []).slice(listItemLead(item) ? 1 : 0);
+  walkNodes(body, blocks, registry, indent + 1, source);
+  return body.some((child) => child.type !== "list");
+}
+
+function listItemLead(item: MdastListItem): MdastNode | undefined {
+  const first = item.children?.[0];
+  return first?.type === "paragraph" || first?.type === "heading"
+    ? first
+    : undefined;
 }
 
 type PositionedNode = MdastNode & {
@@ -277,21 +317,14 @@ function appendEmptyParagraphsBetween(
   return count;
 }
 
-/** The item's own inline content; nested lists become their own blocks. */
+/** The item's own inline content: its leading paragraph only. */
 function collectListItemInline(item: MdastListItem): {
   text: string;
   marks: InlineMark[];
   offset: number;
 } {
   const ctx = { text: "", marks: [] as InlineMark[], offset: 0 };
-  const inlineChildren = (item.children ?? []).filter(
-    (child) => child.type !== "list",
-  );
-  for (const child of inlineChildren) {
-    if (child.children) {
-      processInlineNodes(child.children, ctx);
-    }
-  }
+  processInlineNodes(listItemLead(item)?.children ?? [], ctx);
   return ctx;
 }
 

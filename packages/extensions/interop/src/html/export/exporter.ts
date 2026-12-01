@@ -76,7 +76,9 @@ export const htmlExporter: Exporter<string, HtmlExporterExtraOptions> = {
 					serializeMarkupElement(
 						"p",
 						undefined,
-						serializeMarkupText(handle.textContent()),
+						serializeLineBreaksHTML(
+							serializeMarkupText(handle.textContent()),
+						),
 					),
 				);
 				continue;
@@ -102,15 +104,23 @@ function serializeInlineContentHTML(
 	viewMode: HtmlExportViewMode,
 ): string {
 	const deltas = handle.textDeltas();
-	if (!deltas || deltas.length === 0) {
-		return serializeMarkupText(
-			viewMode === "resolved"
-				? handle.textContent({ resolved: true })
-				: handle.textContent(),
-		);
-	}
+	const html =
+		!deltas || deltas.length === 0
+			? serializeMarkupText(
+					viewMode === "resolved"
+						? handle.textContent({ resolved: true })
+						: handle.textContent(),
+				)
+			: serializeDeltasHTML(deltas, editor, viewMode);
+	// Code keeps its newlines verbatim inside <pre>.
+	return editor.schema.resolve(handle.type)?.fieldEditor === "code"
+		? html
+		: serializeLineBreaksHTML(html);
+}
 
-	return serializeDeltasHTML(deltas, editor, viewMode);
+/** A stored "\n" in inline text is a line break, the inverse of `<br>` import. */
+function serializeLineBreaksHTML(html: string): string {
+	return html.replaceAll("\n", "<br>");
 }
 
 function renderTableHTML(
@@ -182,7 +192,9 @@ function serializeTableCellHTML(
 		return "";
 	}
 
-	return serializeDeltasHTML(cell.textDeltas(), editor, viewMode);
+	return serializeLineBreaksHTML(
+		serializeDeltasHTML(cell.textDeltas(), editor, viewMode),
+	);
 }
 
 /**
@@ -262,12 +274,12 @@ function renderListRunHTML(
 		const tag = handle.type === "numberedListItem" ? "ol" : "ul";
 
 		if (stack.length === 0) {
-			html += serializeMarkupOpenTag(tag);
+			html += listOpenTag(tag, handle);
 			stack.push({ tag, indent });
 		} else {
 			let top = stack[stack.length - 1]!;
 			if (indent > top.indent) {
-				html += serializeMarkupOpenTag(tag);
+				html += listOpenTag(tag, handle);
 				stack.push({ tag, indent });
 				top = stack[stack.length - 1]!;
 			} else {
@@ -285,7 +297,7 @@ function renderListRunHTML(
 					if (stack.length > 0) {
 						html += serializeMarkupCloseTag(stack.pop()!.tag);
 					}
-					html += serializeMarkupOpenTag(tag);
+					html += listOpenTag(tag, handle);
 					stack.push({ tag, indent });
 				}
 			}
@@ -302,6 +314,17 @@ function renderListRunHTML(
 	return { html, nextIndex: index };
 }
 
+/** An `<ol>` opened by an item with a `start` other than 1 keeps it. */
+function listOpenTag(tag: "ul" | "ol", first: BlockHandle): string {
+	const start = first.props.start;
+	return serializeMarkupOpenTag(
+		tag,
+		tag === "ol" && typeof start === "number" && start !== 1
+			? { start }
+			: undefined,
+	);
+}
+
 function renderListItemHTML(
 	handle: BlockHandle,
 	editor: Editor,
@@ -311,7 +334,9 @@ function renderListItemHTML(
 	if (!schema?.serialize?.toHTML) {
 		return {
 			openTag: serializeMarkupOpenTag("li"),
-			inner: serializeMarkupText(handle.textContent()),
+			inner: serializeLineBreaksHTML(
+				serializeMarkupText(handle.textContent()),
+			),
 		};
 	}
 

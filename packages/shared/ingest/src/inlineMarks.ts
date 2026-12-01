@@ -61,6 +61,18 @@ export function processInlineNodes(
         break;
       }
 
+      case "break":
+        ctx.text += "\n";
+        ctx.offset += 1;
+        break;
+
+      case "footnoteReference": {
+        const literal = `[^${node.label ?? node.identifier ?? ""}]`;
+        ctx.text += literal;
+        ctx.offset += literal.length;
+        break;
+      }
+
       case "image":
         ctx.text += node.alt ?? "";
         ctx.offset += (node.alt ?? "").length;
@@ -80,6 +92,11 @@ export function processInlineNodes(
           underlineStart = null;
           break;
         }
+        if (/^<br\s*\/?>$/i.test(node.value?.trim() ?? "")) {
+          ctx.text += "\n";
+          ctx.offset += 1;
+          break;
+        }
         const stripped = stripHTMLTags(node.value ?? "");
         ctx.text += stripped;
         ctx.offset += stripped.length;
@@ -94,6 +111,29 @@ export function processInlineNodes(
           ctx.offset += node.value.length;
         }
         break;
+    }
+  }
+}
+
+const BLOCK_CONTAINERS = new Set(["blockquote", "list", "listItem"]);
+
+/**
+ * Flattens block children (a blockquote's paragraphs, nested quotes, code)
+ * into one inline run, one line per block, so no two blocks' text joins.
+ */
+export function processBlockNodes(
+  nodes: MdastNode[],
+  ctx: InlineContext,
+): void {
+  for (const node of nodes) {
+    if (ctx.text.length > 0 && !ctx.text.endsWith("\n")) {
+      ctx.text += "\n";
+      ctx.offset += 1;
+    }
+    if (BLOCK_CONTAINERS.has(node.type)) {
+      processBlockNodes(node.children ?? [], ctx);
+    } else {
+      processInlineNodes([node], ctx);
     }
   }
 }
