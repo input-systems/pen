@@ -9,7 +9,7 @@ Generated from `src/html/export/fidelityTable.ts` and asserted by `src/html/expo
 | block | paragraph | full |  |
 | block | heading | full |  |
 | block | bulletListItem | full |  |
-| block | numberedListItem | degraded | start offset dropped; items wrap in ol |
+| block | numberedListItem | full |  |
 | block | checkListItem | full |  |
 | block | codeBlock | full |  |
 | block | image | degraded | caption dropped; hostile src omitted (SEC1) |
