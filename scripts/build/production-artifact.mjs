@@ -440,7 +440,9 @@ export function stripDiagnosticProsePlugin() {
 export function productionArtifactConfig(options, packageName) {
 	const cache = computeMangleCache(packageName);
 	const names = Object.keys(cache);
-	const escape = (name) => name.replace(/\$/g, "\\$");
+	// Mangle-cache keys are identifiers, but escape every RegExp
+	// metacharacter so the pattern matches each name literally.
+	const escape = (name) => name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 	const mangleProps =
 		names.length > 0
 			? new RegExp(`^(?:${names.map(escape).join("|")})$`)
