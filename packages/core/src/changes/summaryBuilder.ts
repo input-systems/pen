@@ -102,6 +102,7 @@ function buildTextChanges(
 	index: BlockIndexSnapshot,
 ): BlockTextChange[] {
 	const changes: BlockTextChange[] = [];
+	const insertsAtStart: InsertsAtStart = new Map();
 	for (const [blockId, textDeltaList] of delta.textDeltas) {
 		for (const textDelta of textDeltaList) {
 			const logicalLength = logicalLengthForTextDelta(
@@ -112,6 +113,7 @@ function buildTextChanges(
 			const { splices, formatRanges } = textDeltaToSplices(
 				textDelta,
 				logicalLength,
+				insertsAtStart,
 			);
 			if (splices.length === 0 && formatRanges.length === 0) continue;
 			changes.push({ blockId, splices, formatRanges });
@@ -145,10 +147,36 @@ function preCommitLengthFromTextDelta(delta: YTextDelta): number {
 	return length;
 }
 
+/**
+ * One summary's single-splice lists that insert at offset 0, by insert
+ * length. An import names every block with exactly such a list, and
+ * `lastChangeSummary` keeps the summary alive, so blocks whose inserts have
+ * the same length share one frozen list (SCALE4).
+ */
+type InsertsAtStart = Map<number, readonly TextSplice[]>;
+
+function shareInsertAtStart(
+	splices: TextSplice[],
+	insertsAtStart: InsertsAtStart,
+): readonly TextSplice[] {
+	if (splices.length !== 1) return splices;
+	const only = splices[0]!;
+	if (only.from !== 0 || only.to !== 0) return splices;
+	const shared = insertsAtStart.get(only.insertLength);
+	if (shared) return shared;
+	const frozen = Object.freeze([Object.freeze(only)]);
+	insertsAtStart.set(only.insertLength, frozen);
+	return frozen;
+}
+
 function textDeltaToSplices(
 	delta: YTextDelta,
 	_logicalLength: number,
-): { splices: TextSplice[]; formatRanges: { from: number; to: number }[] } {
+	insertsAtStart: InsertsAtStart,
+): {
+	splices: readonly TextSplice[];
+	formatRanges: { from: number; to: number }[];
+} {
 	// One list in delta order: `mergeSplices` sorts by position, and entries
 	// that tie on both ends merge by summing, so the order they arrive in
 	// does not change the result.
@@ -179,7 +207,7 @@ function textDeltaToSplices(
 	}
 
 	return {
-		splices: mergeSplices(splices),
+		splices: shareInsertAtStart(mergeSplices(splices), insertsAtStart),
 		formatRanges: formatRanges.length === 0 ? NO_FORMAT_RANGES : formatRanges,
 	};
 }

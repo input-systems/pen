@@ -18,6 +18,7 @@ import { validateOpProps } from "./validateOpProps";
 import { blockExists, opBlockId } from "./applySharedHelpers";
 import {
 	RootPlacementRun,
+	SkippedDefaultProps,
 	insertBlock,
 	deleteBlock,
 	moveBlock,
@@ -876,6 +877,7 @@ function executeOps(
 					tagStructuralOrigin(pipeline, structural);
 				}
 				const rootRun = new RootPlacementRun(pipeline);
+				const skippedDefaults = new SkippedDefaultProps();
 				for (let index = 0; index < validatedOps.length; index += 1) {
 					const op = validatedOps[index]!;
 					if (!RootPlacementRun.canDefer(op)) flushRootRun(pipeline, rootRun);
@@ -889,7 +891,12 @@ function executeOps(
 							index += formats.length;
 							continue;
 						}
-						const affected = executeSingleOp(pipeline, op, rootRun);
+						const affected = executeSingleOp(
+							pipeline,
+							op,
+							rootRun,
+							skippedDefaults,
+						);
 						affectedBlocks.push(...affected);
 					} catch (err) {
 						emitMalformedOpDiagnostic(pipeline, op, err);
@@ -1118,16 +1125,17 @@ function executeSingleOp(
 	pipeline: ApplyPipelineInternal,
 	op: DocumentOp,
 	rootRun: RootPlacementRun,
+	skippedDefaults: SkippedDefaultProps,
 ): string[] {
 	switch (op.type) {
 		case "insert-block":
-			return insertBlock(pipeline, op, rootRun);
+			return insertBlock(pipeline, op, rootRun, skippedDefaults);
 		case "delete-block":
 			return deleteBlock(pipeline, op);
 		case "move-block":
 			return moveBlock(pipeline, op);
 		case "set-props":
-			return setProps(pipeline, op);
+			return setProps(pipeline, op, skippedDefaults);
 		case "splice-text":
 			return spliceText(pipeline, op);
 		case "format-text":

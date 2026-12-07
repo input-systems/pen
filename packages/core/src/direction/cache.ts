@@ -29,6 +29,12 @@ export type DirectionCache = {
  * were resolved under (a different key clears it, as the resolver does when
  * facet outputs change), and each entry is the number `revision * 2 + rtl`,
  * so a resolved document holds no per-block record (SCALE4).
+ *
+ * The cache keeps the `MAX_DIRECTION_ENTRIES` most recently used blocks: a
+ * renderer re-resolves a block whenever it re-renders it, and the blocks it
+ * re-renders without a revision change (selection and decoration updates)
+ * are the working set around the user, not the whole document. A block that
+ * fell out is resolved again from its text, which is the uncached path.
  */
 export function createDirectionCache(): DirectionCache {
 	const entries = new Map<string, number>();
@@ -44,6 +50,9 @@ export function createDirectionCache(): DirectionCache {
 				entries.delete(blockId);
 				return undefined;
 			}
+			// Most recently used last, so eviction drops the oldest entry.
+			entries.delete(blockId);
+			entries.set(blockId, entry);
 			return entry % 2 === 1 ? "rtl" : "ltr";
 		},
 		set(blockId, revision, direction, facetKey = "") {
@@ -56,7 +65,11 @@ export function createDirectionCache(): DirectionCache {
 				entries.delete(blockId);
 				return;
 			}
+			entries.delete(blockId);
 			entries.set(blockId, encode(revision, direction));
+			if (entries.size > MAX_DIRECTION_ENTRIES) {
+				entries.delete(entries.keys().next().value as string);
+			}
 		},
 		invalidate(blockId) {
 			entries.delete(blockId);
@@ -66,6 +79,9 @@ export function createDirectionCache(): DirectionCache {
 		},
 	};
 }
+
+/** The most blocks the cache holds (SCALE4). */
+export const MAX_DIRECTION_ENTRIES = 1024;
 
 /** Revisions below this encode exactly (`revision * 2 + 1` stays a safe integer). */
 const MAX_REVISION = 2 ** 52;

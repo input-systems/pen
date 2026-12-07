@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createHeadlessEditor } from "../../index";
 import { defaultSchema } from "../../__tests__/fixtures/testSchema";
-import { createDirectionCache } from "../cache";
+import { createDirectionCache, MAX_DIRECTION_ENTRIES } from "../cache";
 import { resolveBlockDirection } from "../resolve";
 
 describe("direction cache DIR1", () => {
@@ -52,5 +52,22 @@ describe("direction cache DIR1", () => {
 		expect(editor.getBlockRevision(blockId)).toBe(revision);
 		expect(resolveBlockDirection(editor, editor.getBlock(blockId)!)).toBe("rtl");
 		await editor.destroy();
+	});
+});
+
+describe("DIR1 cache bound (SCALE4)", () => {
+	it("SCALE4: keeps at most MAX_DIRECTION_ENTRIES blocks and evicts the least recently used", () => {
+		const cache = createDirectionCache();
+		for (let index = 0; index < MAX_DIRECTION_ENTRIES; index += 1) {
+			cache.set(`b${index}`, 1, "ltr");
+		}
+		// Reading b0 makes it the most recent, so the next set evicts b1.
+		expect(cache.get("b0", 1)).toBe("ltr");
+		cache.set("extra", 1, "rtl");
+
+		expect(cache.get("b1", 1)).toBeUndefined();
+		expect(cache.get("b0", 1)).toBe("ltr");
+		expect(cache.get("extra", 1)).toBe("rtl");
+		expect(cache.get(`b${MAX_DIRECTION_ENTRIES - 1}`, 1)).toBe("ltr");
 	});
 });

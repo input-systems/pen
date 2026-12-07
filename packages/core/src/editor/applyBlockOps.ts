@@ -33,6 +33,8 @@ import {
 	resolvePosition,
 } from "./applySharedHelpers";
 
+import { deepEqual } from "../schema/normalize";
+
 type MutableMap = CRDTUnknownMap & { delete(key: string): void };
 
 /**
@@ -110,6 +112,53 @@ export class RootPlacementRun {
 	}
 }
 
+/**
+ * Props an apply's `insert-block` ops did not write because they equal the
+ * inserted type's default (normalization Rule 4 would delete them in the
+ * same transaction). Rule 4 judges a prop against the block's final type,
+ * so when a later op in the apply converts the block, the skipped values
+ * are written back first, and the conversion sees what op-by-op writes
+ * would have stored. Lives for one apply.
+ */
+export class SkippedDefaultProps {
+	private readonly byBlock = new Map<string, Record<string, unknown>>();
+
+	note(blockId: string, key: string, value: unknown): void {
+		let props = this.byBlock.get(blockId);
+		if (!props) {
+			props = {};
+			this.byBlock.set(blockId, props);
+		}
+		props[key] = value;
+	}
+
+	/** Writes the block's skipped props, once, ahead of a type change. */
+	restore(
+		pipeline: ApplyPipelineDocumentAccess,
+		blockId: string,
+		blockMap: MutableMap,
+	): void {
+		const props = this.byBlock.get(blockId);
+		if (!props) return;
+		this.byBlock.delete(blockId);
+		const propsMap = getOrCreateMapProp(pipeline, blockMap, "props");
+		for (const [key, value] of Object.entries(props)) {
+			if (propsMap.get(key) === undefined) propsMap.set(key, value);
+		}
+	}
+}
+
+function isSchemaDefault(
+	schema: { propSchema?: Record<string, unknown> },
+	key: string,
+	value: unknown,
+): boolean {
+	const props = schema.propSchema;
+	if (!props || !Object.prototype.hasOwnProperty.call(props, key)) return false;
+	const defaultValue = (props[key] as { default?: unknown }).default;
+	return defaultValue !== undefined && deepEqual(value, defaultValue);
+}
+
 function isRootPosition(position: Position): boolean {
 	return typeof position !== "object" || !("parent" in position);
 }
@@ -118,6 +167,7 @@ export function insertBlock(
 	pipeline: ApplyPipelineDocumentAccess,
 	op: InsertBlockOp,
 	rootRun?: RootPlacementRun,
+	skippedDefaults?: SkippedDefaultProps,
 ): string[] {
 	const schema = pipeline._registry.resolve(op.blockType);
 	if (!schema) return [];
@@ -133,11 +183,15 @@ export function insertBlock(
 
 	if (op.props && Object.keys(op.props).length > 0) {
 		const propsMap = getOrCreateMapProp(pipeline, blockMap, "props");
-		// Every prop is written, defaults included: Rule 4 strips a default
-		// against the block's final type at the end of the batch, and a later
-		// op in it may change the type (set-props `type`), after which a
-		// skipped write could not be told from one never made.
 		for (const [key, value] of Object.entries(op.props)) {
+			// Normalization Rule 4 deletes a prop equal to its schema default in
+			// this same transaction, so writing it would only leave a tombstone
+			// per block. A later op in the apply may still change the type;
+			// `skippedDefaults` writes the value back before it does.
+			if (skippedDefaults && isSchemaDefault(schema, key, value)) {
+				skippedDefaults.note(op.blockId, key, value);
+				continue;
+			}
 			propsMap.set(key, value);
 		}
 	}
@@ -250,7 +304,8 @@ function convertBlock(
 	pipeline: ApplyPipelineDocumentAccess,
 	blockId: string,
 	newType: string,
-	newProps?: Record<string, unknown>,
+	newProps: Record<string, unknown> | undefined,
+	skippedDefaults: SkippedDefaultProps | undefined,
 ): string[] {
 	const blockMap = getMutableBlockMap(pipeline, blockId);
 	if (!blockMap) return [];
@@ -260,6 +315,7 @@ function convertBlock(
 	const newSchema = pipeline._registry.resolve(newType);
 	if (!newSchema) return [];
 
+	skippedDefaults?.restore(pipeline, blockId, blockMap);
 	blockMap.set("type", newType);
 
 	const propsMap = getMapProp(blockMap, "props");
@@ -358,6 +414,7 @@ function applyLayoutReplacement(
 export function setProps(
 	pipeline: ApplyPipelineDocumentAccess,
 	op: SetPropsOp,
+	skippedDefaults?: SkippedDefaultProps,
 ): string[] {
 	const blockMap = getMutableBlockMap(pipeline, op.blockId);
 	if (!blockMap) return [];
@@ -380,7 +437,7 @@ export function setProps(
 				newProps[key] = value;
 			}
 		}
-		convertBlock(pipeline, op.blockId, nextType, newProps);
+		convertBlock(pipeline, op.blockId, nextType, newProps, skippedDefaults);
 		const propsMap = getOrCreateMapProp(pipeline, blockMap, "props");
 		for (const [key, value] of Object.entries(regular)) {
 			if (value === null) {

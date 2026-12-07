@@ -23,6 +23,7 @@ import { getRootBlockIds } from "../utils/parentIdTree";
 import { arraysEqual } from "../utils/arraysEqual";
 import {
 	buildCommitSlice,
+	SharedCommitSlices,
 	buildFieldSlice,
 	buildListSlice,
 	buildSelectionSlice,
@@ -152,6 +153,8 @@ export function createBlockNotifier(
 
 class BlockNotifierImpl implements BlockNotifier {
 	private readonly _entries = new Map<string, Entry>();
+	/** Equal commit slices, and equal props of one block type, share one object across snapshots (SCALE4). */
+	private readonly _sharedCommitSlices = new SharedCommitSlices();
 	private readonly _changeSubscribers = new Set<(blockIds: readonly string[]) => void>();
 	private readonly _documentSubscribers = new Set<() => void>();
 	private readonly _surfaceSubscribers = new Set<() => void>();
@@ -971,12 +974,22 @@ class BlockNotifierImpl implements BlockNotifier {
 	// ── Snapshots and delivery ───────────────────────────────
 
 	/**
-	 * The context first reads build snapshots in, shared until the next
-	 * structural commit, so a mount walks each list run once rather than once
-	 * per item. Reads attach first, so commits invalidate it.
+	 * The context first reads build snapshots in, shared by the reads of one
+	 * turn until a structural commit, so a mount walks each list run once
+	 * rather than once per item. Reads attach first, so commits invalidate it.
 	 */
 	private _readContext(): EventContext {
-		this._sharedReadContext ??= newContext(false, true);
+		if (!this._sharedReadContext) {
+			const context = newContext(false, true);
+			this._sharedReadContext = context;
+			// SCALE4: the reads that share it run in one turn (a mount reads
+			// every block synchronously), so it is dropped at the end of that
+			// turn rather than kept, holding every list run's semantics,
+			// until the next structural commit.
+			queueMicrotask(() => {
+				if (this._sharedReadContext === context) this._sharedReadContext = null;
+			});
+		}
 		return this._sharedReadContext;
 	}
 
@@ -999,7 +1012,7 @@ class BlockNotifierImpl implements BlockNotifier {
 	private _buildSnapshot(blockId: string, entry: Entry, context: EventContext): BlockSnapshot {
 		const previous = entry.snapshot as BlockSnapshot | undefined;
 		const editor = this._editor;
-		const commit = buildCommitSlice(editor, blockId, entry.lastCommit, previous?.commit);
+		const commit = buildCommitSlice(editor, blockId, entry.lastCommit, previous?.commit, this._sharedCommitSlices);
 		const document = this.getDocumentSnapshot();
 		const next: BlockSnapshot = {
 			blockId,

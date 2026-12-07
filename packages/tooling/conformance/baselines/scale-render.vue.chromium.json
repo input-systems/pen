@@ -59,7 +59,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 27,
 				"scan.blocksMapIterations": 1049,
-				"scan.blocksMapReads": 31459,
+				"scan.blocksMapReads": 31460,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 3055,
@@ -163,7 +163,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 3,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 168,
+				"scan.blocksMapReads": 169,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 21,
@@ -184,7 +184,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 3,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 373,
+				"scan.blocksMapReads": 374,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 21,
@@ -202,7 +202,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 2,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 152,
+				"scan.blocksMapReads": 154,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 7,
@@ -222,7 +222,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 135,
 				"scan.blocksMapIterations": 5245,
-				"scan.blocksMapReads": 157279,
+				"scan.blocksMapReads": 157284,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 15275,
@@ -326,7 +326,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 3,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 168,
+				"scan.blocksMapReads": 169,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 21,
@@ -347,7 +347,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 3,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 373,
+				"scan.blocksMapReads": 374,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 21,
@@ -365,7 +365,7 @@
 				"render.contentRenders": 1,
 				"scan.blockOrderReads": 2,
 				"scan.blocksMapIterations": 0,
-				"scan.blocksMapReads": 152,
+				"scan.blocksMapReads": 154,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 7,
@@ -1430,6 +1430,26 @@
 			"date": "2026-12-07",
 			"reason": "Round-3 stack: direction on mount without editor.internals and one type read per update (R3-O1), one caret anchor and fewer per-key reads (R3-T2), and the rest of the round-3 open/memory work lower per-action block-map reads (SCALE2, SCALE6); every changed count is at or below the previous baseline",
 			"moved": []
+		},
+		{
+			"date": "2026-12-07",
+			"reason": "The normalize pass index reads block liveness from doc.blocks instead of a mirrored Set (SCALE4): one or two constant blocks-map reads per structural commit, independent of size.",
+			"moved": [
+				"vue/scale-1k/mount/scan.blocksMapReads: 31460 !== 31459",
+				"vue/scale-1k/enterParagraph/scan.blocksMapReads: 169 !== 168",
+				"vue/scale-1k/enterNumbered/scan.blocksMapReads: 374 !== 373",
+				"vue/scale-1k/remoteInsert/scan.blocksMapReads: 154 !== 152"
+			]
+		},
+		{
+			"date": "2026-12-07",
+			"reason": "The normalize pass index reads block liveness from doc.blocks instead of a mirrored Set (SCALE4): one or two constant blocks-map reads per structural commit, independent of size.",
+			"moved": [
+				"vue/scale-5k/mount/scan.blocksMapReads: 157284 !== 157279",
+				"vue/scale-5k/enterParagraph/scan.blocksMapReads: 169 !== 168",
+				"vue/scale-5k/enterNumbered/scan.blocksMapReads: 374 !== 373",
+				"vue/scale-5k/remoteInsert/scan.blocksMapReads: 154 !== 152"
+			]
 		}
 	]
 }
