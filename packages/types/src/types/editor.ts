@@ -342,6 +342,7 @@ export interface InlineCompletionController {
 
 // ── Editor Interface ────────────────────────────────────────
 
+/** Buffered writer `editor.openTextStream` returns; each flush is one `source: "stream"` commit (ST1). */
 export interface TextStreamWriter {
 	append(text: string, marks?: Record<string, unknown>): void;
 	splice(from: number, to: number, text: string): void;
@@ -359,6 +360,7 @@ export interface BeforeApplyHookOptions {
 	skipOrigins?: readonly OpOriginType[];
 }
 
+/** Options for `editor.openTextStream`: the stream's origin, flush cadence, and whether normalization waits for `close()` (ST3). */
 export interface OpenTextStreamOptions {
 	origin: OpOrigin;
 	flushIntervalMs?: number;
@@ -367,6 +369,13 @@ export interface OpenTextStreamOptions {
 
 export interface Editor {
 	apply(ops: DocumentOp[], options?: ApplyOptions): void;
+	/**
+	 * Opens a streaming writer at the end of the target block (ST1–ST4). The
+	 * writer comes from `textStreamExtension()`, which `aiPreset()` and
+	 * `deltaStreamExtension()` include; without it this emits
+	 * `text-stream-unavailable` and returns a writer that drops every write
+	 * (ST10).
+	 */
 	openTextStream(
 		target: { blockId: string },
 		options: OpenTextStreamOptions,

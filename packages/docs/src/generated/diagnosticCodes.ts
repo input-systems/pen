@@ -425,4 +425,9 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 		levels: ["error", "warn"],
 		sources: ["extensions/ai/src/stream/processStream.ts"],
 	},
+	{
+		code: "text-stream-unavailable",
+		levels: ["warn"],
+		sources: ["core/src/editor/editor.ts"],
+	},
 ];

@@ -123,9 +123,9 @@
     {
       "name": "@input/pen",
       "path": "packages/pen/dist/index.mjs",
-      "baselineBytes": 2716,
-      "limitBytes": 2716,
-      "note": "Re-recorded baseline 2026-08-27 (API1 starter defaulting). createEditor and createHeadlessEditor became wrappers that default an omitted preset to defaultPreset(), so the entry now bundles the core constructor imports instead of re-export statements. 2299 \u2192 2716."
+      "baselineBytes": 3024,
+      "limitBytes": 3024,
+      "note": "Re-recorded baseline 2026-12-07 (ST10, ST7, R8, API1). The aiPreset() smoothStream option (ST7), htmlClipboardExtension() (R8), and the defaultPreset()/aiPreset() split (API1) took the entry from 2716 to 2980; aiPreset() installing textStreamExtension() adds 44 B (ST10). 2716 \u2192 3024."
     },
     {
       "name": "@input/pen-react",

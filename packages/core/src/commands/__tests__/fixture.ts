@@ -1,5 +1,6 @@
 import type {
 	Editor,
+	Extension,
 	FacetProvider,
 	InlineSchema,
 } from "@input/pen-types";
@@ -192,9 +193,13 @@ export interface TestBlockSpec {
 	readonly props?: Record<string, unknown>;
 }
 
-export function createCommandEditor(blocks: readonly TestBlockSpec[]): Editor {
+export function createCommandEditor(
+	blocks: readonly TestBlockSpec[],
+	extensions: readonly Extension[] = [],
+): Editor {
 	const editor = createHeadlessEditor({
 		schema: createCommandTestSchema(),
+		extensions: [...extensions],
 	});
 	const initial = editor.firstBlock();
 	const ops = [];

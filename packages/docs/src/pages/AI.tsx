@@ -408,7 +408,9 @@ const ai = getAIController(editor);`}</code>
 				Suggest mode sends AI-authored edits through the suggestion and
 				review path instead of replacing document text immediately.
 				Streaming writes go through <code>editor.openTextStream</code> /{" "}
-				<code>@input/pen-ai/stream</code>, not direct Yjs text writes.
+				<code>@input/pen-ai/stream</code>, not direct Yjs text writes.{" "}
+				<code>aiPreset()</code> installs the writer; on another preset, add{" "}
+				<code>textStreamExtension()</code>.
 				Install <code>@input/pen-ai</code>; suggestions, autocomplete,
 				tools, skills, and stream are subpath entries.
 			</p>

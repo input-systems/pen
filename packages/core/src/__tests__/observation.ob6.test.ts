@@ -6,7 +6,11 @@ import type {
 } from "@input/pen-types";
 import { describe, expect, it } from "vitest";
 
-import { createHeadlessEditor, getEditorSelectionRecord } from "../index";
+import {
+	createHeadlessEditor,
+	getEditorSelectionRecord,
+	textStreamExtension,
+} from "../index";
 import { defaultSchema } from "./fixtures/testSchema";
 import { TestRawDocLike, ownKeys } from "./observation.testHelpers";
 
@@ -45,7 +49,10 @@ function snapshotRecord(record: SelectionRecord): SelectionRecord {
 }
 
 function createEditor() {
-	return createHeadlessEditor({ schema: defaultSchema });
+	return createHeadlessEditor({
+		schema: defaultSchema,
+		extensions: [textStreamExtension()],
+	});
 }
 
 describe("observation — CommitEvent v2 fields (OB6)", () => {

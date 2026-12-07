@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as Y from "yjs";
-import { createHeadlessEditor, getCommandRegistry } from "@input/pen-core";
+import {
+	createHeadlessEditor,
+	getCommandRegistry,
+	textStreamExtension,
+} from "@input/pen-core";
 import { wrapYjsDocument, yjsAdapter } from "@input/pen-yjs";
 import { defaultSchema } from "@input/pen-schema";
 
@@ -60,6 +64,8 @@ export function createCorpusSession() {
 		schema: defaultSchema,
 		crdt: adapter,
 		document: crdtDoc,
+		// The recorder streams through `openTextStream` (ST10).
+		extensions: [textStreamExtension()],
 	});
 	if (ydoc.clientID !== FIXED_CLIENT_ID) {
 		throw new Error(

@@ -184,6 +184,7 @@ export {
 	clipboardFacet,
 } from "./facets/coreFacets";
 export { urlPolicyFacet } from "./facets/urlPolicyFacet";
+export { textStreamExtension } from "./editor/textStreamExtension";
 export {
 	aiEgressExtension,
 	aiEgressFacet,

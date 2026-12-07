@@ -1,3 +1,4 @@
+import { textStreamExtension } from "@input/pen-core";
 import { createTwoPeerHarness } from "@input/pen-test";
 import type { Editor } from "@input/pen-types";
 import { describe, expect, it } from "vitest";
@@ -27,7 +28,10 @@ function setup() {
 			{ id: "b1", type: "paragraph", content: "" },
 			{ id: "b2", type: "paragraph", content: "" },
 		],
-		extensions: [undoExtension({ groupTimeout: 10_000 })],
+		extensions: [
+			undoExtension({ groupTimeout: 10_000 }),
+			textStreamExtension(),
+		],
 	});
 	const editor = harness.peerA.editor;
 	const texts = () => [text(editor, "b1"), text(editor, "b2")];

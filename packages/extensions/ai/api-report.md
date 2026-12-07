@@ -270,6 +270,7 @@
 ### value
 
 - SMOOTH_STREAM_EXTENSION_NAME
+- textStreamExtension
 
 ### type
 

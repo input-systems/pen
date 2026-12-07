@@ -62,6 +62,7 @@ import { createDocumentSession } from "./documentSession";
 
 import { installEditorCommandRegistry } from "../commands/install";
 import { beforeApplyFacet } from "../facets/coreFacets";
+import { textStreamFacet } from "../facets/controllerFacets";
 import { a11yLabelFacet } from "../facets/a11yFacets";
 import {
 	localeFacet,
@@ -88,7 +89,7 @@ import {
 	type StoredBlockReader,
 } from "../changes/blockIndex";
 import { snapshotSelectionRecord } from "./commitEvent";
-import { openEditorTextStream } from "./openTextStream";
+import { createRejectedTextStreamWriter } from "./rejectedTextStreamWriter";
 import {
 	createPenDocumentForEditor,
 	resolveEditorExtensions,
@@ -382,7 +383,24 @@ class EditorImpl implements Editor {
 		target: { blockId: string },
 		options: OpenTextStreamOptions,
 	): TextStreamWriter {
-		return openEditorTextStream(this, target, options, {
+		const openStream = this.facet(textStreamFacet);
+		if (!openStream) {
+			this._emitter.emit("diagnostic", {
+				code: "text-stream-unavailable",
+				level: "warn",
+				source: "core",
+				message:
+					"openTextStream: no text stream is installed, so the stream was rejected",
+				remediation:
+					"Add textStreamExtension() from @input/pen-core to the editor's extensions, or use aiPreset() from @input/pen",
+				blockId: target.blockId,
+			});
+			return createRejectedTextStreamWriter({
+				blockId: target.blockId,
+				offset: this.getBlock(target.blockId)?.length() ?? 0,
+			});
+		}
+		return openStream(this, target, options, {
 			runBeforeApplyHooks: (ops, origin) =>
 				this._pipeline.runBeforeApplyHooks(ops, origin),
 			deferBlock: (blockId) => {

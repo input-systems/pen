@@ -1,3 +1,4 @@
+import type { openEditorTextStream } from "../editor/openTextStream";
 import { defineFacet } from "./defineFacet";
 
 export function singleController<T>(name: string) {
@@ -48,3 +49,8 @@ export const streamingTargetFacet =
 /** Facet that publishes the smooth-stream controller, or null when the extension is not installed. */
 export const smoothStreamControllerFacet =
 	/* @__PURE__ */ singleController<unknown>("ai.smoothStream");
+/** Facet that publishes the writer behind `editor.openTextStream`; `textStreamExtension()` provides it. Internal to core. */
+export const textStreamFacet =
+	/* @__PURE__ */ singleController<typeof openEditorTextStream>(
+		"pen.textStream",
+	);

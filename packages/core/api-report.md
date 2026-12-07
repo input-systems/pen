@@ -153,6 +153,7 @@
 - summaryTouchedBlockIds
 - supportsInlineInputRules
 - supportsInlineMarks
+- textStreamExtension
 - toPseudoLocaleText
 - usesInlineTextSelection
 - wordRangeAt

@@ -27,6 +27,7 @@ const PRESET_RESOLVE_ORDER = [
 
 // aiPreset() puts the agent batteries ahead of the editing ones.
 const AI_PRESET_RESOLVE_ORDER = [
+	"text-stream",
 	"tools",
 	"delta-stream",
 	...PRESET_RESOLVE_ORDER,
@@ -148,6 +149,7 @@ describe("@input/pen", () => {
 		});
 
 		expect(result.extensions?.map((extension) => extension.name)).toEqual([
+			"text-stream",
 			"tools",
 			"delta-stream",
 			"ai-smooth-stream",
@@ -155,6 +157,33 @@ describe("@input/pen", () => {
 			"rich-text-shortcuts",
 			"html-clipboard",
 		]);
+	});
+
+	it("ST10: aiPreset() streams through openTextStream without the delta stream; defaultPreset() rejects the stream", async () => {
+		const streamHello = (editor: Editor): string[] => {
+			const codes: string[] = [];
+			editor.on("diagnostic", (event) => {
+				codes.push(event.code);
+			});
+			const blockId = editor.firstBlock()!.id;
+			const writer = editor.openTextStream({ blockId }, { origin: "ai" });
+			writer.append("hello");
+			writer.close();
+			codes.push(editor.getBlock(blockId)?.textContent() ?? "");
+			return codes;
+		};
+
+		await withEditor(
+			{ preset: aiPreset({ tools: false, deltaStream: false }) },
+			async (editor) => {
+				await editor.whenReady();
+				expect(streamHello(editor)).toEqual(["hello"]);
+			},
+		);
+		await withEditor({ preset: defaultPreset() }, async (editor) => {
+			await editor.whenReady();
+			expect(streamHello(editor)).toEqual(["text-stream-unavailable", ""]);
+		});
 	});
 });
 

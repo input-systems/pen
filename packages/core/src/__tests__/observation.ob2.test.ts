@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createBlockIndexSnapshotFromDocument } from "../changes/fromDocument";
 import * as summaryBuilder from "../changes/summaryBuilder";
-import { createHeadlessEditor } from "../index";
+import { createHeadlessEditor, textStreamExtension } from "../index";
 import { defaultSchema } from "./fixtures/testSchema";
 import { TestRawDocLike, ownKeys } from "./observation.testHelpers";
 
@@ -51,7 +51,10 @@ describe("observation — one builder (OB2)", () => {
 		const buildSpy = vi.spyOn(summaryBuilder, "buildChangeSummary");
 		const emptySpy = vi.spyOn(summaryBuilder, "createEmptySummary");
 
-		const editor = createHeadlessEditor({ schema: defaultSchema });
+		const editor = createHeadlessEditor({
+			schema: defaultSchema,
+			extensions: [textStreamExtension()],
+		});
 		const firstId = editor.firstBlock()!.id;
 		const secondId = "ob2-second";
 		editor.apply([

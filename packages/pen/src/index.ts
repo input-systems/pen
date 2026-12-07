@@ -9,6 +9,7 @@ import type {
 import {
 	createEditor as createBareEditor,
 	createHeadlessEditor as createBareHeadlessEditor,
+	textStreamExtension,
 } from "@input/pen-core";
 import { toolsExtension } from "@input/pen-tools";
 import { createDefaultSchema } from "@input/pen-schema";
@@ -82,7 +83,9 @@ export interface AiPresetOptions
 /**
  * The editing preset: the default schema plus undo, rich-text shortcuts, and
  * HTML clipboard. It imports no AI module, so a bundle that does not use
- * {@link aiPreset} does not ship the document tools or the delta stream.
+ * {@link aiPreset} does not ship the document tools, the delta stream, or the
+ * text stream behind `editor.openTextStream` (add `textStreamExtension()` from
+ * `@input/pen-core` to stream without the AI batteries).
  */
 export function defaultPreset(
 	options: DefaultPresetOptions = {},
@@ -98,14 +101,15 @@ export function defaultPreset(
 }
 
 /**
- * {@link defaultPreset} plus Pen's agent batteries: document tools
- * (`@input/pen-tools`) and the delta stream (`@input/pen-ai/stream`) that
- * `aiExtension()` and streaming preview depend on.
+ * {@link defaultPreset} plus Pen's agent batteries: the text stream behind
+ * `editor.openTextStream`, document tools (`@input/pen-tools`), and the delta
+ * stream (`@input/pen-ai/stream`) that `aiExtension()` and streaming preview
+ * depend on.
  */
 export function aiPreset(options: AiPresetOptions = {}): EditorPreset {
 	return {
 		resolve() {
-			const extensions: Extension[] = [];
+			const extensions: Extension[] = [textStreamExtension()];
 
 			if (options.tools !== false) {
 				extensions.push(toolsExtension());

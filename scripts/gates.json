@@ -34,6 +34,12 @@
     "description": "API9/API7: an editor whose schema has no table block does not bundle the grid executor."
   },
   {
+    "id": "text-stream-tree-shaking",
+    "command": "node --test scripts/__tests__/textStreamTreeShaking.test.mjs",
+    "needsBuild": true,
+    "description": "ST10/API7: an editor bundle that never references textStreamExtension does not bundle the stream writer."
+  },
+  {
     "id": "ch-gates",
     "command": "pnpm ch-gates",
     "description": "Code health: ts-nocheck, empty skips, `this: any`, runtime console calls, orphan packages."

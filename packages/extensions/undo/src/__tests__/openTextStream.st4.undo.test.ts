@@ -1,4 +1,4 @@
-import { createEditor } from "@input/pen-core";
+import { createEditor, textStreamExtension } from "@input/pen-core";
 import { defaultSchema } from "@input/pen-schema";
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +12,7 @@ describe("@input/pen-undo ST4 stream grouping", () => {
 	it("ST4: stream commits share groupId and undo as one unit", () => {
 		const editor = createEditor({
 			schema: defaultSchema,
-			extensions: [undoExtension()],
+			extensions: [undoExtension(), textStreamExtension()],
 		});
 		const blockId = editor.firstBlock()!.id;
 		const writer = editor.openTextStream(
