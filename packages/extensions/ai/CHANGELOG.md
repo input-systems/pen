@@ -1,5 +1,38 @@
 # @input/pen-ai
 
+## 0.6.0
+
+### Patch Changes
+
+- 9355f96: `deltaStreamExtension()` carries core's `textStreamExtension()` facet, because its streaming target writes through `editor.openTextStream` (ST10). It registers no second extension name, so installing `textStreamExtension()` beside it is safe. `@input/pen-ai/stream` re-exports `textStreamExtension()`. The `@input/pen-bench` SCALE4 soak installs `textStreamExtension()` on the editor it streams into.
+
+  Breaking: no
+
+- 9355f96: The React and Vue bindings and `@input/pen-ai` resolve their UI strings through `resolveUiMessage` / `resolveEditorMessageWithFallback()` with `UI_MESSAGE_CATALOG` as the fallback, so their English copy is unchanged when `messagesFacet` no longer carries it (LOC1). `@input/pen-dom` exports `resolveUiMessage`.
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-types@0.6.0
+  - @input/pen-tools@0.6.0
+  - @input/pen-ingest@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

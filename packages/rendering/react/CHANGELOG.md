@@ -1,5 +1,60 @@
 # @input/pen-react
 
+## 0.6.0
+
+### Patch Changes
+
+- 9355f96: The React and Vue bindings pass `handleTableCellSelectionKeyDown` to `bindEditorDocumentKeyDown()` as `cellSelectionKeyDown`, so their table-cell keyboard and cell clipboard behave as before (API9).
+
+  Breaking: no
+
+- 9355f96: The React and Vue bindings and `@input/pen-ai` resolve their UI strings through `resolveUiMessage` / `resolveEditorMessageWithFallback()` with `UI_MESSAGE_CATALOG` as the fallback, so their English copy is unchanged when `messagesFacet` no longer carries it (LOC1). `@input/pen-dom` exports `resolveUiMessage`.
+
+  Breaking: no
+
+- Updated dependencies [da0c8e8]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-dom@0.6.0
+  - @input/pen-core@0.6.0
+  - @input/pen-interop@0.6.0
+  - @input/pen-types@0.6.0
+  - @input/pen-schema@0.6.0
+  - @input/pen-shortcuts@0.6.0
+  - @input/pen-ai@0.6.0
+  - @input/pen-multiplayer@0.6.0
+  - @input/pen-search@0.6.0
+  - @input/pen-snapshots@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

@@ -1,5 +1,56 @@
 # @input/pen
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: `defaultPreset()` no longer installs the document tools or the delta stream; the new `aiPreset()` adds them (and the opt-in smooth stream) ahead of the same editing stack. `@input/pen` imported those extensions statically, so `defaultPreset({ tools: false, deltaStream: false })` saved no bytes; a bundle that never references `aiPreset()` now drops `@input/pen-tools`, `@input/pen-ai/stream`, `@input/pen-ingest`, `@input/pen-markdown` and the Markdown parser (about 40 KB gzip of the default bundle). `tools: false` and `deltaStream: false` on `defaultPreset()` are deprecated no-ops.
+
+  Breaking: yes — a host that adds `aiExtension()` (or reads the document tool runtime or the delta stream) on top of `createEditor()` from `@input/pen` must pass `preset: aiPreset()`; without it `createEditor({ extensions: [aiExtension()] })` throws `Extension "ai" depends on "tools", which is not registered`.
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+- 9355f96: The streaming writer behind `editor.openTextStream` is now an extension (ST10). `textStreamExtension()` from `@input/pen-core` installs it. `aiPreset()` installs it, and `deltaStreamExtension()` carries it. `openTextStream` stays a method on `Editor`, so the AIB3 tool write guard still wraps it. A bundle that never references the extension drops the writer, its anchor repair, and the flush scheduler: about 1 KB gzip of an editing bundle.
+
+  An editor without the extension still has `editor.openTextStream`, but the call emits `diagnostic { code: "text-stream-unavailable", level: "warn" }` and returns a writer that drops every write. This affects `createEditor()` from `@input/pen-core`, and `@input/pen`'s `createEditor()` with `defaultPreset()`. Hosts that already use `aiPreset()` or `deltaStreamExtension()` do not need to change anything.
+
+  Breaking: yes — a host that calls `editor.openTextStream` without `aiPreset()` or `deltaStreamExtension()` must add `textStreamExtension()` to `extensions`.
+
+### Patch Changes
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-interop@0.6.0
+  - @input/pen-types@0.6.0
+  - @input/pen-schema@0.6.0
+  - @input/pen-shortcuts@0.6.0
+  - @input/pen-undo@0.6.0
+  - @input/pen-ai@0.6.0
+  - @input/pen-tools@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

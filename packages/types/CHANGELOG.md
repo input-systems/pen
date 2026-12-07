@@ -1,5 +1,31 @@
 # @input/pen-types
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+- 9355f96: The English message defaults are split by who renders them (LOC1). `CORE_MESSAGE_CATALOG` (accessibility, selection, schema and editor chrome copy) is where `messagesFacet` starts. `UI_MESSAGE_CATALOG` (the `pen.ai.*`, `pen.search.*`, `pen.table.*`, `pen.slash.*`, `pen.suggestion.*`, `pen.toggle.*` and `pen.checklist.*` keys) is the fallback the React and Vue bindings and `@input/pen-ai` pass to the new `resolveEditorMessageWithFallback()`, so a vanilla bundle that renders none of that UI no longer carries those strings (about 1.5 KB gzip). Host and extension overrides through `messagesFacet` still win. `DEFAULT_MESSAGE_CATALOG` is still exported and still holds every key. New exports: `resolveUiMessage` from `@input/pen-dom` (what the bindings call), `CORE_MESSAGE_CATALOG`, `UI_MESSAGE_CATALOG`, `isCoreMessageKey`, `CoreMessageKey`, `UiMessageKey`, `resolveEditorMessageWithFallback`.
+
+  Breaking: yes — `editor.facet(messagesFacet)` no longer contains the UI keys' English defaults, and `resolveEditorMessage(editor, key)` for a UI key returns "" with a `message-missing` diagnostic unless a host or extension supplies the key; call `resolveEditorMessageWithFallback(editor, UI_MESSAGE_CATALOG, key)` or contribute `messagesFacet.of(UI_MESSAGE_CATALOG)` to keep them.
+
+### Patch Changes
+
+- 9355f96: Faster bulk loads. An apply that inserts a chain of root blocks writes the chain as one `blockOrder` insert (SCALE2), and a splice into a block's empty text followed by ordered, non-overlapping `format-text` ranges is stored as attributed inserts instead of an insert the ranges then split (OPB2). The stored text, marks, order, change summaries, CRDT events, diagnostics, and undo steps are unchanged; the document stores fewer CRDT items, so its encoded state is smaller.
+
+  `onBeforeApply(hook, { skipOrigins })` names string origins a hook ignores: those applies neither call it nor copy their ops for it (OPB1). The autoformat hook declares its bypass origins this way, so an import or a peer's update no longer copies every op for it.
+
+  The vanilla document tree clones each block's host and, per block type, its inline content host from per-tree prototypes instead of building them attribute by attribute, so the browser shares their attribute storage and parsed RI1/RI5 inline styles (SCALE6).
+
+  Breaking: no
+
+- 9355f96: `BlockSchema` gains the optional `grid` field and the `GridContentRuntime` type, and `@input/pen-schema`'s `table` block names `grid: tableGrid`, so the default table behaves as before (API9).
+
+  Breaking: no
+
 ## 0.5.2
 
 ### Patch Changes
