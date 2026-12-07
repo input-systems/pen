@@ -178,7 +178,7 @@ describe("@input/pen-react multiplayer caret overlay (OV3)", () => {
 		});
 		// jsdom lays the layer out at (0, 0), so the layer-relative
 		// position is the measured rect.
-		expect(caret?.style.transform).toBe("translate3d(24px, 32px, 0)");
+		expect(caret?.style.transform).toBe("translate3d(24px, 32px, 0px)");
 		expect(caret?.style.height).toBe("24px");
 		expect(label?.textContent).toBe("Babbage");
 		expect(label?.style.transform).toBe(

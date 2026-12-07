@@ -108,7 +108,7 @@ describe("overlay layer painter (OV1, OV2, AX7)", () => {
 		const nodes = paintedItems(layer);
 		expect(nodes).toHaveLength(7);
 		for (const node of nodes) {
-			expect(node.style.transform).toBe("translate3d(12px, 34px, 0)");
+			expect(node.style.transform).toBe("translate3d(12px, 34px, 0px)");
 			expect(node.style.position).toBe("absolute");
 			expect(node.style.left).toBe("0px");
 			expect(node.style.top).toBe("0px");

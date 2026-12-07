@@ -85,7 +85,7 @@ describe("PenMultiplayerCaretOverlay (OV3)", () => {
 		);
 		expect(caret?.getAttribute("data-user-id")).toBe("u9");
 		expect(caret?.getAttribute("aria-hidden")).toBe("true");
-		expect(caret?.style.transform).toBe("translate3d(24px, 32px, 0)");
+		expect(caret?.style.transform).toBe("translate3d(24px, 32px, 0px)");
 		expect(caret?.style.pointerEvents).toBe("none");
 		expect(
 			caret?.querySelector("[data-pen-multiplayer-caret-label]")
