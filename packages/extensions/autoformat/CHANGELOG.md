@@ -1,5 +1,42 @@
 # @input/pen-autoformat
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+### Patch Changes
+
+- 9355f96: Faster bulk loads. An apply that inserts a chain of root blocks writes the chain as one `blockOrder` insert (SCALE2), and a splice into a block's empty text followed by ordered, non-overlapping `format-text` ranges is stored as attributed inserts instead of an insert the ranges then split (OPB2). The stored text, marks, order, change summaries, CRDT events, diagnostics, and undo steps are unchanged; the document stores fewer CRDT items, so its encoded state is smaller.
+
+  `onBeforeApply(hook, { skipOrigins })` names string origins a hook ignores: those applies neither call it nor copy their ops for it (OPB1). The autoformat hook declares its bypass origins this way, so an import or a peer's update no longer copies every op for it.
+
+  The vanilla document tree clones each block's host and, per block type, its inline content host from per-tree prototypes instead of building them attribute by attribute, so the browser shares their attribute storage and parsed RI1/RI5 inline styles (SCALE6).
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-types@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

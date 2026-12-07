@@ -1,5 +1,42 @@
 # @input/pen-schema
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+### Patch Changes
+
+- 9355f96: `BlockSchema` gains the optional `grid` field and the `GridContentRuntime` type, and `@input/pen-schema`'s `table` block names `grid: tableGrid`, so the default table behaves as before (API9).
+
+  Breaking: no
+
+- 9355f96: Every block, mark and inline-node definition is now tree-shakeable (API7). A host that builds its own schema from named definitions, for example `new SchemaRegistryImpl({ blocks: [paragraph, heading, bulletListItem, numberedListItem], inlines: [bold, italic, code] })`, no longer bundles the default blocks it does not import (tables, images, callouts, toggles, colour marks, mentions and the rest). `createDefaultSchema()` and `defaultSchema` are unchanged. The image block now passes its accessibility spec as `config.a11y` instead of through the chained `.a11y()` call; the resulting definition is the same.
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-types@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

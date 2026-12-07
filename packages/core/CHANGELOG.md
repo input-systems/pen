@@ -1,5 +1,103 @@
 # @input/pen-core
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+- 9355f96: The table grid executor now comes from the table block definition (API9). `@input/pen-core` exports it as `tableGrid`; a `content: "table"` block definition names it as `grid` (`BlockSchema.grid`, new optional field, `GridContentRuntime` type), and `@input/pen-schema`'s `table` block does. The apply pipeline creates the executor on first use, so an editor whose schema has no table block no longer bundles it (about 1 KB gzip). Table behavior with the default schema is unchanged.
+
+  Breaking: yes — a host that defines its own `content: "table"` block must add `grid: tableGrid` (imported from `@input/pen-core`). Without it, grid ops, cell-text writes and column writes on that block are dropped with a `grid-runtime-missing` warn diagnostic.
+
+- 9355f96: The streaming writer behind `editor.openTextStream` is now an extension (ST10). `textStreamExtension()` from `@input/pen-core` installs it. `aiPreset()` installs it, and `deltaStreamExtension()` carries it. `openTextStream` stays a method on `Editor`, so the AIB3 tool write guard still wraps it. A bundle that never references the extension drops the writer, its anchor repair, and the flush scheduler: about 1 KB gzip of an editing bundle.
+
+  An editor without the extension still has `editor.openTextStream`, but the call emits `diagnostic { code: "text-stream-unavailable", level: "warn" }` and returns a writer that drops every write. This affects `createEditor()` from `@input/pen-core`, and `@input/pen`'s `createEditor()` with `defaultPreset()`. Hosts that already use `aiPreset()` or `deltaStreamExtension()` do not need to change anything.
+
+  Breaking: yes — a host that calls `editor.openTextStream` without `aiPreset()` or `deltaStreamExtension()` must add `textStreamExtension()` to `extensions`.
+
+- 9355f96: The English message defaults are split by who renders them (LOC1). `CORE_MESSAGE_CATALOG` (accessibility, selection, schema and editor chrome copy) is where `messagesFacet` starts. `UI_MESSAGE_CATALOG` (the `pen.ai.*`, `pen.search.*`, `pen.table.*`, `pen.slash.*`, `pen.suggestion.*`, `pen.toggle.*` and `pen.checklist.*` keys) is the fallback the React and Vue bindings and `@input/pen-ai` pass to the new `resolveEditorMessageWithFallback()`, so a vanilla bundle that renders none of that UI no longer carries those strings (about 1.5 KB gzip). Host and extension overrides through `messagesFacet` still win. `DEFAULT_MESSAGE_CATALOG` is still exported and still holds every key. New exports: `resolveUiMessage` from `@input/pen-dom` (what the bindings call), `CORE_MESSAGE_CATALOG`, `UI_MESSAGE_CATALOG`, `isCoreMessageKey`, `CoreMessageKey`, `UiMessageKey`, `resolveEditorMessageWithFallback`.
+
+  Breaking: yes — `editor.facet(messagesFacet)` no longer contains the UI keys' English defaults, and `resolveEditorMessage(editor, key)` for a UI key returns "" with a `message-missing` diagnostic unless a host or extension supplies the key; call `resolveEditorMessageWithFallback(editor, UI_MESSAGE_CATALOG, key)` or contribute `messagesFacet.of(UI_MESSAGE_CATALOG)` to keep them.
+
+### Patch Changes
+
+- 9355f96: Cheaper hot paths for large documents. The before-apply op snapshot (OPB1) stores plain keys directly instead of one `defineProperty` per key (a key `Object.prototype` holds keeps the define), so an import of tens of thousands of ops copies about 3x faster. `BlockHandle.props` reads each schema's prop defaults once. The DIR1 direction cache keys an entry by the block's revision instead of a fingerprint holding a copy of the block's text (about 2.4 MB at 10,000 blocks), and clears when the editor binds another document, where a reused block id keeps its revision.
+
+  Breaking: no
+
+- 9355f96: Less memory after opening a large document. The retained `lastChangeSummary` shares one frozen empty `formatRanges` and copies splice lists to their length, and the per-commit stored-block reader is released after the commit is dispatched (SCALE4).
+
+  Breaking: no
+
+- 9355f96: Faster bulk loads. An apply that inserts a chain of root blocks writes the chain as one `blockOrder` insert (SCALE2), and a splice into a block's empty text followed by ordered, non-overlapping `format-text` ranges is stored as attributed inserts instead of an insert the ranges then split (OPB2). The stored text, marks, order, change summaries, CRDT events, diagnostics, and undo steps are unchanged; the document stores fewer CRDT items, so its encoded state is smaller.
+
+  `onBeforeApply(hook, { skipOrigins })` names string origins a hook ignores: those applies neither call it nor copy their ops for it (OPB1). The autoformat hook declares its bypass origins this way, so an import or a peer's update no longer copies every op for it.
+
+  The vanilla document tree clones each block's host and, per block type, its inline content host from per-tree prototypes instead of building them attribute by attribute, so the browser shares their attribute storage and parsed RI1/RI5 inline styles (SCALE6).
+
+  Breaking: no
+
+- 9355f96: A commit event's `selectionBefore` / `selectionAfter` now keep a cell selection's in-cell text range (`text`). The snapshot that copies the selection record into the event dropped it, so a listener saw a cell selection without the caret range the editor held (OB6).
+
+  Breaking: no
+
+- 9355f96: Less memory after opening a large document: about 2 MB at 10,000 blocks in the marketing benchmark (SCALE4).
+
+  - `insert-block` no longer stores props equal to their schema default, which normalization deleted in the same transaction. When a later op in the same apply converts the block to another type, the skipped values are written back first, so a converted block keeps the value the insert named.
+  - The DIR1 direction cache keeps the 1,024 most recently used blocks instead of every block that was ever resolved.
+  - The change-summary block index and the normalize pass index keep no per-block copy of what they can read elsewhere (a listing count of 1, a set of stored ids).
+  - An import's change summary shares one frozen splice list among blocks whose inserted text has the same length.
+  - The block notifier shares one frozen props object, and one commit slice, among blocks of the same type whose props and last commit are equal. It drops the read context a mount builds at the end of that turn.
+
+  Breaking: no
+
+- 9355f96: Less memory per block after opening a large document (SCALE4). The change-summary block index keeps a `children` entry only for blocks that have children, `documentState`'s top-level list shares the root order's positions while no root is claimed by a `parentId` (it splits off on the first claim), a position list appended at its tail keeps no per-id replay mark, and the DIR1 direction cache stores one number per block instead of a record. No public API or behavior changes: `rootBlockIds()` may now return the same array as `blockOrder` while the two lists are equal, and both are still never mutated after being returned.
+
+  Breaking: no
+
+- 9355f96: Faster open of large documents.
+
+  - `resolveBlockDirection(editor, block, props?)` accepts the props the caller has just read from the block, and checks the bound document through `editor.documentScope.doc` instead of building `editor.internals` on every call (DIR1). The vanilla document tree passes the props it already read and reads each block's type once per update.
+  - The vanilla document tree builds its first sync detached and appends it to the root in one insertion, before any block is acked, so every ack still sees a connected element (P4).
+  - Normalization Rule 10: the delete that first builds the `parentId` index reads only what the build found, since the build has just read every stored block (SCALE2). Rule 4 reads each schema's prop defaults once instead of walking the prop schema per block; the parent-cycle walk allocates nothing for a block without a parent.
+  - Fewer allocations per op and per block on the commit path: the prototype-key walk uses a plain `Set`, a primitive payload value is checked without an ancestor set, a text delta becomes splices without intermediate arrays, a single splice is not sorted, root-level ids are ordered without a cycle guard, inline deltas are built without a spread, and the summary source keeps the fresh `toDelta` output of an arrived block instead of copying it.
+
+  Behaviour, stored documents, change summaries and events are unchanged.
+
+  Breaking: no — `resolveBlockDirection`'s new `props` parameter is optional. A hand-made `Editor` stand-in passed to it now needs `documentScope.doc`, which every real editor has.
+
+- 9355f96: Production artifacts now strip two kinds of diagnostic prose that escaped CH5. The malformed-op reasons (`PEN_APPLY_004`, such as "splice-text requires from <= to") were built in a validator rather than in the diagnostic literal; that validator is tagged `@diagnosticProse`, so in production its message is the code, like every other diagnostic. The clipboard fallback diagnostics (`clipboard-invalid-payload`, `clipboard-unknown-version`) went through a positional helper; they are now passed as diagnostic literals. Default artifacts keep the prose. This saves about 0.4 KB gzip of an editing bundle.
+
+  Breaking: no
+
+- 9355f96: An apply that cannot place its pending chain of inserted root blocks in the block order now emits a `warn` diagnostic ("apply: could not place N inserted root block(s) in the block order") instead of throwing out of the apply (SCALE2).
+
+  Breaking: no
+
+- 9355f96: Review fixes for the large-document changes in this release.
+
+  - SCALE2: a root `insert-block` that starts a new run now has the previous run written first, inside the apply's own guard. A failed write is reported as the run's diagnostic, never as the new insert's, and the new block is still placed.
+  - Rule 4: a block id deleted and inserted again in one apply no longer inherits the first insert's skipped default props when a later op converts it.
+  - SCALE6: a vanilla `mountEditor` tree over a host's own `BlockNotifier` (one without `unsubscribeBlock`) subscribes each block with its own callback, so a notifier that calls `onChange()` without the block id still re-renders the block.
+  - SCALE6: hit tests and vertical motion read only the editor root's own chunk wrappers, never those of a vanilla editor nested inside one of its blocks.
+
+  Breaking: no
+
+- 9355f96: Less work per typed character. A collapsed caret holds one selection anchor for both endpoints instead of minting, repairing and resolving the same relative position twice (AS1). First-strong direction resolution classifies ASCII without the Unicode letter regex (DIR1). The undo manager keeps one idle timer per typing burst and moves its deadline instead of clearing and re-arming a timer on every commit; groups still close `groupTimeout` after the last tracked commit. The hidden focus sink skips attribute writes when it is already hidden (AX1).
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-types@0.6.0
+  - @input/pen-yjs@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

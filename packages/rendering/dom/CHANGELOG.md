@@ -1,5 +1,129 @@
 # @input/pen-dom
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Large documents type and open faster in the vanilla `mountEditor` tree (SCALE6). The root list renders inside `div[data-pen-block-chunk]` wrappers of at most 128 top-level elements, each its own paint layer, so a keystroke lays out and repaints one chunk instead of the whole document. Mounting is linear (placing N blocks re-walked the live `children` collection after every insert), the caret-boundary ancestor walk stops at the inline content host, the block element lookup is cached per root, block props are read once per render, and a first render appends the reconciled fragment in one insertion.
+
+  A text block's inline content host is now the block's only type host: `div[data-pen-editor-block] > span[data-pen-inline-content][data-block-type]`, without the `div[data-block-type]` that wrapped it. The RI1/RI5 inline styles are written as the `style` attribute at creation and `text-align` only when it changes, so the tree keeps no CSSOM wrapper per block, and the block notifier shares one empty props record and one inactive field slice across blocks.
+
+  Breaking: yes — for vanilla hosts whose CSS relied on the tree's shape: selectors that assume blocks and list groups are direct children of `[data-pen-editor-blocks-host]` (`>`, `+`, `:nth-child`) now see chunk boundaries, chunks are the containing block for absolutely positioned descendants of blocks, and a selector through the removed wrapper (`[data-pen-editor-block] > div > [data-pen-inline-content]`, `[data-pen-editor-block] > [data-block-type] > [data-pen-inline-content]`) no longer matches a text block (use `[data-pen-editor-block] > [data-pen-inline-content]`). React and Vue render their own trees and are unchanged.
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+- 9355f96: `mountEditor`'s document tree renders a text block without children as one element: the `div[data-pen-editor-block]` block host now carries `data-pen-inline-content`, `data-pen-field-editor-surface`, `data-block-type` and the RI5 inline style itself, instead of wrapping a `span[data-pen-inline-content]` child. At 10,000 blocks this removes 10,000 elements with their layout boxes and styles, about 5.1 MiB of renderer memory after open in the 10k-block marketing benchmark (71.8 to 66.7 MiB). Containers with an inline title and blocks without inline content keep their separate type host. The React and Vue bindings are unchanged.
+
+  Breaking: yes — for vanilla `mountEditor` hosts whose CSS or scripts select a text block's inline content as a child of the block host (`[data-pen-editor-block] > [data-block-type]`, `[data-pen-editor-block] > [data-pen-inline-content]`, or a `span` under the block). Descendant queries break the same way: `block.querySelector("[data-pen-inline-content]")` and `[data-block-id="x"] [data-pen-inline-content]` now return nothing for such blocks. Select `[data-pen-editor-block][data-block-type]` as well, or match the block host itself (`block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]")`). The repo's own conformance helpers needed this change in 26 files.
+
+- 9355f96: The table-cell keyboard and cell clipboard now ride with the surface that renders table cells (API9). `bindEditorDocumentKeyDown()` takes a new `cellSelectionKeyDown` option and routes a cell selection's keys only through it; `@input/pen-react` and `@input/pen-vue` pass `handleTableCellSelectionKeyDown`, so their behavior is unchanged. `mountEditor()` renders a table block without cells and no longer installs the grid keyboard, which takes about 2.1 KB gzip out of a vanilla bundle. `handleEditorDocumentKeyDown()` still includes the table-cell keyboard. New export: the `CellSelectionKeyDownHandler` type.
+
+  Breaking: yes — a host that calls `bindEditorDocumentKeyDown()` itself and draws its own table cells must pass `cellSelectionKeyDown: handleTableCellSelectionKeyDown` to keep arrow, Tab, Enter, copy, cut and paste keys on a cell selection. A `mountEditor()` host with a programmatic cell selection no longer gets those keys.
+
+### Patch Changes
+
+- da0c8e8: An editor without focus no longer takes keys (HOST9). The document key handler routes a key to the editor only while DOM focus is inside its root. Before, an editor that had lost focus still claimed keys whenever it was left with a selection. So when a host menu closed by unmounting its focused item, the chat composer beside it ran its own undo on Mod-z and stopped the key, and the host's undo never ran. With a host control focused, a leftover block or cell selection also took arrow keys from host menus, Tab from host forms, and Enter from host buttons (cancelling the click), and Backspace deleted the selected blocks. Now all of these reach the host. This includes Mod-z and Mod-a after a click on empty space beside the editor: a host that wants those to act on the editor focuses it. `shouldHandleEditorKeyboardEvent`'s `hasMappedDomSelection` option is deprecated and no longer consulted.
+
+  Graded patch, as earlier HOST9 changes were: no host code has to change, and keys inside a focused editor behave as before.
+
+  Breaking: no
+
+- 9355f96: Vertical caret motion and hit tests read only the chunks near their target in the vanilla `mountEditor` tree (G4, G5, SCALE6). ArrowUp/ArrowDown across a block boundary read every block's box to find the visual neighbour (about 5,000 `getBoundingClientRect` calls per Shift+ArrowDown at 10,000 blocks); it now reads the current chunk and the chunks either side (about 200), and `pointAt` reads the blocks of the chunks spanning the point. The answer is the same because chunks stack in flow. React and Vue render no chunks and keep the whole-root walk.
+
+  Breaking: no
+
+- 9355f96: Typing edits the field's text nodes in place instead of adding one per character, keeps unmarked text out of an adjacent mark element, and writes the native caret once per typed character on the EditContext path (S1, FE9, SCALE6). Selection read-back, offset mapping and keymap matching do less work per key.
+
+  Breaking: no
+
+- 9355f96: Less memory after opening a large document. A block subscriber is now called with its block id, so `mountEditor`'s tree uses one function for every block and the block notifier holds a single subscriber without a `Set` (SCALE4). `BlockNotifier.unsubscribeBlock(blockId, onChange)` is new and optional: `createBlockNotifier` implements it (its return type says so), and `mountEditor`'s tree falls back to the handle `subscribeBlock` returns when a notifier lacks it. Subscribers that ignore their argument are unaffected.
+
+  Breaking: no — a host that implements the `BlockNotifier` interface itself keeps compiling and working without `unsubscribeBlock`.
+
+- 9355f96: Faster bulk loads. An apply that inserts a chain of root blocks writes the chain as one `blockOrder` insert (SCALE2), and a splice into a block's empty text followed by ordered, non-overlapping `format-text` ranges is stored as attributed inserts instead of an insert the ranges then split (OPB2). The stored text, marks, order, change summaries, CRDT events, diagnostics, and undo steps are unchanged; the document stores fewer CRDT items, so its encoded state is smaller.
+
+  `onBeforeApply(hook, { skipOrigins })` names string origins a hook ignores: those applies neither call it nor copy their ops for it (OPB1). The autoformat hook declares its bypass origins this way, so an import or a peer's update no longer copies every op for it.
+
+  The vanilla document tree clones each block's host and, per block type, its inline content host from per-tree prototypes instead of building them attribute by attribute, so the browser shares their attribute storage and parsed RI1/RI5 inline styles (SCALE6).
+
+  Breaking: no
+
+- 9355f96: A cross-block selection that grows or shrinks keeps its expanded editing host instead of releasing and re-attaching it at every block crossed, and the editor-chrome sheet gives the blocks host the line breaking an editing host gets (`overflow-wrap: break-word`, `-webkit-line-break: after-white-space`). The closest-block fallback behind pointer and vertical-motion hit tests reads only the chunks near the point on a chunked root, as `pointAt`'s nearest-edge search already did. Extending a selection across a large document no longer restyles and relays out the whole document per block, nor measures every block once the range passes the viewport, and text no longer rewraps when it becomes editable (SCALE6, S1, HOST6, G4).
+
+  Breaking: no
+
+- 9355f96: Less memory after opening a large document: about 2 MB at 10,000 blocks in the marketing benchmark (SCALE4).
+
+  - `insert-block` no longer stores props equal to their schema default, which normalization deleted in the same transaction. When a later op in the same apply converts the block to another type, the skipped values are written back first, so a converted block keeps the value the insert named.
+  - The DIR1 direction cache keeps the 1,024 most recently used blocks instead of every block that was ever resolved.
+  - The change-summary block index and the normalize pass index keep no per-block copy of what they can read elsewhere (a listing count of 1, a set of stored ids).
+  - An import's change summary shares one frozen splice list among blocks whose inserted text has the same length.
+  - The block notifier shares one frozen props object, and one commit slice, among blocks of the same type whose props and last commit are equal. It drops the read context a mount builds at the end of that turn.
+
+  Breaking: no
+
+- 9355f96: Faster open of large documents.
+
+  - `resolveBlockDirection(editor, block, props?)` accepts the props the caller has just read from the block, and checks the bound document through `editor.documentScope.doc` instead of building `editor.internals` on every call (DIR1). The vanilla document tree passes the props it already read and reads each block's type once per update.
+  - The vanilla document tree builds its first sync detached and appends it to the root in one insertion, before any block is acked, so every ack still sees a connected element (P4).
+  - Normalization Rule 10: the delete that first builds the `parentId` index reads only what the build found, since the build has just read every stored block (SCALE2). Rule 4 reads each schema's prop defaults once instead of walking the prop schema per block; the parent-cycle walk allocates nothing for a block without a parent.
+  - Fewer allocations per op and per block on the commit path: the prototype-key walk uses a plain `Set`, a primitive payload value is checked without an ancestor set, a text delta becomes splices without intermediate arrays, a single splice is not sorted, root-level ids are ordered without a cycle guard, inline deltas are built without a spread, and the summary source keeps the fresh `toDelta` output of an arrived block instead of copying it.
+
+  Behaviour, stored documents, change summaries and events are unchanged.
+
+  Breaking: no — `resolveBlockDirection`'s new `props` parameter is optional. A hand-made `Editor` stand-in passed to it now needs `documentScope.doc`, which every real editor has.
+
+- 9355f96: The geometric pointer fallback (`pointToEditorSelectionPoint` for a coordinate no caret API resolves, such as a selection extended below the viewport) measures only the lines around the coordinate instead of every offset of the target block, and each character's range at most once. Line assignment is monotonic in logical offset, so a binary search finds the target line; every offset on the lines it scans is still scored, so bidi lines resolve as before. The returned offset is unchanged (G4, G3, SCALE6).
+
+  Breaking: no
+
+- 9355f96: Production artifacts now strip two kinds of diagnostic prose that escaped CH5. The malformed-op reasons (`PEN_APPLY_004`, such as "splice-text requires from <= to") were built in a validator rather than in the diagnostic literal; that validator is tagged `@diagnosticProse`, so in production its message is the code, like every other diagnostic. The clipboard fallback diagnostics (`clipboard-invalid-payload`, `clipboard-unknown-version`) went through a positional helper; they are now passed as diagnostic literals. Default artifacts keep the prose. This saves about 0.4 KB gzip of an editing bundle.
+
+  Breaking: no
+
+- 9355f96: Two fixes to the one-element text block. A list item keeps a separate `span[data-pen-inline-content]` under its `role="listitem"` block host, so the editable surface's `role="textbox"` no longer replaces the list-item role (AX1); a text block converted to a list item is rebuilt with that host, keeping focus and the caret when it was being edited, and a list item converted back keeps it. Releasing a one-element block's surface now leaves the block host at `tabindex="-1"` instead of removing the attribute, so a released block keeps the tab-order state every other block host has (AX1).
+
+  Breaking: no
+
+- 9355f96: Review fixes for the large-document changes in this release.
+
+  - SCALE2: a root `insert-block` that starts a new run now has the previous run written first, inside the apply's own guard. A failed write is reported as the run's diagnostic, never as the new insert's, and the new block is still placed.
+  - Rule 4: a block id deleted and inserted again in one apply no longer inherits the first insert's skipped default props when a later op converts it.
+  - SCALE6: a vanilla `mountEditor` tree over a host's own `BlockNotifier` (one without `unsubscribeBlock`) subscribes each block with its own callback, so a notifier that calls `onChange()` without the block id still re-renders the block.
+  - SCALE6: hit tests and vertical motion read only the editor root's own chunk wrappers, never those of a vanilla editor nested inside one of its blocks.
+
+  Breaking: no
+
+- 9355f96: Less work per typed character. A collapsed caret holds one selection anchor for both endpoints instead of minting, repairing and resolving the same relative position twice (AS1). First-strong direction resolution classifies ASCII without the Unicode letter regex (DIR1). The undo manager keeps one idle timer per typing burst and moves its deadline instead of clearing and re-arming a timer on every commit; groups still close `groupTimeout` after the last tracked commit. The hidden focus sink skips attribute writes when it is already hidden (AX1).
+
+  Breaking: no
+
+- 9355f96: The React and Vue bindings and `@input/pen-ai` resolve their UI strings through `resolveUiMessage` / `resolveEditorMessageWithFallback()` with `UI_MESSAGE_CATALOG` as the fallback, so their English copy is unchanged when `messagesFacet` no longer carries it (LOC1). `@input/pen-dom` exports `resolveUiMessage`.
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-types@0.6.0
+  - @input/pen-shortcuts@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

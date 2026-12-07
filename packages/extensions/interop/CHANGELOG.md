@@ -1,5 +1,53 @@
 # @input/pen-interop
 
+## 0.6.0
+
+### Minor Changes
+
+- 9355f96: Production builds ship less code (API7). The editing runtime packages publish a second ESM build under `dist/prod/`, exposed as a `production` condition in every `import` export, which webpack 5 in production mode and Vite builds resolve on their own (esbuild and Rollup when the condition is configured). It strips diagnostic prose and mangles package-private `_`-prefixed properties: about 5.3 KB gzip off an editor bundle. Module-level constants that an editor may never use (the review stylesheet, the AI egress and command facets, frozen vocabularies) are now annotated pure, so bundlers drop them when unused, and the editor-chrome stylesheet text no longer carries a CSS comment. The default artifact, which Node, tests, and dev servers load, keeps every diagnostic's prose.
+
+  Breaking: yes — in a production bundle a `diagnostic` event's `message` is its `code` and `remediation` is omitted (CH5). Branch on `code`, or resolve the default condition if production diagnostics must carry prose.
+
+### Patch Changes
+
+- 9355f96: Browser builds parse pasted HTML with the browser's own `DOMParser` instead of `htmlparser2` (package-private `#html-parse` subpath import, `browser` condition); DOMPurify still sanitizes on every backend and headless builds keep `htmlparser2`. A browser bundle of `./html` no longer carries `htmlparser2`, `entities`, `domhandler`, `domutils` or `dom-serializer`. `exportPlainText` and the JSON exporter read top-level blocks and children from the document state's indexes, so exporting n blocks is linear instead of quadratic (10,000 blocks: about 36 s to 32 ms).
+
+  Breaking: no
+
+- 9355f96: Browser builds (the `browser` export condition) sanitize pasted and imported HTML without DOMPurify: `sanitizeHTML` walks an inert `DOMParser` document and enforces the same SEC3 allowlist, attribute hook, URI rules, `ATTR_VALUE_BREAKOUT` check and `FORBID_CONTENTS` set that DOMPurify enforces headless, so a browser bundle of `./html` no longer carries DOMPurify (about 12 KB gzip). Headless builds keep DOMPurify. The walk reads and moves nodes only through prototype accessors, so a `<form>` whose named controls shadow DOM properties (DOM clobbering) can neither hide children from it nor make it throw; clobbered forms are dropped with their content, as DOMPurify drops them, and a removed `is` attribute is left empty, as DOMPurify leaves it. The stylesheet pre-pass on every backend reads the untrusted document the same way, which fixes a `TypeError` that made HTML paste fail when a class rule matched a form with a control named `getAttribute` or `setAttribute`.
+
+  In browser builds `sanitizeHTML` output can differ from DOMPurify's as text only: input without `<` is re-serialized rather than returned verbatim, and a text-only element whose escaped text looks like markup next to a comment keeps its text where DOMPurify removes the element. Imported blocks are identical.
+
+  Breaking: no
+
+- 9355f96: Security review fixes for the browser HTML sanitizer (SEC3).
+
+  - The stylesheet pre-pass reads each CSS statement once. A pasted `<style>` of whitespace followed by semicolons was scanned quadratically, so about 1 MB of it froze the tab for over a minute; it is now linear. Both backends share this pre-pass.
+  - The browser backend parses through a private Trusted Types policy named `pen-html`. On a page that enforces Trusted Types, HTML paste and import threw before; such a host now lists `pen-html` in its `trusted-types` CSP directive, as it listed `dompurify` before.
+
+  Breaking: no
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-core@0.6.0
+  - @input/pen-types@0.6.0
+  - @input/pen-ingest@0.6.0
+  - @input/pen-markdown@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes

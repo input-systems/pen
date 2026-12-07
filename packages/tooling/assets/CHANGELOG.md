@@ -1,5 +1,15 @@
 # @input/pen-assets
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+- Updated dependencies [9355f96]
+  - @input/pen-types@0.6.0
+
 ## 0.5.2
 
 ### Patch Changes
