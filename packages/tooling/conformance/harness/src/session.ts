@@ -26,7 +26,7 @@ import {
 	clearInlineAtomDragPreview,
 	createInlineAtomDragPreview,
 } from "@input/pen-dom/utils/inlineAtomDragPreview";
-import { htmlImporter } from "@input/pen-interop/html";
+import { htmlImporter, sanitizeHTML } from "@input/pen-interop/html";
 import { defaultPreset } from "@input/pen";
 import { defaultSchema } from "@input/pen-schema";
 import {
@@ -1244,6 +1244,11 @@ async function importHtml(html: string): Promise<void> {
 	await htmlImporter.import(html, getHarnessSession().editor);
 }
 
+/** SEC3: the public `sanitizeHTML` of the backend this browser build resolves. */
+function sanitizeHtml(html: string): string {
+	return sanitizeHTML(html);
+}
+
 function applyAiRangeReplacement(args: {
 	start: { blockId: string; offset: number };
 	end: { blockId: string; offset: number };
@@ -1517,6 +1522,7 @@ function installBridge(): void {
 		applyToolPayloads,
 		importHtml,
 		pasteHtml: importHtml,
+		sanitizeHtml,
 		scanHostileDom,
 		resetXssProbe,
 		remoteSplice,

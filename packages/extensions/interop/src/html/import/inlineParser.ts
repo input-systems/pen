@@ -1,5 +1,5 @@
 import type { DOMNode } from "./domAdapter";
-import { parseSafeStyleDeclarations } from "./sanitize";
+import { parseSafeStyleDeclarations } from "./sanitizePolicy";
 
 interface InlineMark {
 	type: string;

@@ -139,7 +139,9 @@ export function ImportExportPage() {
 				Importers turn foreign markup or JSON into document ops.
 				Exporters walk the live document, including nested and layout
 				children. HTML import sanitizes untrusted markup through{" "}
-				<code>sanitizeHTML</code> (DOMPurify). That call runs on two
+				<code>sanitizeHTML</code> (DOMPurify headless; in browser builds an
+				allowlist walk over an inert <code>DOMParser</code> document with
+				the same rules). That call runs on two
 				ingresses only: paste <code>text/html</code> and the HTML import
 				API. Pen-blocks JSON, plain-text paste, the Markdown / JSON /
 				XML import APIs, drag-and-drop, AI writes, remote Y updates,

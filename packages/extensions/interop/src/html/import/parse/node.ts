@@ -2,6 +2,7 @@
 // A browser host that resolves this module (bundled without the `browser`
 // condition) and lacks `Object.hasOwn` keeps the HOST4 detached-DOMParser
 // path.
+import DOMPurify from "isomorphic-dompurify";
 import { DomUtils, parseDocument } from "htmlparser2";
 import type { ChildNode, Document, Element } from "domhandler";
 import {
@@ -10,6 +11,11 @@ import {
   type DOMNode,
   type StylesheetResolverFactory,
 } from "../domNode";
+import {
+  admitSanitizedAttribute,
+  createStylesheetResolver,
+  SANITIZE_CONFIG,
+} from "../sanitizePolicy";
 
 function usesDomParser(): boolean {
   return (
@@ -103,4 +109,36 @@ export function inlineStylesheetDeclarations(
 
   visit(document);
   return DomUtils.getOuterHTML(document);
+}
+
+type SanitizeAttributeHookEvent = {
+  attrName: string;
+  attrValue: string;
+  keepAttr: boolean;
+};
+
+function uponSanitizeAttribute(
+  _node: Node,
+  data: SanitizeAttributeHookEvent,
+): void {
+  const admitted = admitSanitizedAttribute(data.attrName, data.attrValue);
+  if (admitted === null) {
+    data.keepAttr = false;
+    data.attrValue = "";
+    return;
+  }
+  data.attrValue = admitted;
+}
+
+/** SEC3 headless backend: the stylesheet pre-pass, then DOMPurify with the shared allowlist. */
+export function sanitizeHTML(html: string): string {
+  const withStylesheetRules = /<style(?:\s|>)/i.test(html)
+    ? inlineStylesheetDeclarations(html, createStylesheetResolver)
+    : html;
+  DOMPurify.addHook("uponSanitizeAttribute", uponSanitizeAttribute);
+  try {
+    return DOMPurify.sanitize(withStylesheetRules, SANITIZE_CONFIG) as string;
+  } finally {
+    DOMPurify.removeHook("uponSanitizeAttribute");
+  }
 }

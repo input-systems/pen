@@ -424,6 +424,7 @@ export type PenConformanceBridge = {
 	};
 	importHtml(html: string): Promise<void>;
 	pasteHtml(html: string): Promise<void>;
+	sanitizeHtml(html: string): string;
 	scanHostileDom(): HostileDomScan;
 	resetXssProbe(): void;
 	remoteSplice(args: RemoteSpliceArgs): void;

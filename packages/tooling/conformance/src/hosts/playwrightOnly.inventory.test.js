@@ -190,7 +190,8 @@ test("pnpm test is src/hosts/*.test.js; Playwright specs are a separate populati
 	// 102 -> 103: suites/selection/t6-cell-editing-delete.spec.ts (T6/A1, Backspace and Delete in an edited cell).
 	// 103 -> 104: suites/selection/p-listener-write.spec.ts (HOST9/P1, a `selectionChange` listener rewriting select-all).
 	// 104 -> 105: suites/selection/host9-document-shortcuts.spec.ts (HOST9, Mod-a and history on a body focus fell to).
-	const expectedPlaywrightSpecs = 105;
+	// 105 -> 106: scenarios/sec3-browser-sanitizer.spec.ts (SEC3, the browser sanitizer on hostile and clobbering input in real engines).
+	const expectedPlaywrightSpecs = 106;
 	assert.equal(
 		playwrightSpecs.length,
 		expectedPlaywrightSpecs,

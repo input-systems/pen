@@ -26,8 +26,10 @@ against the development line on the default branch.
 ## Content Ingresses
 
 External content reaches the live DOM through many ingresses. Only
-two of them call `sanitizeHTML` (DOMPurify via `isomorphic-dompurify`,
-owned by `@input/pen-interop/html`):
+two of them call `sanitizeHTML` (owned by `@input/pen-interop/html`:
+DOMPurify via `isomorphic-dompurify` headless, and in builds that resolve
+the `browser` condition an allowlist walk over an inert `DOMParser`
+document that mirrors DOMPurify's rules for the same allowlist):
 
 1. paste `text/html` (via `htmlImporter.parse` / `htmlImporter.import`)
 2. the HTML import API (`htmlImporter.import` / `parseHtmlToBlocks`)
@@ -49,7 +51,7 @@ These ingresses do **not** pass the sanitizer. That is by design:
 
 Schema validation and ingest bounds are not HTML sanitization. A
 `javascript:` href written through any of those paths never meets
-DOMPurify. Render-time `urlPolicy` is what keeps it off the live DOM.
+the sanitizer. Render-time `urlPolicy` is what keeps it off the live DOM.
 
 Do not treat a successful HTML import as evidence that Markdown
 paste, JSON import, or a collaborator update was sanitized. They
