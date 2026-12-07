@@ -351,6 +351,7 @@ export interface TextStreamWriter {
 	abort(): void;
 }
 
+/** Options for `onBeforeApply`: run order, and origins whose applies skip the hook. */
 export interface BeforeApplyHookOptions {
 	/** Lower runs first; default 500. */
 	priority?: number;

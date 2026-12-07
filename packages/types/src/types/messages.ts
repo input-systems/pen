@@ -452,6 +452,7 @@ export function isMessageKey(value: string): value is MessageKey {
 	);
 }
 
+/** True when `value` names a message in `CORE_MESSAGE_CATALOG` (core diagnostics and commands, not UI strings). */
 export function isCoreMessageKey(value: string): value is CoreMessageKey {
 	return Object.prototype.hasOwnProperty.call(CORE_MESSAGE_CATALOG, value);
 }
