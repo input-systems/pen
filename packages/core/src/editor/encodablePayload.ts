@@ -42,6 +42,11 @@ export function isJsonEncodable(value: unknown): boolean {
 }
 
 function walk(value: unknown, json: boolean): boolean {
+	// Most payload values (a mark's `true`, a heading level) are primitives:
+	// answered without the ancestor set a container walk needs.
+	if (value === null || typeof value !== "object") {
+		return isEncodableLeaf(value, json);
+	}
 	try {
 		return isEncodableNode(value, json, new Set());
 	} catch {

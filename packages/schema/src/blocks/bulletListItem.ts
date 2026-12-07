@@ -8,10 +8,10 @@ import {
   textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const bulletListItem = defineBlock("bulletListItem", {
+export const bulletListItem = /* @__PURE__ */ defineBlock("bulletListItem", {
   props: {
-    indent: prop.number().default(0).min(0).describe("Nesting depth"),
-    parentId: prop.string().optional().describe("Container parent block"),
+    indent: /* @__PURE__ */ prop.number().default(0).min(0).describe("Nesting depth"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
     direction: directionProp,
     textAlignment: textAlignmentProp,
   },

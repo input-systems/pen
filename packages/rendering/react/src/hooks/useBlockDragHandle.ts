@@ -1,5 +1,5 @@
 import type React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { useEditorContext } from "../context/editorContext";
 import { useFieldEditorContext } from "../context/fieldEditorContext";
 import { useSelection } from "./useSelection";
@@ -71,7 +71,7 @@ export function useBlockDragHandle(blockId: string): BlockDragHandleHookResult {
 		props: {
 			draggable: !disabled,
 			role: "button",
-			"aria-label": resolveEditorMessage(editor, "pen.drag.reorderBlock"),
+			"aria-label": resolveUiMessage(editor, "pen.drag.reorderBlock"),
 			[DATA_ATTRS.blockHandle]: "",
 			[DATA_ATTRS.blockId]: blockId,
 			[DATA_ATTRS.dragging]: isDragging ? "" : undefined,

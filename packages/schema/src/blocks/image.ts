@@ -4,12 +4,12 @@ import {
 } from "@input/pen-core";
 import { escapeHtml } from "../escapeHtml";
 
-export const image = defineBlock("image", {
+export const image = /* @__PURE__ */ defineBlock("image", {
   props: {
-    src: prop.string().default("").describe("Image URL or asset reference"),
-    alt: prop.string().optional().describe("Alt text for accessibility"),
-    caption: prop.string().optional().describe("Image caption"),
-    width: prop.number().optional().describe("Display width in pixels"),
+    src: /* @__PURE__ */ prop.string().default("").describe("Image URL or asset reference"),
+    alt: /* @__PURE__ */ prop.string().optional().describe("Alt text for accessibility"),
+    caption: /* @__PURE__ */ prop.string().optional().describe("Image caption"),
+    width: /* @__PURE__ */ prop.number().optional().describe("Display width in pixels"),
   },
   content: "none",
   fieldEditor: "none",
@@ -38,18 +38,19 @@ export const image = defineBlock("image", {
       return `<img src="${escapeHtml(String(block.props.src ?? ""))}"${alt}${width} />`;
     },
   },
-}).a11y({
-  label: (props) => {
-    const alt = typeof props.alt === "string" ? props.alt.trim() : "";
-    if (alt.length > 0) {
-      return alt;
-    }
-    const caption =
-      typeof props.caption === "string" ? props.caption.trim() : "";
-    if (caption.length > 0) {
-      return caption;
-    }
-    return "Image";
+  a11y: {
+    label: (props) => {
+      const alt = typeof props.alt === "string" ? props.alt.trim() : "";
+      if (alt.length > 0) {
+        return alt;
+      }
+      const caption =
+        typeof props.caption === "string" ? props.caption.trim() : "";
+      if (caption.length > 0) {
+        return caption;
+      }
+      return "Image";
+    },
+    roleDescription: "image",
   },
-  roleDescription: "image",
 });

@@ -250,7 +250,7 @@ async function prepareMixedBlock(
 					if (!(block instanceof HTMLElement)) {
 						return "missing-block";
 					}
-					const inline = block.querySelector("[data-pen-inline-content]");
+					const inline = (block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 					if (!(inline instanceof HTMLElement)) {
 						return "missing-inline";
 					}
@@ -471,7 +471,7 @@ async function measureCase(
 			if (!(block instanceof HTMLElement)) {
 				throw new Error(`missing block ${id}`);
 			}
-			const inline = block.querySelector("[data-pen-inline-content]");
+			const inline = (block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 			if (!(inline instanceof HTMLElement)) {
 				throw new Error(`missing inline ${id}`);
 			}

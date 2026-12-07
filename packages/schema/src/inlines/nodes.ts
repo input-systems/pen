@@ -5,9 +5,9 @@ import { resolveProps } from "./resolveProps";
 
 export const mention: InlineSchema = {
   type: "mention",
-  propSchema: resolveProps({
-    id: prop.string().default("").describe("Referenced entity ID"),
-    label: prop.string().default("").describe("Display name"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    id: /* @__PURE__ */ prop.string().default("").describe("Referenced entity ID"),
+    label: /* @__PURE__ */ prop.string().default("").describe("Display name"),
   }),
   kind: "node",
   serialize: {
@@ -28,9 +28,9 @@ export const mention: InlineSchema = {
 
 export const inlineApp: InlineSchema = {
   type: "inlineApp",
-  propSchema: resolveProps({
-    appType: prop.string().default("").describe("App type identifier"),
-    config: prop.json().describe("App configuration"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    appType: /* @__PURE__ */ prop.string().default("").describe("App type identifier"),
+    config: /* @__PURE__ */ prop.json().describe("App configuration"),
   }),
   kind: "node",
   serialize: {

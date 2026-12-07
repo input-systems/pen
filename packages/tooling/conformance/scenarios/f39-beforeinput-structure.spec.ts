@@ -30,7 +30,7 @@ async function insertBlock(
 
 async function focusBlock(page: Page, blockId: string): Promise<void> {
 	await page
-		.locator(`[data-block-id="${blockId}"] [data-pen-inline-content]`)
+		.locator(`[data-block-id="${blockId}"][data-pen-inline-content], [data-block-id="${blockId}"] [data-pen-inline-content]`)
 		.click();
 }
 

@@ -12,8 +12,8 @@ const TEXT_ALIGNMENTS = [
 	"end",
 ] as const;
 
-export const textAlignmentProp = resolveSchema(
-	prop
+export const textAlignmentProp = /* @__PURE__ */ resolveSchema(
+	/* @__PURE__ */ prop
 		.enum(TEXT_ALIGNMENTS)
 		.optional()
 		.default(undefined)

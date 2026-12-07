@@ -8,6 +8,7 @@ import {
 	getMapProp,
 } from "./crdtShapes";
 import type { ApplyPipelineDocumentAccess } from "./applyPipelineContext";
+import type { TableGridExecutor } from "./tableGridExecutor";
 
 type MutableMap = CRDTUnknownMap & { delete(key: string): void };
 type MutableStringArray = CRDTUnknownArray<string>;
@@ -33,6 +34,45 @@ export function getMutableBlockMap(
 		(pipeline.blocks.get(blockId) as unknown as MutableMap | undefined) ??
 		null
 	);
+}
+
+/**
+ * API9: the grid executor for a stored table block, through its definition's
+ * `grid`. A definition without one drops the grid write with a
+ * `grid-runtime-missing` diagnostic instead of throwing.
+ */
+export function gridForBlock(
+	pipeline: Pick<
+		ApplyPipelineDocumentAccess,
+		"_registry" | "_gridFor" | "_emitter"
+	>,
+	blockMap: CRDTUnknownMap,
+	blockId: string,
+): TableGridExecutor | null {
+	const blockType = blockMap.get("type");
+	const schema =
+		typeof blockType === "string"
+			? pipeline._registry.resolve(blockType)
+			: null;
+	const grid = pipeline._gridFor(schema);
+	if (!grid) {
+		emitGridRuntimeMissing(pipeline, blockId, blockType);
+	}
+	return grid;
+}
+
+export function emitGridRuntimeMissing(
+	pipeline: Pick<ApplyPipelineDocumentAccess, "_emitter">,
+	blockId: string,
+	blockType: unknown,
+): void {
+	pipeline._emitter.emit("diagnostic", {
+		code: "grid-runtime-missing",
+		level: "warn",
+		source: "apply",
+		message: `apply: block "${blockId}" (${String(blockType)}) stores a table but its definition names no grid runtime; pass grid: tableGrid from @input/pen-core`,
+		blockId,
+	});
 }
 
 export function getMutableAppMap(

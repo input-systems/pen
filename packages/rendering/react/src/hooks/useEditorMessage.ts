@@ -1,4 +1,4 @@
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { MessageArgs, MessageKey } from "@input/pen-types";
 
 import { useEditorContext } from "../context/editorContext";
@@ -8,5 +8,5 @@ export function useEditorMessage<K extends MessageKey>(
 	...args: MessageArgs<K>
 ): string {
 	const { editor } = useEditorContext();
-	return resolveEditorMessage(editor, key, ...args);
+	return resolveUiMessage(editor, key, ...args);
 }

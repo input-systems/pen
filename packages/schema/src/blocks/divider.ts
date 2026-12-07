@@ -1,6 +1,6 @@
 import { defineBlock } from "@input/pen-core";
 
-export const divider = defineBlock("divider", {
+export const divider = /* @__PURE__ */ defineBlock("divider", {
   content: "none",
   fieldEditor: "none",
   authoring: {

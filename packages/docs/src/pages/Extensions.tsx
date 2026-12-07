@@ -6,10 +6,11 @@ export function ExtensionsPage() {
 				Extensions add behavior. They do not replace{" "}
 				<code>editor.apply</code>. Register them on{" "}
 				<code>createEditor({"{ extensions }"})</code> or through a
-				preset. <code>defaultPreset()</code> installs tools,
-				delta-stream, undo, shortcuts, and{" "}
+				preset. <code>defaultPreset()</code> installs undo,
+				shortcuts, the HTML clipboard, and{" "}
 				<code>createDefaultSchema()</code> unless those options are
-				turned off. Facet rules live in{" "}
+				turned off; <code>aiPreset()</code> adds tools and
+				delta-stream. Facet rules live in{" "}
 				<code>spec/rules/facets.md</code>.
 			</p>
 

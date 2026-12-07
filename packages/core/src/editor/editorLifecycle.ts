@@ -397,6 +397,10 @@ export function dispatchCRDTEvent(
 		),
 		self._storedBlocks,
 	);
+	// The reader caches one commit's block reads (a map entry per block an
+	// import names); the next transaction installs a fresh one, so it is not
+	// kept past this commit's dispatch (SCALE4).
+	self._storedBlocks = null;
 	const selectionBefore =
 		self._selectionBeforeRecord ??
 		snapshotSelectionRecord(self._selection.record);

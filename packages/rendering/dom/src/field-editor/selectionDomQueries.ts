@@ -2,6 +2,14 @@ import { DATA_ATTRS } from "../utils/dataAttributes";
 import { isDomHTMLElement } from "../utils/domNodes";
 
 /**
+ * The block element each root last resolved (SCALE4: one entry per root,
+ * held weakly by the root). Typing, the caret and geometry ask for the same
+ * block many times per keystroke; an attribute query walks the whole
+ * document, so a hit that still carries the id inside the root is reused.
+ */
+const lastBlockElementByRoot = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
  * Safely query a block element by ID, escaping special characters to prevent
  * selector injection from untrusted CRDT data.
  */
@@ -9,13 +17,23 @@ export function queryBlockElement(
 	root: HTMLElement,
 	blockId: string,
 ): HTMLElement | null {
+	const cached = lastBlockElementByRoot.get(root);
+	if (
+		cached &&
+		cached.getAttribute(DATA_ATTRS.blockId) === blockId &&
+		root.contains(cached)
+	) {
+		return cached;
+	}
 	const escaped =
 		typeof CSS !== "undefined" && CSS.escape
 			? CSS.escape(blockId)
 			: blockId.replace(/(["\]\\])/g, "\\$1");
-	return root.querySelector(
+	const found = root.querySelector(
 		`[${DATA_ATTRS.blockId}="${escaped}"]`,
 	) as HTMLElement | null;
+	if (found) lastBlockElementByRoot.set(root, found);
+	return found;
 }
 
 /**
@@ -58,6 +76,9 @@ export function findBlockElement(
 export function findInlineContentElement(
 	blockEl: HTMLElement,
 ): HTMLElement | null {
+	// A text block without a children host is its own inline content host
+	// (one element per block, SCALE6).
+	if (blockEl.hasAttribute(DATA_ATTRS.inlineContent)) return blockEl;
 	for (const candidate of blockEl.querySelectorAll(
 		`[${DATA_ATTRS.inlineContent}]`,
 	)) {

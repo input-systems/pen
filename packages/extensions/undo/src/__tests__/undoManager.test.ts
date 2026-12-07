@@ -142,4 +142,49 @@ describe("@input/pen-undo UndoManagerImpl", () => {
     expect(crdtUndo.setCaptureTimeout).not.toHaveBeenCalled();
     expect(crdtUndo.addTrackedOrigin).not.toHaveBeenCalled();
   });
+
+  it("closes the capture group the group timeout after the last tracked commit, without re-arming per commit", () => {
+    vi.useFakeTimers();
+    try {
+      const crdtUndo = createCrdtUndo();
+      const manager = new UndoManagerImpl(crdtUndo);
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+
+      // Keystrokes every 100 ms for 900 ms keep the group open.
+      for (let key = 0; key < 10; key += 1) {
+        manager.resetIdleTimer();
+        vi.advanceTimersByTime(100);
+      }
+      expect(crdtUndo.stopCapturing).not.toHaveBeenCalled();
+      // One timer for the burst, plus the re-arm when it fires early.
+      expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(2);
+
+      // The last commit was at 900 ms; the group closes at 1900 ms.
+      vi.advanceTimersByTime(899);
+      expect(crdtUndo.stopCapturing).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(crdtUndo.stopCapturing).toHaveBeenCalledTimes(1);
+      setTimeoutSpy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a shorter group timeout takes effect on the next tracked commit", () => {
+    vi.useFakeTimers();
+    try {
+      const crdtUndo = createCrdtUndo();
+      const manager = new UndoManagerImpl(crdtUndo);
+
+      manager.resetIdleTimer();
+      manager.setGroupTimeout(50);
+      manager.resetIdleTimer();
+      vi.advanceTimersByTime(50);
+      expect(crdtUndo.stopCapturing).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      expect(crdtUndo.stopCapturing).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

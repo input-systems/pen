@@ -39,7 +39,7 @@ async function readFieldState(page: Page): Promise<FieldState> {
 			doc: bridge.blockText(blockId),
 			dom:
 				document.querySelector(
-					`[data-block-id="${blockId}"] [data-pen-inline-content]`,
+					`[data-block-id="${blockId}"][data-pen-inline-content], [data-block-id="${blockId}"] [data-pen-inline-content]`,
 				)?.textContent ?? "",
 			buffer: surface?.editContext?.text ?? null,
 			focusOffset: inField ? selection.focus.offset : null,

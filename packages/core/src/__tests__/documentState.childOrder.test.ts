@@ -81,8 +81,11 @@ function snapshot(editor: Editor): unknown[] {
 		state.preorderIndexOf(id),
 		state.parentOf(id),
 		[...state.childrenOf(id)],
+		state.rootBlockIndexOf(id),
 	]);
-	return [[...state.preorderBlockIds()], ...perBlock];
+	// The top-level list too: while no root is parent-claimed it is the root
+	// order itself (SCALE4), and a claim or release must split or rejoin it.
+	return [[...state.preorderBlockIds()], [...state.rootBlockIds()], ...perBlock];
 }
 
 /** The incrementally kept indexes equal a full rebuild; the preorder equals the stored walk. */

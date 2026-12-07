@@ -1,8 +1,5 @@
-import {
-	ariaReadOnlyFacet,
-	resolveEditorA11yLabel,
-	resolveEditorMessage,
-} from "@input/pen-core";
+import { ariaReadOnlyFacet, resolveEditorA11yLabel } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { htmlImporter } from "@input/pen-interop/html";
 import {
 	adoptEditorChrome,
@@ -11,6 +8,7 @@ import {
 	bindEditorRootFocus,
 	handleFieldEditorRootFocus,
 	handleFieldEditorPointerActivate,
+	handleTableCellSelectionKeyDown,
 	registerVerticalCaretMeasure,
 	resolveSelectAllBehavior,
 } from "@input/pen-dom";
@@ -98,7 +96,7 @@ export const PenEditor = defineComponent({
 		const emptyPlaceholderRef = computed(
 			() =>
 				props.emptyPlaceholder ??
-				resolveEditorMessage(
+				resolveUiMessage(
 					props.editor,
 					"pen.schema.document.emptyPlaceholder",
 				),
@@ -198,6 +196,8 @@ export const PenEditor = defineComponent({
 					root: nextElement,
 					getInteractionModel: () =>
 						props.interactionModel ?? "content-first",
+					// PenBlock renders table cells, so this surface owns their keys (FE6).
+					cellSelectionKeyDown: handleTableCellSelectionKeyDown,
 				});
 
 				const handlePointerActivate = (event: MouseEvent) => {

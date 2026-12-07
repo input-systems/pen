@@ -64,10 +64,14 @@ export function toInlineDeltas(content: CRDTTextLike | null): InlineDelta[] {
 	if (typeof content?.toDelta !== "function") {
 		return [];
 	}
-	return getDeltaFragments(content).map((delta) => ({
-		insert: toInlineDeltaInsert(delta.insert),
-		...(delta.attributes ? { attributes: delta.attributes } : {}),
-	}));
+	return getDeltaFragments(content).map((delta) => {
+		const insert = toInlineDeltaInsert(delta.insert);
+		// Two literals rather than a spread of a conditional record: one
+		// object per delta, with the same keys in the same order.
+		return delta.attributes
+			? { insert, attributes: delta.attributes }
+			: { insert };
+	});
 }
 
 export function arrayValues<T>(array: CRDTUnknownArray<T>): T[] {

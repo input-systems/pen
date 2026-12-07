@@ -20,6 +20,7 @@ import type { Facet, FacetOutput } from "./facets";
 import type {
 	DocumentOp,
 	OpOrigin,
+	OpOriginType,
 	ApplyOptions,
 	StructuredOpOrigin,
 } from "./ops";
@@ -190,10 +191,13 @@ export interface SchemaEngine {
 // ── Diagnostic Events ───────────────────────────────────────
 
 export interface DiagnosticEvent {
+	/** Stable identifier. Branch on this, not on `message`. */
 	code: string;
 	level: "warn" | "error" | "info";
 	source: string;
+	/** Human-readable description. Production artifacts (API7) carry `code` here instead (CH5). */
 	message: string;
+	/** How to fix it. Omitted by production artifacts (API7, CH5). */
 	remediation?: string;
 	op?: DocumentOp;
 	extension?: string;
@@ -347,6 +351,13 @@ export interface TextStreamWriter {
 	abort(): void;
 }
 
+export interface BeforeApplyHookOptions {
+	/** Lower runs first; default 500. */
+	priority?: number;
+	/** String origins whose applies skip this hook entirely, ops uncopied. */
+	skipOrigins?: readonly OpOriginType[];
+}
+
 export interface OpenTextStreamOptions {
 	origin: OpOrigin;
 	flushIntervalMs?: number;
@@ -361,9 +372,14 @@ export interface Editor {
 	): TextStreamWriter;
 	loadDocument(doc: CRDTDocument): void;
 
+	/**
+	 * Registers a hook that may rewrite every apply's ops (OPB1). `skipOrigins`
+	 * names string origins the hook ignores: for an apply with one of them the
+	 * pipeline neither calls the hook nor copies the ops for it.
+	 */
 	onBeforeApply(
 		hook: (ops: DocumentOp[], options: ApplyOptions) => DocumentOp[],
-		options?: { priority?: number },
+		options?: BeforeApplyHookOptions,
 	): Unsubscribe;
 	facet<F extends Facet<unknown, unknown>>(facet: F): FacetOutput<F>;
 	whenReady(): Promise<void>;

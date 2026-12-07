@@ -185,8 +185,8 @@ function resolveBlockGapPoint(
 	if (!isDomElement(node) || !root.contains(node)) return null;
 	const before = node.childNodes[offset - 1];
 	const after = node.childNodes[offset];
-	const blockBefore = asBlockElement(before);
-	const blockAfter = asBlockElement(after);
+	const blockBefore = asBlockElement(before, "end");
+	const blockAfter = asBlockElement(after, "start");
 	if (rangeEdge === "start" && blockAfter && isUnitBlockElement(blockAfter)) {
 		return getBoundaryPointForBlockElement(blockAfter, "start");
 	}
@@ -209,10 +209,26 @@ function isUnitBlockElement(blockEl: HTMLElement): boolean {
 	);
 }
 
-function asBlockElement(node: Node | undefined): HTMLElement | null {
-	return isDomHTMLElement(node) && node.hasAttribute(DATA_ATTRS.editorBlock)
-		? node
-		: null;
+/**
+ * The block element `node` is, or, for an AX1 list group or a SCALE6 chunk
+ * wrapper, the block at its `edge`: a gap between two wrappers is the gap
+ * between their edge blocks.
+ */
+function asBlockElement(
+	node: Node | undefined,
+	edge: "start" | "end",
+): HTMLElement | null {
+	if (!isDomHTMLElement(node)) return null;
+	if (node.hasAttribute(DATA_ATTRS.editorBlock)) return node;
+	if (
+		!node.hasAttribute(DATA_ATTRS.blockChunk) &&
+		!node.hasAttribute(DATA_ATTRS.listGroup)
+	) {
+		return null;
+	}
+	const child =
+		edge === "start" ? node.firstElementChild : node.lastElementChild;
+	return asBlockElement(child ?? undefined, edge);
 }
 
 /**
@@ -235,9 +251,14 @@ export function mapDomSelectionToEditor(
 	const anchor = resolveSelectionPoint(root, anchorNode, sel.anchorOffset, {
 		rangeEdge: anchorEdge,
 	});
-	const focus = resolveSelectionPoint(root, focusNode, sel.focusOffset, {
-		rangeEdge: oppositeEdge(anchorEdge),
-	});
+	// A collapsed range has no edge, so its focus resolves exactly as its
+	// anchor did: one walk of the field, not two, on every read-back.
+	const focus =
+		anchorEdge === undefined
+			? anchor && { ...anchor }
+			: resolveSelectionPoint(root, focusNode, sel.focusOffset, {
+					rangeEdge: oppositeEdge(anchorEdge),
+				});
 	if (!anchor || !focus) return null;
 
 	return { anchor, focus };

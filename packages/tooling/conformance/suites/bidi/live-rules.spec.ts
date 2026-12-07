@@ -272,7 +272,7 @@ scenario(
 					return empty("unchecked", "selection is not text after Home", s2, null);
 				}
 				const block = document.querySelector(`[data-block-id="${blockId}"]`);
-				const inline = block?.querySelector("[data-pen-inline-content]");
+				const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 				if (!(inline instanceof HTMLElement)) {
 					return empty("unchecked", "missing inline host", s2, selection.focus.offset);
 				}

@@ -1,8 +1,5 @@
-import {
-	resolveBlockDirection,
-	resolveEditorMessage,
-	resolveSchemaA11y,
-} from "@input/pen-core";
+import { resolveBlockDirection, resolveSchemaA11y } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import {
 	resolveBlockTextAlignment,
 	resolveEditorUrl,
@@ -279,7 +276,7 @@ function renderBlockBody(args: {
 						type: "checkbox",
 						checked,
 						disabled: readonly,
-						"aria-label": resolveEditorMessage(
+						"aria-label": resolveUiMessage(
 							editor,
 							"pen.checklist.toggle",
 						),
@@ -504,7 +501,7 @@ function renderTable(
 				cellSelection != null &&
 				isCellInSelection(cellSelection, rowIndex, columnIndex);
 			const placeholder = isHeaderRow
-				? resolveEditorMessage(editor, "pen.table.columnPlaceholder", {
+				? resolveUiMessage(editor, "pen.table.columnPlaceholder", {
 						index: columnIndex + 1,
 					})
 				: undefined;

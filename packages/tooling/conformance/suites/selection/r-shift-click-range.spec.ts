@@ -61,7 +61,7 @@ async function clickAtRtl(
 	const point = await page.evaluate(
 		({ id, at }) => {
 			const inline = document.querySelector(
-				`[data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
+				`[data-pen-editor-block][data-block-id="${id}"][data-pen-inline-content], [data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
 			);
 			const walker = inline
 				? document.createTreeWalker(inline, NodeFilter.SHOW_TEXT)

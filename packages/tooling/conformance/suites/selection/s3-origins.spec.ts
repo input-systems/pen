@@ -95,7 +95,7 @@ scenario("S3: Mod-v paste caret writes keyboard", async (s, page) => {
 	// writes nothing, and that record stays `mapped` with a `user` commit.
 	await s.load("empty");
 	await page
-		.locator('[data-block-id="empty-p1"] [data-pen-inline-content]')
+		.locator('[data-block-id="empty-p1"][data-pen-inline-content], [data-block-id="empty-p1"] [data-pen-inline-content]')
 		.click();
 	await expect.poll(() => recordOrigin(page)).toBe("pointer");
 	await page.evaluate(async () => {

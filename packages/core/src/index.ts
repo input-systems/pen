@@ -24,6 +24,8 @@ import {
 
 // Schema engine runtime
 export { SchemaRegistryImpl, mergeSchemas } from "./schema/registry";
+export { tableGrid } from "./editor/tableGridExecutor";
+export type { TableGridRuntime } from "./editor/gridRuntime";
 export type { SchemaRegistryConfig } from "./schema/registry";
 export {
 	orderSlashMenuItemsByGroup,
@@ -332,7 +334,10 @@ export {
 	supportsInlineMarks,
 	usesInlineTextSelection,
 } from "./schema/fieldEditorCapabilities";
-export { resolveEditorMessage } from "./i18n/resolveEditorMessage";
+export {
+	resolveEditorMessage,
+	resolveEditorMessageWithFallback,
+} from "./i18n/resolveEditorMessage";
 export {
 	A11Y_MISSING_LABEL_CODE,
 	resolveEditorA11yLabel,

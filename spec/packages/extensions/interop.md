@@ -18,7 +18,7 @@ This package sits just outside the editor runtime. It turns untrusted external m
 
 ## Dependencies And Boundaries
 
-- Runtime dependencies: `@input/pen-ingest`, `@input/pen-core`, `@input/pen-markdown`, `@input/pen-types`, `domhandler`, `htmlparser2`, `isomorphic-dompurify`
+- Runtime dependencies: `@input/pen-ingest`, `@input/pen-core`, `@input/pen-markdown`, `@input/pen-types`, `domhandler`, `htmlparser2`, `isomorphic-dompurify`. The HTML import's parse backend is the package-private `#html-parse` subpath import (`package.json` `imports`): the `browser` condition resolves `parse/browser.ts` (detached `DOMParser`), every other condition `parse/node.ts` (`htmlparser2`), so a browser bundle of `./html` carries no `htmlparser2`, `entities` or `domhandler` code; DOMPurify sanitizes on both (SEC3).
 - Peer dependencies: No peer dependencies declared.
 - Boundary: This package owns safe ingest and serialization. Durable writes still go through `editor.apply(...)`. JSON is the canonical machine-readable envelope; XML is a syntax layered on that envelope.
 

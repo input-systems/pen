@@ -5,11 +5,8 @@ import React, {
 	useRef,
 	useState,
 } from "react";
-import {
-	foldAndNormalize,
-	localeFacet,
-	resolveEditorMessage,
-} from "@input/pen-core";
+import { foldAndNormalize, localeFacet } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { AICommandBinding } from "@input/pen-ai";
 import {
 	captureFocusReturn,
@@ -270,7 +267,7 @@ export function AICommandInput(props: AICommandInputProps) {
 		"aria-controls": listId,
 		"aria-expanded": open,
 		"aria-activedescendant": activeOptionId,
-		placeholder: resolveEditorMessage(
+		placeholder: resolveUiMessage(
 			editor,
 			"pen.ai.commandMenu.placeholder",
 		),
@@ -298,7 +295,7 @@ export function AICommandList(props: AICommandListProps) {
 		{
 			id: listId,
 			role: "listbox",
-			"aria-label": resolveEditorMessage(
+			"aria-label": resolveUiMessage(
 				editor,
 				"pen.ai.commandMenu.label",
 			),

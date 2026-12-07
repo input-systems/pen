@@ -5,13 +5,13 @@ import {
 } from "@input/pen-core";
 import { directionProp } from "../directionProp";
 
-export const toggle = defineBlock("toggle", {
+export const toggle = /* @__PURE__ */ defineBlock("toggle", {
   props: {
-    open: prop
+    open: /* @__PURE__ */ prop
       .boolean()
       .default(false)
       .describe("Whether the toggle content is expanded"),
-    parentId: prop.string().optional().describe("Container parent block"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
     direction: directionProp,
   },
   content: "inline",

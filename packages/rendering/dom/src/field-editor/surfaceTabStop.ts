@@ -1,3 +1,4 @@
+import { DATA_ATTRS } from "../utils/dataAttributes";
 import type { BackendAttachment } from "./backendAttachment";
 
 /**
@@ -19,4 +20,19 @@ export function bindSurfaceTabStop(
 	attachment.listen(element, "blur", () => {
 		element.tabIndex = -1;
 	});
+}
+
+/**
+ * AX1: the surface leaves the tab order when its field is released. A
+ * vanilla text block is one element (SCALE4), so the surface can be the block
+ * host itself, which carries `tabindex="-1"` as a block: it keeps that value
+ * instead of losing it, so a block edited once still takes focus like the
+ * blocks never edited. Any other surface drops the attribute.
+ */
+export function releaseSurfaceTabStop(element: HTMLElement): void {
+	if (element.hasAttribute(DATA_ATTRS.editorBlock)) {
+		element.tabIndex = -1;
+		return;
+	}
+	element.removeAttribute("tabindex");
 }

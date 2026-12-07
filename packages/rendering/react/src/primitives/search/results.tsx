@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSearchContext } from "./root";
 
@@ -31,9 +31,9 @@ export function SearchResults(props: SearchResultsProps) {
 	} else if (children != null) {
 		content = children;
 	} else if (count === 0) {
-		content = resolveEditorMessage(editor, "pen.search.results.none");
+		content = resolveUiMessage(editor, "pen.search.results.none");
 	} else {
-		content = resolveEditorMessage(editor, "pen.search.results.count", {
+		content = resolveUiMessage(editor, "pen.search.results.count", {
 			current: active,
 			count,
 		});
@@ -43,7 +43,7 @@ export function SearchResults(props: SearchResultsProps) {
 		"data-pen-search-results": "",
 		"data-count": count,
 		"data-active-index": state.activeIndex,
-		"aria-label": resolveEditorMessage(editor, "pen.search.results.label"),
+		"aria-label": resolveUiMessage(editor, "pen.search.results.label"),
 	};
 
 	return renderAsChild({ ...rest, children: content }, "div", primitiveProps);

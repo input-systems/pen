@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
-import { isSafeCssColor, resolveEditorMessage } from "@input/pen-core";
+import { isSafeCssColor } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { BlockHandle, BlockRenderContext } from "@input/pen-types";
 import { useEditorContext } from "../context/editorContext";
 import { useFieldEditorContext } from "../context/fieldEditorContext";
@@ -166,7 +167,7 @@ function TableRendererInner(props: {
 						tableBlockId={block.id}
 						row={0}
 						col={colIdx}
-						placeholder={resolveEditorMessage(
+						placeholder={resolveUiMessage(
 							editor,
 							"pen.table.columnPlaceholder",
 							{ index: colIdx + 1 },
@@ -215,7 +216,7 @@ function TableRendererInner(props: {
 				minWidth: TABLE_CONTROL_MIN_SIZE_PX,
 				minHeight: TABLE_CONTROL_MIN_SIZE_PX,
 			}}
-			aria-label={resolveEditorMessage(editor, "pen.table.addColumn")}
+			aria-label={resolveUiMessage(editor, "pen.table.addColumn")}
 			{...{ [DATA_ATTRS.ignorePointerGesture]: "" }}
 			onMouseDown={handleControlMouseDown}
 			onClick={handleAddColumn}
@@ -233,7 +234,7 @@ function TableRendererInner(props: {
 				minWidth: TABLE_CONTROL_MIN_SIZE_PX,
 				minHeight: TABLE_CONTROL_MIN_SIZE_PX,
 			}}
-			aria-label={resolveEditorMessage(editor, "pen.table.addRow")}
+			aria-label={resolveUiMessage(editor, "pen.table.addRow")}
 			{...{ [DATA_ATTRS.ignorePointerGesture]: "" }}
 			onMouseDown={handleControlMouseDown}
 			onClick={handleAddRow}

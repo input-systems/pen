@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useEditorContext } from "../../context/editorContext";
 import {
@@ -103,7 +103,7 @@ export function AIInlineSessionActions(props: AIInlineSessionActionsProps) {
 				onClick={onAccept}
 				disabled={!hasPendingChanges || isRunning}
 			>
-				{resolveEditorMessage(editor, "pen.ai.suggestion.keep")}
+				{resolveUiMessage(editor, "pen.ai.suggestion.keep")}
 			</button>
 			<button
 				type="button"
@@ -112,7 +112,7 @@ export function AIInlineSessionActions(props: AIInlineSessionActionsProps) {
 				onClick={onReject}
 				disabled={!hasPendingChanges && isRunning}
 			>
-				{resolveEditorMessage(editor, "pen.ai.suggestion.undo")}
+				{resolveUiMessage(editor, "pen.ai.suggestion.undo")}
 			</button>
 			<button
 				type="button"
@@ -120,7 +120,7 @@ export function AIInlineSessionActions(props: AIInlineSessionActionsProps) {
 				onPointerDown={handlePointerDown}
 				onClick={onClose}
 			>
-				{resolveEditorMessage(editor, "pen.ai.session.close")}
+				{resolveUiMessage(editor, "pen.ai.session.close")}
 			</button>
 		</>
 	);

@@ -17,7 +17,7 @@ export interface AIToolConfirmPolicy {
  * `confirm` / `unconfirmedDestructive` here, so tool surfaces outside the
  * controller (transports, `processStream`) apply the host's setting.
  */
-export const aiToolConfirmPolicyFacet = defineFacet<
+export const aiToolConfirmPolicyFacet = /* @__PURE__ */ defineFacet<
 	AIToolConfirmPolicy,
 	AIToolConfirmPolicy | null
 >({

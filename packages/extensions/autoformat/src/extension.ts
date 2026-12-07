@@ -1,4 +1,9 @@
-import type { DocumentOp, Extension, OpOrigin } from "@input/pen-types";
+import type {
+	DocumentOp,
+	Extension,
+	OpOrigin,
+	OpOriginType,
+} from "@input/pen-types";
 import { INPUT_RULES_ENGINE_SLOT_KEY } from "@input/pen-types";
 import { InputRuleEngine } from "./engine";
 import { defaultBlockRules } from "./defaultRules";
@@ -7,13 +12,14 @@ import type { AutoformatConfig } from "./types";
 
 export const AUTOFORMAT_EXTENSION_NAME = "autoformat";
 
-const BYPASS_ORIGINS = new Set<OpOrigin>([
+const BYPASS_ORIGIN_TYPES: readonly OpOriginType[] = [
 	"input-rule",
 	"collaborator",
 	"import",
 	"history",
 	"system",
-]);
+];
+const BYPASS_ORIGINS = new Set<OpOrigin>(BYPASS_ORIGIN_TYPES);
 
 export function autoformatExtension(config: AutoformatConfig = {}): Extension {
 	const engine = new InputRuleEngine();
@@ -62,7 +68,7 @@ export function autoformatExtension(config: AutoformatConfig = {}): Extension {
 					produced.add(next);
 					return next;
 				},
-				{ priority: 300 },
+				{ priority: 300, skipOrigins: BYPASS_ORIGIN_TYPES },
 			);
 
 			ctx.editor.internals.assignSlot(

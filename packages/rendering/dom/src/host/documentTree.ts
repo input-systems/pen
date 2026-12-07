@@ -36,16 +36,47 @@ interface SiblingHost {
 	readonly element: HTMLElement;
 	/** AX1 group wrappers by segment key. */
 	readonly groups: Map<string, HTMLElement>;
+	/**
+	 * The root list's chunk wrappers (`DATA_ATTRS.blockChunk`), in document
+	 * order; null for a container's children, which stay flat.
+	 */
+	readonly chunks: Set<HTMLElement> | null;
 	segments: readonly ListSegment[];
 }
 
+/**
+ * SCALE6: the root list is split into chunks of at most this many top-level
+ * elements. A keystroke dirties one chunk, so the browser re-lays out that
+ * chunk's elements and the list of chunks instead of every top-level block;
+ * a chunk that outgrows the limit splits in half, and one that shrinks
+ * below `MIN_CHUNK_SIZE` merges into the chunk before it.
+ */
+const MAX_CHUNK_SIZE = 128;
+const MIN_CHUNK_SIZE = 16;
+
 interface BlockNodes {
 	element: HTMLElement;
+	/**
+	 * The block's type host, carrying `data-block-type`: `element` itself for a
+	 * text block without a children host (one element per block), else
+	 * `element`'s first child, the inline content host for a container with an
+	 * inline title and a plain `div` for a block without inline content.
+	 */
+	body: HTMLElement;
 	inline: HTMLElement | null;
 	children: SiblingHost | null;
+	/** The `text-align` last written on `element`, so updates never read CSSOM. */
+	textAlign: string;
 	/** The block revision the inline content was last reconciled at; -1 forces one. */
 	reconciledRevision: number;
-	unsubscribe: Unsubscribe;
+	/**
+	 * A container's list-segment subscription; null for a leaf, whose only
+	 * subscription is the shared `updateBlock` on its notifier entry, dropped
+	 * by id (`unsubscribeBlock`), so a leaf holds no closure of its own. With a
+	 * notifier that lacks `unsubscribeBlock`, it also drops the block's
+	 * `subscribeBlock` handle.
+	 */
+	unsubscribeSegments: Unsubscribe | null;
 }
 
 const NO_SEGMENTS: readonly ListSegment[] = Object.freeze([]);
@@ -71,22 +102,37 @@ export function createDocumentTree(
 	const blocksHost = ownerDocument.createElement("div");
 	blocksHost.setAttribute(DATA_ATTRS.editorBlocksHost, "");
 	content.append(blocksHost);
-	parent.append(content);
+	// The first sync builds every block into the detached tree, which then
+	// enters the document in one insertion instead of one per node; it is
+	// attached before any block is acked, so an ack still sees a connected
+	// element (P4).
+	let attached = false;
+	const attach = (): void => {
+		if (attached) return;
+		attached = true;
+		parent.append(content);
+	};
 
 	const notifier = fieldEditor.blockNotifier;
 	const listSemantics = createListSemanticsStore(notifier);
 	const nodesByBlockId = new Map<string, BlockNodes>();
-	const root: SiblingHost = { element: blocksHost, groups: new Map(), segments: NO_SEGMENTS };
+	const root: SiblingHost = {
+		element: blocksHost,
+		groups: new Map(),
+		chunks: new Set(),
+		segments: NO_SEGMENTS,
+	};
 	let syncDepth = 0;
 	const pendingAcks: string[] = [];
 	/** The element that held focus in the tree when the outermost list sync began. */
 	let focusBeforeSync: HTMLElement | null = null;
+	const rebuiltBlockIds: string[] = [];
 
 	const destroyNodes = (blockId: string): void => {
 		const nodes = nodesByBlockId.get(blockId);
 		if (!nodes) return;
 		nodesByBlockId.delete(blockId);
-		nodes.unsubscribe();
+		unsubscribeNodes(blockId, nodes);
 		nodes.element.remove();
 		for (const childId of segmentBlockIds(nodes.children?.segments ?? NO_SEGMENTS)) {
 			destroyNodes(childId);
@@ -103,11 +149,20 @@ export function createDocumentTree(
 		}
 		if (syncDepth === 0) focusBeforeSync = focusedElementIn(content);
 		syncDepth += 1;
+		const listItemIds = listItemBlockIds(segments);
 		for (const blockId of blockIds) {
-			if (!nodesByBlockId.has(blockId)) {
-				mountNodes(blockId);
-				pendingAcks.push(blockId);
+			const nodes = nodesByBlockId.get(blockId);
+			const isListItem = listItemIds.has(blockId);
+			if (nodes && !(isListItem && nodes.inline === nodes.element)) continue;
+			// AX1: a one-element text block that became a list item is rebuilt
+			// with a separate inline host, so its editable surface never takes
+			// the list-item role; the new element is acked like any new one (P4).
+			if (nodes) {
+				destroyNodes(blockId);
+				rebuiltBlockIds.push(blockId);
 			}
+			mountNodes(blockId, isListItem);
+			pendingAcks.push(blockId);
 		}
 		reorderSegments(host, segments, nodesByBlockId, ownerDocument);
 		syncDepth -= 1;
@@ -119,6 +174,7 @@ export function createDocumentTree(
 	// A move into another list group wrapper blurs the moved element, so a
 	// move that dropped focus held in the tree is acked too.
 	const flushAcks = (): void => {
+		attach();
 		const blockIds = pendingAcks.splice(0);
 		for (const blockId of blockIds) {
 			const element = nodesByBlockId.get(blockId)?.element;
@@ -129,6 +185,20 @@ export function createDocumentTree(
 		focusBeforeSync = null;
 		if (focused?.isConnected && ownerDocument.activeElement !== focused) {
 			fieldEditor.ackBlockMoved(focused);
+		}
+		// AX1: a block rebuilt in another form replaced the focused field's
+		// host; the field attaches to the new host in this turn, which takes
+		// focus back as an attach after a remount does.
+		const rebuilt = rebuiltBlockIds.splice(0);
+		const focusBlockId = fieldEditor.focusBlockId;
+		if (
+			focused &&
+			!focused.isConnected &&
+			focusBlockId !== null &&
+			rebuilt.includes(focusBlockId)
+		) {
+			const inline = nodesByBlockId.get(focusBlockId)?.inline;
+			if (inline) fieldEditor.attachElement(inline);
 		}
 	};
 
@@ -146,20 +216,35 @@ export function createDocumentTree(
 		}
 	};
 
-	const mountNodes = (blockId: string): void => {
-		const nodes = createBlockNodes(editor, blockId, ownerDocument);
+	const unsubscribeNodes = (blockId: string, nodes: BlockNodes): void => {
+		notifier.unsubscribeBlock?.(blockId, updateBlock);
+		nodes.unsubscribeSegments?.();
+	};
+
+	const templates = createNodeTemplates(ownerDocument);
+	const mountNodes = (blockId: string, isListItem: boolean): void => {
+		const nodes = createBlockNodes(editor, blockId, templates, isListItem);
 		nodesByBlockId.set(blockId, nodes);
-		const update = () => updateBlock(blockId);
-		const unsubscribeBlock = notifier.subscribeBlock(blockId, update);
+		// One function for every block: the notifier calls it with the block's id.
+		const unsubscribeBlock = notifier.subscribeBlock(blockId, updateBlock);
+		// A notifier without `unsubscribeBlock` (a host's own implementation)
+		// is unsubscribed through the handle, kept in the slot a leaf leaves
+		// empty, so the built-in notifier's leaves still hold no closure.
+		if (!notifier.unsubscribeBlock) nodes.unsubscribeSegments = unsubscribeBlock;
 		// A container also hears its own sibling list's segments: a child's list
 		// type can change without its child ids changing.
-		const unsubscribeSegments = nodes.children
-			? notifier.subscribeListSegments(blockId, update)
-			: null;
-		nodes.unsubscribe = () => {
-			unsubscribeBlock();
-			unsubscribeSegments?.();
-		};
+		if (nodes.children) {
+			const unsubscribeSegments = notifier.subscribeListSegments(blockId, () =>
+				updateBlock(blockId),
+			);
+			const unsubscribeOwn = nodes.unsubscribeSegments;
+			nodes.unsubscribeSegments = unsubscribeOwn
+				? () => {
+						unsubscribeOwn();
+						unsubscribeSegments();
+					}
+				: unsubscribeSegments;
+		}
 		updateBlock(blockId);
 	};
 
@@ -178,6 +263,7 @@ export function createDocumentTree(
 	// segments, so the segment channel alone keeps the root list current.
 	const unsubscribeRoot = notifier.subscribeListSegments(null, syncRoots);
 	syncRoots();
+	attach();
 
 	// While expanded, the blocks host is this editor's field surface, as the
 	// React and Vue hosts mark it; unmarked, HOST9 would read focus on it as a
@@ -199,61 +285,156 @@ export function createDocumentTree(
 		destroy() {
 			unsubscribeSurface();
 			unsubscribeRoot();
-			for (const nodes of nodesByBlockId.values()) nodes.unsubscribe();
+			for (const [blockId, nodes] of nodesByBlockId) unsubscribeNodes(blockId, nodes);
 			nodesByBlockId.clear();
 			listSemantics.dispose();
 		},
 	};
 }
 
+/**
+ * Per-tree prototypes the block nodes are cloned from. A clone shares its
+ * prototype's attribute storage and parsed inline style in Blink until one of
+ * its own attributes is written, so ten thousand text blocks of one type hold
+ * one copy of the RI1/RI5 declarations instead of one each; a block's own
+ * attributes (`data-block-id`, a changed type) copy only that element's
+ * attribute list, and the parsed style stays shared. Bounded by the tree's
+ * lifetime and the schema's block types (SCALE4).
+ */
+interface NodeTemplates {
+	readonly ownerDocument: Document;
+	block: HTMLElement | null;
+	readonly inlineByType: Map<string, HTMLElement>;
+	readonly textBlockByType: Map<string, HTMLElement>;
+}
+
+function createNodeTemplates(ownerDocument: Document): NodeTemplates {
+	return { ownerDocument, block: null, inlineByType: new Map(), textBlockByType: new Map() };
+}
+
+function blockTemplate(templates: NodeTemplates): HTMLElement {
+	if (templates.block) return templates.block;
+	const element = templates.ownerDocument.createElement("div");
+	element.setAttribute(DATA_ATTRS.editorBlock, "");
+	// Written empty here so the id keeps its place among the attributes when
+	// the clone sets it.
+	element.setAttribute(DATA_ATTRS.blockId, "");
+	element.tabIndex = -1;
+	// RI1: unicode-bidi does not inherit; each block isolates its own run.
+	// Written as the attribute, not through `element.style`: a CSSOM read or
+	// write keeps a style declaration wrapper alive per element.
+	element.setAttribute("style", BLOCK_HOST_STYLE);
+	templates.block = element;
+	return element;
+}
+
+function inlineTemplate(templates: NodeTemplates, blockType: string): HTMLElement {
+	const existing = templates.inlineByType.get(blockType);
+	if (existing) return existing;
+	const inline = templates.ownerDocument.createElement("span");
+	inline.setAttribute(DATA_ATTRS.inlineContent, "");
+	inline.setAttribute(DATA_ATTRS.fieldEditorSurface, "");
+	// RI1, and RI5: stored newlines and repeated spaces are document
+	// characters; under the initial `normal` they collapse and become
+	// unreachable.
+	inline.setAttribute("style", INLINE_CONTENT_STYLE);
+	// The type the first update writes, so that write is a no-op.
+	inline.setAttribute(DATA_ATTRS.blockType, blockType);
+	templates.inlineByType.set(blockType, inline);
+	return inline;
+}
+
+/**
+ * A text block without a children host is one element: the block host is its
+ * inline content host and type host (SCALE6). It carries the block host's
+ * attributes and the inline content host's, and the RI5 style, which includes
+ * the block's RI1 isolation. One element instead of two drops a block box,
+ * its style, its fragments and its attribute data per text block.
+ */
+function textBlockTemplate(templates: NodeTemplates, blockType: string): HTMLElement {
+	const existing = templates.textBlockByType.get(blockType);
+	if (existing) return existing;
+	const element = templates.ownerDocument.createElement("div");
+	element.setAttribute(DATA_ATTRS.editorBlock, "");
+	element.setAttribute(DATA_ATTRS.blockId, "");
+	element.tabIndex = -1;
+	element.setAttribute(DATA_ATTRS.inlineContent, "");
+	element.setAttribute(DATA_ATTRS.fieldEditorSurface, "");
+	element.setAttribute("style", INLINE_CONTENT_STYLE);
+	element.setAttribute(DATA_ATTRS.blockType, blockType);
+	templates.textBlockByType.set(blockType, element);
+	return element;
+}
+
+function cloneTemplate(template: HTMLElement): HTMLElement {
+	return template.cloneNode(false) as HTMLElement;
+}
+
 function createBlockNodes(
 	editor: Editor,
 	blockId: string,
-	ownerDocument: Document,
+	templates: NodeTemplates,
+	isListItem: boolean,
 ): BlockNodes {
+	const ownerDocument = templates.ownerDocument;
 	const block = editor.getBlock(blockId);
-	const element = ownerDocument.createElement("div");
-	element.setAttribute(DATA_ATTRS.editorBlock, "");
+	// Read once: each `type` read is a read of the block's stored map (SCALE2).
+	const blockType = block?.type;
+	const schema = blockType ? editor.schema.resolve(blockType) : null;
+	const isText = Boolean(blockType && usesInlineTextSelection(schema));
+	const isContainer = Boolean(blockType && isContainerBlockType(editor, blockType));
+	// AX1: a list item's block host carries the list-item role, so its inline
+	// surface stays a separate element: the editable host never takes that role.
+	if (blockType && isText && !isContainer && !isListItem) {
+		const element = cloneTemplate(textBlockTemplate(templates, blockType));
+		element.setAttribute(DATA_ATTRS.blockId, blockId);
+		return {
+			element,
+			body: element,
+			inline: element,
+			children: null,
+			textAlign: "",
+			reconciledRevision: -1,
+			unsubscribeSegments: null,
+		};
+	}
+	const element = cloneTemplate(blockTemplate(templates));
 	element.setAttribute(DATA_ATTRS.blockId, blockId);
-	element.tabIndex = -1;
-	// RI1: unicode-bidi does not inherit; each block isolates its own run.
-	element.style.unicodeBidi = "isolate";
 
-	const body = ownerDocument.createElement("div");
+	const inline =
+		blockType && isText
+			? cloneTemplate(inlineTemplate(templates, blockType))
+			: null;
+	// A container's inline title host is its type host; a block without
+	// inline content gets a separate one.
+	const body = inline ?? ownerDocument.createElement("div");
 	element.append(body);
 
-	const schema = block ? editor.schema.resolve(block.type) : null;
-	const inline = usesInlineTextSelection(schema)
-		? ownerDocument.createElement("span")
-		: null;
-	if (inline) {
-		inline.setAttribute(DATA_ATTRS.inlineContent, "");
-		inline.setAttribute(DATA_ATTRS.fieldEditorSurface, "");
-		inline.style.unicodeBidi = "isolate";
-		// RI5: stored newlines and repeated spaces are document characters; under
-		// the initial `normal` they collapse and become unreachable.
-		inline.style.whiteSpace = "pre-wrap";
-		body.append(inline);
-	}
-
-	const childrenHost =
-		block && isContainerBlockType(editor, block.type)
-			? ownerDocument.createElement("div")
-			: null;
+	const childrenHost = isContainer ? ownerDocument.createElement("div") : null;
 	if (childrenHost) {
 		element.append(childrenHost);
 	}
 
 	return {
 		element,
+		body,
 		inline,
 		children: childrenHost
-			? { element: childrenHost, groups: new Map(), segments: NO_SEGMENTS }
+			? {
+					element: childrenHost,
+					groups: new Map(),
+					chunks: null,
+					segments: NO_SEGMENTS,
+				}
 			: null,
+		textAlign: "",
 		reconciledRevision: -1,
-		unsubscribe: () => {},
+		unsubscribeSegments: null,
 	};
 }
+
+const BLOCK_HOST_STYLE = "unicode-bidi: isolate;";
+const INLINE_CONTENT_STYLE = "unicode-bidi: isolate; white-space: pre-wrap;";
 
 /** AX1: the list-item role and position on the block host; removed when the block leaves a list. */
 function writeListItemAttributes(
@@ -279,17 +460,22 @@ function updateBlockNodes(
 	block: BlockHandle,
 	snapshot: BlockSnapshot,
 ): void {
-	setAttr(nodes.element, DATA_ATTRS.blockType, block.type);
-	const body = nodes.element.firstElementChild;
-	if (isDomHTMLElement(body)) {
-		setAttr(body, DATA_ATTRS.blockType, block.type);
-	}
-	setAttr(nodes.element, "dir", resolvedContentDir(editor, block) ?? null);
-	setStyle(
+	// Read once: each `type` read is a read of the block's stored map (SCALE2).
+	const blockType = block.type;
+	setAttr(nodes.element, DATA_ATTRS.blockType, blockType);
+	setAttr(nodes.body, DATA_ATTRS.blockType, blockType);
+	// `props` builds a fresh record from the block map on every read.
+	const props = block.props;
+	setAttr(
 		nodes.element,
-		"textAlign",
-		resolveBlockTextAlignment(block) ?? "",
+		"dir",
+		resolvedContentDir(editor, block, props) ?? null,
 	);
+	const textAlign = resolveBlockTextAlignment({ props }) ?? "";
+	if (textAlign !== nodes.textAlign) {
+		nodes.textAlign = textAlign;
+		nodes.element.style.textAlign = textAlign;
+	}
 
 	const { field } = snapshot;
 	setBooleanAttr(nodes.element, DATA_ATTRS.focused, field.isFieldFocus);
@@ -324,9 +510,10 @@ function reconcileInline(
 	nodes.reconciledRevision = revision;
 	// `inlineDeltas` keeps inline atoms; `textDeltas` maps them to "", which
 	// rendered an inactive block's mentions and inline apps as nothing.
+	// Each read returns fresh deltas, so a text delta is passed as it is.
 	const deltas = block.inlineDeltas().map((delta) =>
 		typeof delta.insert === "string"
-			? { ...delta, insert: delta.insert }
+			? (delta as typeof delta & { insert: string })
 			: { ...delta, insert: { type: delta.insert.type, props: delta.insert.props } },
 	);
 	fullReconcileDeltasToDOM(deltas, inline, editor.schema, {
@@ -342,6 +529,19 @@ function isFieldEditorOwned(snapshot: BlockSnapshot): boolean {
 function focusedElementIn(container: HTMLElement): HTMLElement | null {
 	const active = container.ownerDocument.activeElement;
 	return isDomHTMLElement(active) && container.contains(active) ? active : null;
+}
+
+/**
+ * The blocks a sibling list groups as list items. Read from the segments the
+ * sync is placing, which are current for this commit; the per-block list
+ * semantics may still hold the previous commit's slice.
+ */
+function listItemBlockIds(segments: readonly ListSegment[]): Set<string> {
+	const blockIds = new Set<string>();
+	for (const segment of segments) {
+		if (segment.kind === "list") for (const blockId of segment.blockIds) blockIds.add(blockId);
+	}
+	return blockIds;
 }
 
 function segmentBlockIds(segments: readonly ListSegment[]): string[] {
@@ -391,7 +591,8 @@ function reorderSegments(
 			}),
 		);
 	}
-	placeInOrder(host.element, elements);
+	if (host.chunks) placeInChunks(host.element, host.chunks, elements, ownerDocument);
+	else placeInOrder(host.element, elements);
 	for (const [key, group] of host.groups) {
 		if (liveGroups.has(key)) continue;
 		host.groups.delete(key);
@@ -399,13 +600,127 @@ function reorderSegments(
 	}
 }
 
-/** One forward walk over `parent`'s element children; only nodes out of place are moved. */
-function placeInOrder(parent: HTMLElement, elements: readonly HTMLElement[]): void {
-	let index = 0;
+interface ChunkRun {
+	chunk: HTMLElement | null;
+	elements: HTMLElement[];
+}
+
+/**
+ * Puts `elements` in order into the host's chunk wrappers (SCALE6). Each
+ * element stays in the chunk that holds it while document order allows, so
+ * an edit moves no node outside its own chunk; a new element, or one moved
+ * out of order, joins the chunk of the element before it (or after it, at
+ * the start). A chunk keeps its place only in its old order: an element of a
+ * later chunk does not start that chunk while an earlier one still has
+ * elements to come. Only a chunk that splits or merges moves nodes, and they
+ * move, never recreated.
+ */
+function placeInChunks(
+	host: HTMLElement,
+	chunks: Set<HTMLElement>,
+	elements: readonly HTMLElement[],
+	ownerDocument: Document,
+): void {
+	const chunkOf = (element: HTMLElement): HTMLElement | null => {
+		const parent = element.parentElement;
+		return parent && chunks.has(parent) ? parent : null;
+	};
+	const remaining = new Map<HTMLElement, number>();
 	for (const element of elements) {
-		const current = parent.children[index];
-		if (current !== element) parent.insertBefore(element, current ?? null);
-		index += 1;
+		const own = chunkOf(element);
+		if (own) remaining.set(own, (remaining.get(own) ?? 0) + 1);
+	}
+	// Live chunks in their current document order.
+	const order: HTMLElement[] = [];
+	for (const child of Array.from(host.children)) {
+		if (isDomHTMLElement(child) && remaining.has(child)) order.push(child);
+	}
+	let next = 0;
+	const canStart = (own: HTMLElement): boolean => {
+		const index = order.indexOf(own, next);
+		if (index < 0) return false;
+		for (let skipped = next; skipped < index; skipped += 1) {
+			if ((remaining.get(order[skipped]) ?? 0) > 0) return false;
+		}
+		next = index + 1;
+		return true;
+	};
+
+	const runs: ChunkRun[] = [];
+	let leading: HTMLElement[] = [];
+	let current = null as ChunkRun | null;
+	for (const element of elements) {
+		const own = chunkOf(element);
+		if (own) remaining.set(own, remaining.get(own)! - 1);
+		if (own && own !== current?.chunk && canStart(own)) {
+			current = { chunk: own, elements: leading };
+			leading = [];
+			runs.push(current);
+		}
+		if (current) current.elements.push(element);
+		else leading.push(element);
+	}
+	if (leading.length > 0) runs.push({ chunk: null, elements: leading });
+
+	const sized: ChunkRun[] = [];
+	for (const run of runs) {
+		const previous = sized[sized.length - 1];
+		if (
+			previous &&
+			run.elements.length < MIN_CHUNK_SIZE &&
+			previous.elements.length + run.elements.length <= MAX_CHUNK_SIZE
+		) {
+			previous.elements.push(...run.elements);
+			continue;
+		}
+		if (run.elements.length <= MAX_CHUNK_SIZE) {
+			sized.push(run);
+			continue;
+		}
+		const pieces = Math.ceil(run.elements.length / (MAX_CHUNK_SIZE / 2));
+		const size = Math.ceil(run.elements.length / pieces);
+		for (let start = 0; start < run.elements.length; start += size) {
+			sized.push({
+				chunk: start === 0 ? run.chunk : null,
+				elements: run.elements.slice(start, start + size),
+			});
+		}
+	}
+
+	const placed: HTMLElement[] = [];
+	for (const run of sized) {
+		let chunk = run.chunk;
+		if (!chunk) {
+			chunk = ownerDocument.createElement("div");
+			chunk.setAttribute(DATA_ATTRS.blockChunk, "");
+			chunks.add(chunk);
+		}
+		placeInOrder(chunk, run.elements);
+		placed.push(chunk);
+	}
+	placeInOrder(host, placed);
+	const live = new Set(placed);
+	for (const chunk of chunks) {
+		if (live.has(chunk)) continue;
+		chunks.delete(chunk);
+		chunk.remove();
+	}
+}
+
+/**
+ * One forward walk over `parent`'s element children; only nodes out of place
+ * are moved. The walk follows sibling links: indexing the live `children`
+ * collection after an insert re-walks it from the start, which made a mount
+ * of N blocks quadratic.
+ */
+function placeInOrder(parent: HTMLElement, elements: readonly HTMLElement[]): void {
+	let cursor = parent.firstElementChild;
+	for (const element of elements) {
+		if (cursor === element) {
+			cursor = cursor.nextElementSibling;
+			continue;
+		}
+		parent.insertBefore(element, cursor);
 	}
 }
 
@@ -433,32 +748,37 @@ function setAttr(
 	else element.setAttribute(name, value);
 }
 
-function setStyle(
-	element: HTMLElement,
-	property: "textAlign",
-	value: string,
-): void {
-	if (element.style[property] !== value) element.style[property] = value;
-}
+/**
+ * `buildDataAttributes`'s encoding of `true` per attribute name; `false` is
+ * absence. Bounded by the boolean attribute names this module writes (SCALE4).
+ */
+const presentBooleanAttrValues = new Map<string, string | null>();
 
 function setBooleanAttr(
 	element: HTMLElement,
 	name: string,
 	value: boolean,
 ): void {
-	setAttr(
-		element,
-		name,
-		buildDataAttributes({ [name]: value })[name] ?? null,
-	);
+	if (!value) {
+		setAttr(element, name, null);
+		return;
+	}
+	let encoded = presentBooleanAttrValues.get(name);
+	if (encoded === undefined) {
+		encoded = buildDataAttributes({ [name]: true })[name] ?? null;
+		presentBooleanAttrValues.set(name, encoded);
+	}
+	setAttr(element, name, encoded);
 }
 
 function resolvedContentDir(
 	editor: Editor,
 	block: BlockHandle,
+	props: BlockHandle["props"],
 ): "ltr" | "rtl" | undefined {
-	const resolved = resolveBlockDirection(editor, block);
-	if (block.props.direction === "ltr" || block.props.direction === "rtl") {
+	// The props this update already read, so direction does not build them again.
+	const resolved = resolveBlockDirection(editor, block, props);
+	if (props.direction === "ltr" || props.direction === "rtl") {
 		return resolved;
 	}
 	return resolved === "rtl" ? "rtl" : undefined;

@@ -8,9 +8,9 @@ import {
   textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const heading = defineBlock("heading", {
+export const heading = /* @__PURE__ */ defineBlock("heading", {
   props: {
-    level: prop.enum([1, 2, 3, 4, 5, 6]).default(1).describe("Heading level"),
+    level: /* @__PURE__ */ prop.enum([1, 2, 3, 4, 5, 6]).default(1).describe("Heading level"),
     direction: directionProp,
     textAlignment: textAlignmentProp,
   },

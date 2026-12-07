@@ -46,11 +46,47 @@ export interface BlockNotifierOptions {
 	readonly fieldEditor?: FieldEditorStore | null;
 }
 
+/** A block subscriber; it is called with the id of the block it subscribed to. */
+type BlockSubscriber = (blockId: string) => void;
+
 interface Entry {
 	snapshot: BlockSnapshot;
-	readonly subscribers: Set<() => void>;
+	/**
+	 * The block's subscribers: the one function itself, which is what almost
+	 * every mounted block has, or a Set once a second distinct one subscribes.
+	 * A Set per block cost about 100 bytes at every block of a mounted document
+	 * (SCALE6, SCALE4).
+	 */
+	subscribers: BlockSubscriber | Set<BlockSubscriber> | null;
 	domSyncVersion: number;
 	lastCommit: LastCommit | undefined;
+}
+
+function subscriberCount(entry: Entry): number {
+	const subscribers = entry.subscribers;
+	if (subscribers === null) return 0;
+	return typeof subscribers === "function" ? 1 : subscribers.size;
+}
+
+/** Set semantics: subscribing the same function twice keeps one subscription. */
+function addSubscriber(entry: Entry, onChange: BlockSubscriber): void {
+	const subscribers = entry.subscribers;
+	if (subscribers === null) entry.subscribers = onChange;
+	else if (typeof subscribers === "function") {
+		if (subscribers !== onChange) entry.subscribers = new Set([subscribers, onChange]);
+	} else subscribers.add(onChange);
+}
+
+function hasSubscriber(entry: Entry, onChange: BlockSubscriber): boolean {
+	const subscribers = entry.subscribers;
+	if (subscribers === null) return false;
+	return typeof subscribers === "function" ? subscribers === onChange : subscribers.has(onChange);
+}
+
+function removeSubscriber(entry: Entry, onChange: BlockSubscriber): void {
+	const subscribers = entry.subscribers;
+	if (subscribers === onChange) entry.subscribers = null;
+	else if (subscribers !== null && typeof subscribers !== "function") subscribers.delete(onChange);
 }
 
 /** Per-event scratch: ordinals and list semantics are computed once per touched run. */
@@ -107,7 +143,10 @@ function emptyFanout(): Record<BlockNotifierEventKind, number> {
  * field-editor store and the inline completion controller while it has any
  * subscriber, and per event re-reads only the blocks that event names.
  */
-export function createBlockNotifier(editor: Editor, options: BlockNotifierOptions = {}): BlockNotifier {
+export function createBlockNotifier(
+	editor: Editor,
+	options: BlockNotifierOptions = {},
+): BlockNotifier & Required<Pick<BlockNotifier, "unsubscribeBlock">> {
 	return new BlockNotifierImpl(editor, options.fieldEditor ?? null);
 }
 
@@ -160,7 +199,7 @@ class BlockNotifierImpl implements BlockNotifier {
 
 	get diagnostics(): BlockNotifierDiagnostics {
 		let blockSubscribers = 0;
-		for (const entry of this._entries.values()) blockSubscribers += entry.subscribers.size;
+		for (const entry of this._entries.values()) blockSubscribers += subscriberCount(entry);
 		return {
 			sourceSubscriptions: this._sources.length,
 			blockSubscribers,
@@ -173,17 +212,24 @@ class BlockNotifierImpl implements BlockNotifier {
 
 	// ── Subscriptions ────────────────────────────────────────
 
-	subscribeBlock(blockId: string, onChange: () => void): Unsubscribe {
+	subscribeBlock(blockId: string, onChange: BlockSubscriber): Unsubscribe {
 		this._attach();
 		const entry = this._entryFor(blockId);
-		entry.subscribers.add(onChange);
-		return () => {
-			entry.subscribers.delete(onChange);
-			if (entry.subscribers.size === 0 && this._entries.get(blockId) === entry) {
-				this._forget(blockId);
-			}
-			this._detachIfIdle();
-		};
+		addSubscriber(entry, onChange);
+		return () => this._unsubscribeEntry(blockId, entry, onChange);
+	}
+
+	unsubscribeBlock(blockId: string, onChange: BlockSubscriber): void {
+		const entry = this._entries.get(blockId);
+		if (entry && hasSubscriber(entry, onChange)) this._unsubscribeEntry(blockId, entry, onChange);
+	}
+
+	private _unsubscribeEntry(blockId: string, entry: Entry, onChange: BlockSubscriber): void {
+		removeSubscriber(entry, onChange);
+		if (subscriberCount(entry) === 0 && this._entries.get(blockId) === entry) {
+			this._forget(blockId);
+		}
+		this._detachIfIdle();
 	}
 
 	/**
@@ -309,7 +355,7 @@ class BlockNotifierImpl implements BlockNotifier {
 		}
 		if (this._segmentSubscribers.size > 0) return true;
 		for (const entry of this._entries.values()) {
-			if (entry.subscribers.size > 0) return true;
+			if (subscriberCount(entry) > 0) return true;
 		}
 		return false;
 	}
@@ -939,7 +985,7 @@ class BlockNotifierImpl implements BlockNotifier {
 		if (!entry) {
 			entry = {
 				snapshot: undefined as unknown as BlockSnapshot,
-				subscribers: new Set(),
+				subscribers: null,
 				domSyncVersion: 0,
 				lastCommit: undefined,
 			};
@@ -972,6 +1018,7 @@ class BlockNotifierImpl implements BlockNotifier {
 
 	private _childIdsFor(blockId: string, previous: BlockSnapshot | undefined): readonly string[] {
 		const childIds = this._editor.documentState.childrenOf(blockId);
+		if (childIds.length === 0) return EMPTY_IDS;
 		return previous && arraysEqual(previous.childIds, childIds) ? previous.childIds : [...childIds];
 	}
 
@@ -991,7 +1038,7 @@ class BlockNotifierImpl implements BlockNotifier {
 		this._fanout[kind] = changed.length;
 		for (const id of changed) {
 			const entry = this._entries.get(id);
-			if (entry) this._notifyAll(entry.subscribers);
+			if (entry) this._notifyEntry(id, entry);
 		}
 		if (changed.length === 0) return;
 		for (const subscriber of [...this._changeSubscribers]) {
@@ -1008,7 +1055,7 @@ class BlockNotifierImpl implements BlockNotifier {
 			if (!entry) continue;
 			// A snapshot read without a subscriber lives until a commit names
 			// it; the next read rebuilds it (SCALE4).
-			if (kind === "commit" && entry.subscribers.size === 0) {
+			if (kind === "commit" && subscriberCount(entry) === 0) {
 				this._forget(id);
 				continue;
 			}
@@ -1035,6 +1082,20 @@ class BlockNotifierImpl implements BlockNotifier {
 	private _clearEntries(): void {
 		this._entries.clear();
 		this._knownLists.clear();
+	}
+
+	private _notifyEntry(blockId: string, entry: Entry): void {
+		const subscribers = entry.subscribers;
+		if (subscribers === null) return;
+		if (typeof subscribers === "function") {
+			this._deliveries += 1;
+			subscribers(blockId);
+			return;
+		}
+		for (const subscriber of [...subscribers]) {
+			this._deliveries += 1;
+			subscriber(blockId);
+		}
 	}
 
 	private _notifyAll(subscribers: ReadonlySet<() => void>): void {

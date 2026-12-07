@@ -8,11 +8,11 @@ import {
   textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const checkListItem = defineBlock("checkListItem", {
+export const checkListItem = /* @__PURE__ */ defineBlock("checkListItem", {
   props: {
-    indent: prop.number().default(0).min(0).describe("Nesting depth"),
-    parentId: prop.string().optional().describe("Container parent block"),
-    checked: prop
+    indent: /* @__PURE__ */ prop.number().default(0).min(0).describe("Nesting depth"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
+    checked: /* @__PURE__ */ prop
       .boolean()
       .default(false)
       .describe("Whether the item is checked"),

@@ -2,7 +2,7 @@ export { defaultBlocks, defaultInlines } from "./defs";
 export { createDefaultSchema } from "./registry";
 
 import { createDefaultSchema } from "./registry";
-export const defaultSchema = createDefaultSchema();
+export const defaultSchema = /* @__PURE__ */ createDefaultSchema();
 
 export { paragraph } from "./blocks/paragraph";
 export { heading } from "./blocks/heading";

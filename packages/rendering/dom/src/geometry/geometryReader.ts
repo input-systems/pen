@@ -11,11 +11,9 @@ import {
 	measureRangeRects,
 	measureRangeSlice,
 } from "./geometryMeasure";
-import {
-	listDomBlockElements,
-	listDomBlockIds,
-	measurePointAt,
-} from "./geometryHitTest";
+import { listDomBlockChunks, listDomBlockElements } from "./blockChunks";
+import { listDomBlockIds, measurePointAt } from "./geometryHitTest";
+import { queryBlockElement } from "../field-editor/selectionDomQueries";
 import { measureLineBoxes } from "./lineBoxMeasure";
 import type {
 	Affinity,
@@ -163,7 +161,8 @@ class GeometryReaderImpl implements GeometryReaderHost {
 		}
 		const lines = this.lineBoxes(point.blockId);
 		const fromRuns = caretRectAtBidiBoundary(lines, point.offset, affinity);
-		const measured = fromRuns ?? measureCaretRect(this.root, point, affinity);
+		const measured =
+			fromRuns ?? measureCaretRect(this.root, point, affinity);
 		// G1: beside a chip the caret is as tall as the text line, not the
 		// chip's own box, which host CSS styles (padding, borders).
 		const rect =
@@ -248,6 +247,39 @@ class GeometryReaderImpl implements GeometryReaderHost {
 			const id = element.getAttribute(DATA_ATTRS.blockId);
 			return id ? [{ id, rect: measureBlockElementRect(element) }] : [];
 		});
+	}
+
+	/**
+	 * The blocks vertical motion from `blockId` can reach: on a chunked root,
+	 * those of its chunk and the chunks either side, in DOM order. Chunks stack
+	 * in flow, so the visual neighbor of a block is in one of them (SCALE6),
+	 * and the chunks beyond are never read, so a chunk the browser skips
+	 * (content-visibility) is not laid out to find it. Elsewhere,
+	 * every block, as `blockRects`.
+	 */
+	blockRectsNear(blockId: string): readonly BlockRectEntry[] {
+		const chunks =
+			this.measure?.blockIds || this.measure?.blockRect
+				? null
+				: listDomBlockChunks(this.root);
+		const chunk = chunks
+			? queryBlockElement(this.root, blockId)?.closest<HTMLElement>(
+					`[${DATA_ATTRS.blockChunk}]`,
+				)
+			: null;
+		const index = chunk && chunks ? chunks.indexOf(chunk) : -1;
+		if (!chunks || index < 0) {
+			return this.blockRects();
+		}
+		return chunks
+			.slice(Math.max(0, index - 1), index + 2)
+			.flatMap(listDomBlockElements)
+			.flatMap((element) => {
+				const id = element.getAttribute(DATA_ATTRS.blockId);
+				return id
+					? [{ id, rect: measureBlockElementRect(element) }]
+					: [];
+			});
 	}
 
 	setCommitId(commitId: number): void {
@@ -439,7 +471,11 @@ function boxStillValid(cached: Rect | null, live: Rect | null): boolean {
 }
 
 /** `rect` with the top and height of the line box that contains it and `offset`. */
-function onLineBox(rect: Rect, lines: readonly LineBox[], offset: number): Rect {
+function onLineBox(
+	rect: Rect,
+	lines: readonly LineBox[],
+	offset: number,
+): Rect {
 	const centre = rect.top + rect.height / 2;
 	const line =
 		lines.find(
@@ -448,10 +484,17 @@ function onLineBox(rect: Rect, lines: readonly LineBox[], offset: number): Rect 
 				offset <= entry.endOffset &&
 				entry.top <= centre &&
 				centre <= entry.bottom,
-		) ?? lines.find((entry) => entry.top <= centre && centre <= entry.bottom);
+		) ??
+		lines.find((entry) => entry.top <= centre && centre <= entry.bottom);
 	if (!line) {
 		return rect;
 	}
 	const height = line.bottom - line.top;
-	return { ...rect, y: line.top, top: line.top, height, bottom: line.top + height };
+	return {
+		...rect,
+		y: line.top,
+		top: line.top,
+		height,
+		bottom: line.top + height,
+	};
 }

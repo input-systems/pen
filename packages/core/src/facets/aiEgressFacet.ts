@@ -14,7 +14,7 @@ import {
 import { defineExtension } from "../schema/defineExtension";
 import { defineFacet } from "./defineFacet";
 
-export const aiEgressFacet = defineFacet<
+export const aiEgressFacet = /* @__PURE__ */ defineFacet<
 	AIRequestFilter,
 	AIRequestFilter | undefined
 >({

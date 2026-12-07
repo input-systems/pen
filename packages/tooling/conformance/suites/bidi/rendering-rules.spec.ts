@@ -127,7 +127,7 @@ scenario(
 				if (!(block instanceof HTMLElement)) {
 					return null;
 				}
-				const inline = block.querySelector("[data-pen-inline-content]");
+				const inline = (block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 				const host = inline instanceof HTMLElement ? inline : block;
 				return {
 					blockId: block.getAttribute("data-block-id"),

@@ -335,7 +335,7 @@ function advanceStructure(
 		const next = pre
 			? applyArrayDelta(pre, arrayDelta, parentId, removed, added)
 			: null;
-		if (next) index.childrenByParentId.set(parentId, next);
+		if (next) setChildren(index, parentId, next);
 		else reread.set(parentId, new Set(["children"]));
 	}
 
@@ -357,7 +357,7 @@ function advanceStructure(
 			index.lengthById.set(blockId, readLength(block));
 		}
 		const children = readStringArray(block.get("children"));
-		index.childrenByParentId.set(blockId, children);
+		setChildren(index, blockId, children);
 		for (const childId of children) added.push([childId, blockId]);
 	}
 
@@ -392,6 +392,16 @@ function advanceStructure(
 		if (block) index.lengthById.set(blockId, readLength(block));
 	}
 	return true;
+}
+
+/** A block's children in the index; a block without any holds no entry. */
+function setChildren(
+	index: OwnedBlockIndexSnapshot,
+	blockId: string,
+	children: readonly string[],
+): void {
+	if (children.length > 0) index.childrenByParentId.set(blockId, children);
+	else index.childrenByParentId.delete(blockId);
 }
 
 function lengthAfterSplices(

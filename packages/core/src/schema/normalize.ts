@@ -9,6 +9,7 @@ import type {
 	SchemaRegistry,
 } from "@input/pen-types";
 import {
+	assignMapEntries,
 	getArrayProp,
 	getMapProp,
 	getTextProp,
@@ -19,6 +20,7 @@ import {
 import type { RawCommitDelta } from "@input/pen-yjs";
 import type { StoredBlockReader } from "../changes/blockIndex";
 import { ParentIdIndex } from "./parentIdIndex";
+import { propDefaultsOf } from "./propDefaults";
 import { NormalizePassIndex } from "./passIndex";
 
 export function sortDeltaAttributes(
@@ -452,16 +454,14 @@ export class SchemaEngineImpl implements SchemaEngine {
 		const props = getMapProp(blockMap, "props");
 		if (!props) return;
 
-		for (const [key, propSchema] of Object.entries(schema.propSchema)) {
+		// Only a prop with a defined default can equal it.
+		for (const [key, defaultValue] of propDefaultsOf(schema)) {
 			if (typeof props.has === "function") {
 				if (!props.has(key)) continue;
 			} else if (props.get(key) === undefined) {
 				continue;
 			}
-			const value = props.get(key);
-			const defaultValue = (propSchema as Record<string, unknown>)
-				.default;
-			if (defaultValue !== undefined && deepEqual(value, defaultValue)) {
+			if (deepEqual(props.get(key), defaultValue)) {
 				props.delete?.(key);
 			}
 		}
@@ -672,9 +672,15 @@ export class SchemaEngineImpl implements SchemaEngine {
 	// children rather than every stored block (SCALE2).
 
 	private handleDeletedBlock(blockId: string): void {
+		// An index built here has just read every stored block, the open
+		// transaction's writes included, so it already names each block that
+		// names the deleted one; only a held index needs the unobserved ones.
+		const built = this.parentIdIndex === null;
 		this.parentIdIndex ??= this.buildParentIdIndex();
 		const candidates = new Set(this.parentIdIndex.childrenOf(blockId));
-		for (const id of this.unobservedBlockIds) candidates.add(id);
+		if (!built) {
+			for (const id of this.unobservedBlockIds) candidates.add(id);
+		}
 		for (const id of candidates) {
 			const rawBlockMap = this.doc.blocks.get(id);
 			if (!isCRDTMap(rawBlockMap)) continue;
@@ -751,18 +757,23 @@ export class SchemaEngineImpl implements SchemaEngine {
 
 	private walkParentCycle(startId: string): string[] | null {
 		const seen: string[] = [];
-		const seenSet = new Set<string>();
+		// Built at the first step up: a block without a parent (most of a
+		// document) is answered without one.
+		let seenSet: Set<string> | null = null;
 		let current: string | null = startId;
 
 		while (current) {
-			if (seenSet.has(current)) {
-				return seen.slice(seen.indexOf(current));
+			if (seen.length > 0) {
+				seenSet ??= new Set(seen);
+				if (seenSet.has(current)) {
+					return seen.slice(seen.indexOf(current));
+				}
 			}
 			if (!this.getBlockMap(current)) {
 				return null;
 			}
 			seen.push(current);
-			seenSet.add(current);
+			seenSet?.add(current);
 			current = this.parentOf(current);
 		}
 
@@ -888,11 +899,7 @@ export class SchemaEngineImpl implements SchemaEngine {
 			}
 		}
 
-		for (const [key, value] of getMapEntries(
-			getMapProp(blockMap, "props"),
-		)) {
-			props[key] = value;
-		}
+		assignMapEntries(props, getMapProp(blockMap, "props"));
 
 		return props;
 	}

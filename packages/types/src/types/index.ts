@@ -135,6 +135,7 @@ export {
 	type SchemaRegistry,
 	type ComposableSchema,
 	type FieldEditorType,
+	type GridContentRuntime,
 	isNestedContent,
 } from "./schema";
 
@@ -214,6 +215,7 @@ export {
 	type EditorInternals,
 	type TextStreamWriter,
 	type OpenTextStreamOptions,
+	type BeforeApplyHookOptions,
 	type PipelinePhase,
 	type CreateEditorOptions,
 	type EditorPreset,
@@ -297,11 +299,16 @@ export type { A11yMessageKey, A11yMessageCatalog } from "./a11yMessages";
 
 // ── Localization ────────────────────────────────────────────
 export {
+	CORE_MESSAGE_CATALOG,
 	DEFAULT_MESSAGE_CATALOG,
+	UI_MESSAGE_CATALOG,
+	isCoreMessageKey,
 	isMessageKey,
 	isPluralMessage,
 } from "./messages";
 export type {
+	CoreMessageKey,
+	UiMessageKey,
 	MessageArgs,
 	MessageCatalog,
 	MessageKey,

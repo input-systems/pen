@@ -31,12 +31,32 @@ import { handleEscapeSelectionTransition } from "./escapeSelection";
 import { handleTableCellSelectionKeyDown } from "./tableCellNavigation";
 import { shouldHandleEditorKeyboardEvent } from "./textEntryTarget";
 
+/**
+ * Keyboard for a `cell` selection: navigation, copy, cut, paste, delete, and
+ * cell entry (FE6). {@link handleTableCellSelectionKeyDown} is the shipped
+ * one; a binding that renders table cells passes it.
+ */
+export type CellSelectionKeyDownHandler = (options: {
+	event: KeyboardEvent;
+	editor: Editor;
+	fieldEditor: FieldEditorSession;
+	root: HTMLElement;
+}) => boolean;
+
 /** Arguments for {@link bindEditorDocumentKeyDown}. */
 export type BindEditorDocumentKeyDownOptions = {
 	editor: Editor;
 	fieldEditor: FieldEditorSession;
 	root: HTMLElement;
 	getInteractionModel?: () => InteractionModel | undefined;
+	/**
+	 * Table-cell keyboard for this surface. Only a surface that renders table
+	 * cells passes one (`@input/pen-react` and `@input/pen-vue` pass
+	 * {@link handleTableCellSelectionKeyDown}); `mountEditor()` renders no
+	 * table cells and passes none, so its bundle does not carry the grid
+	 * keyboard and clipboard (API9).
+	 */
+	cellSelectionKeyDown?: CellSelectionKeyDownHandler;
 };
 
 function isDocumentBubbleKey(key: string): boolean {
@@ -53,7 +73,13 @@ function isDocumentBubbleKey(key: string): boolean {
 export function bindEditorDocumentKeyDown(
 	options: BindEditorDocumentKeyDownOptions,
 ): () => void {
-	const { editor, fieldEditor, root, getInteractionModel } = options;
+	const {
+		editor,
+		fieldEditor,
+		root,
+		getInteractionModel,
+		cellSelectionKeyDown,
+	} = options;
 	const doc = root.ownerDocument;
 	if (!doc) {
 		return () => {};
@@ -74,13 +100,16 @@ export function bindEditorDocumentKeyDown(
 			return;
 		}
 		if (
-			handleEditorDocumentKeyDown({
-				event,
-				editor,
-				fieldEditor,
-				interactionModel: getInteractionModel?.(),
-				root,
-			})
+			routeEditorDocumentKeyDown(
+				{
+					event,
+					editor,
+					fieldEditor,
+					interactionModel: getInteractionModel?.(),
+					root,
+				},
+				cellSelectionKeyDown,
+			)
 		) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -109,19 +138,35 @@ export function bindEditorDocumentKeyDown(
 	};
 }
 
-export function handleEditorDocumentKeyDown(options: {
+type EditorDocumentKeyDownOptions = {
 	event: KeyboardEvent;
 	editor: Editor;
 	fieldEditor: FieldEditorSession;
 	interactionModel?: InteractionModel;
 	root: HTMLElement;
-}): boolean {
+};
+
+/** The document-level editor keys, table-cell keyboard included. */
+export function handleEditorDocumentKeyDown(
+	options: EditorDocumentKeyDownOptions,
+): boolean {
+	return routeEditorDocumentKeyDown(
+		options,
+		handleTableCellSelectionKeyDown,
+	);
+}
+
+function routeEditorDocumentKeyDown(
+	options: EditorDocumentKeyDownOptions,
+	cellSelectionKeyDown: CellSelectionKeyDownHandler | undefined,
+): boolean {
 	const { event, editor, fieldEditor, interactionModel, root } = options;
 
 	return (
 		handleEscapeSelectionTransition({ event, editor, fieldEditor }) ||
 		handleDeleteSelectionShortcut(event, editor, fieldEditor, root) ||
-		handleTableCellSelectionKeyDown({ event, editor, fieldEditor, root }) ||
+		(cellSelectionKeyDown?.({ event, editor, fieldEditor, root }) ??
+			false) ||
 		handleSelectAllShortcut(editor, event, fieldEditor) ||
 		handleBlockSelectionEnter(
 			event,

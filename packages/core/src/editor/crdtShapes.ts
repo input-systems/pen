@@ -14,6 +14,10 @@ export interface CRDTTextLike {
 		insert: string | Record<string, unknown>;
 		attributes?: Record<string, unknown>;
 	}>;
+	/** Writes inserts in one pass from the start of the text (Yjs `applyDelta`). */
+	applyDelta?(
+		delta: Array<{ insert: string; attributes?: Record<string, unknown> }>,
+	): void;
 	toString(): string;
 	readonly length: number;
 }
@@ -36,9 +40,30 @@ export interface CRDTUnknownMap<T = unknown> {
 	has?(key: string): boolean;
 	entries?(): IterableIterator<[string, T]>;
 	keys?(): IterableIterator<string>;
+	/** Live entries without an iterator per read (Yjs `Y.Map.forEach`). */
+	forEach?(callback: (value: T, key: string) => void): void;
 	readonly size?: number;
 	set(key: string, value: unknown): void;
 	delete?(key: string): void;
+}
+
+/**
+ * Copies a map's live entries onto `target`. A props read runs several times
+ * per rendered block, and a Y.Map's `entries()` allocates a filtered, mapped
+ * iterator chain per call; `forEach` walks the same entries without one.
+ */
+export function assignMapEntries(
+	target: Record<string, unknown>,
+	map: CRDTUnknownMap | null,
+): void {
+	if (!map) return;
+	if (typeof map.forEach === "function") {
+		map.forEach((value, key) => {
+			target[key] = value;
+		});
+		return;
+	}
+	for (const [key, value] of map.entries?.() ?? []) target[key] = value;
 }
 
 export type TableCellMap = CRDTUnknownMap;

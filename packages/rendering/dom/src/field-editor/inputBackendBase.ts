@@ -20,7 +20,7 @@ import type {
 } from "./crdt";
 import { renderFieldFromModel } from "./fieldDomRebuild";
 import { applyDeltaToDOM } from "./reconciler";
-import { bindSurfaceTabStop } from "./surfaceTabStop";
+import { bindSurfaceTabStop, releaseSurfaceTabStop } from "./surfaceTabStop";
 
 /**
  * FE1/CS5: what every input backend holds while attached — the element, the
@@ -88,8 +88,9 @@ export abstract class InputBackendBase implements InputBackend {
 	 * which is the single-field case.
 	 */
 	protected releaseEditableHost(): void {
-		this.element?.removeAttribute("contenteditable");
-		this.element?.removeAttribute("tabindex");
+		if (!this.element) return;
+		this.element.removeAttribute("contenteditable");
+		releaseSurfaceTabStop(this.element);
 	}
 
 	/** Input, composition and transfer events on the element (FE2). */

@@ -17,11 +17,11 @@ pnpm add @input/pen @input/pen-transport
 A host can rely on `directTransport({ toolRuntime, editor }).stream(request)` running `toolCalls` in-process against the construction-time runtime and editor and yielding `PenStreamPart`s until `done`. A host cannot rely on a socket, resume, `reconnect`, or `onConnectionChange`.
 
 ```ts
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { getAIToolRuntime } from "@input/pen-ai/tools";
 import { directTransport } from "@input/pen-transport/direct";
 
-const editor = createEditor();
+const editor = createEditor({ preset: aiPreset() });
 const toolRuntime = getAIToolRuntime(editor);
 
 if (!toolRuntime) {
@@ -61,11 +61,11 @@ Resume is absent, not stubbed. `createSSEHandler` answers `GET` — with or with
 ### Server example
 
 ```ts
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { getAIToolRuntime } from "@input/pen-ai/tools";
 import { createSSEHandler } from "@input/pen-transport/sse";
 
-const editor = createEditor();
+const editor = createEditor({ preset: aiPreset() });
 const toolRuntime = getAIToolRuntime(editor);
 
 if (!toolRuntime) {

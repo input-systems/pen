@@ -101,6 +101,16 @@ export interface BlockAuthoring {
   contentRole?: BlockContentRole;
 }
 
+/**
+ * API9: the grid runtime a `content: "table"` block definition carries as
+ * `grid`. It is opaque here; `@input/pen-core` exports the implementation as
+ * `tableGrid`, and the apply pipeline reaches the grid executor only through a
+ * definition that names it, so a schema with no table block does not bundle it.
+ */
+export interface GridContentRuntime {
+  readonly kind: "grid";
+}
+
 export interface BlockSchema<
   Type extends string = string,
   Props extends Record<string, PropSchema> = Record<string, PropSchema>,
@@ -135,6 +145,8 @@ export interface BlockSchema<
   ): Block<Type, InferProps<Props>>;
   validateProps?(this: void, raw: Record<string, unknown>): InferProps<Props>;
   fieldEditor?: FieldEditorType;
+  /** API9: executes grid ops for `content: "table"`. Without it, grid ops on the block are dropped with a diagnostic. */
+  grid?: GridContentRuntime;
   keyBindings?: readonly KeyBinding[];
   placeholder?: string;
   display?: BlockDisplay;

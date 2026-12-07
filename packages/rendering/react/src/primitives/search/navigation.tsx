@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSearchContext } from "./root";
 
@@ -16,7 +16,7 @@ export function SearchNext(props: SearchNavigationButtonProps) {
 		<SearchNavigationButton
 			{...props}
 			dataOption="next"
-			label={resolveEditorMessage(editor, "pen.search.next")}
+			label={resolveUiMessage(editor, "pen.search.next")}
 			onAction={(controller) => controller?.next()}
 		/>
 	);
@@ -28,7 +28,7 @@ export function SearchPrevious(props: SearchNavigationButtonProps) {
 		<SearchNavigationButton
 			{...props}
 			dataOption="previous"
-			label={resolveEditorMessage(editor, "pen.search.previous")}
+			label={resolveUiMessage(editor, "pen.search.previous")}
 			onAction={(controller) => controller?.previous()}
 		/>
 	);

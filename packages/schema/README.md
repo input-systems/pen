@@ -46,6 +46,7 @@ The default schema includes common rich-text building blocks such as:
 - Use `defaultSchema` when you want the repository's standard document model as-is.
 - Use `createDefaultSchema()` when you want to merge in custom blocks or inline definitions.
 - Schema definitions describe document structure and behavior, not product-specific UI.
+- Import only the definitions you use when you compose your own registry: every definition is tree-shakeable, so blocks you do not import are not bundled.
 
 ## Options
 

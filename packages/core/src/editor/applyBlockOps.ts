@@ -1,4 +1,5 @@
 import type {
+	DocumentOp,
 	InsertBlockOp,
 	DeleteBlockOp,
 	MoveBlockOp,
@@ -21,10 +22,12 @@ import {
 	getPreservedInlineDeltas,
 } from "./applyInlineAndMetaOps";
 import {
+	emitGridRuntimeMissing,
 	getMutableBlockMap,
 	getOrCreateMapProp,
 	getOrCreateStringArrayProp,
 	getTextContent,
+	gridForBlock,
 	removeBlockIdFromAllChildren,
 	removeBlockIdFromBlockOrder,
 	resolvePosition,
@@ -32,9 +35,89 @@ import {
 
 type MutableMap = CRDTUnknownMap & { delete(key: string): void };
 
+/**
+ * Root-order entries the open apply has placed but not yet written: a run of
+ * consecutive positions that a chain of `insert-block` ops fills, each placed
+ * `{ after }` the previous one (or `"last"` while the run ends the order).
+ * The run is written as one `blockOrder` insert, so a bulk import stores one
+ * CRDT item for N roots instead of N, and the commit's array delta, the pass
+ * index, and the observers advance once (SCALE2). Text, mark, and meta writes
+ * between the inserts read only their block's map, never the order; any
+ * other op flushes the run first (`canDefer`), and so does normalization,
+ * so every read of the order or the pass index sees the same entries as
+ * op-by-op placement would have written.
+ */
+export class RootPlacementRun {
+	private start = 0;
+	private ids: string[] = [];
+
+	constructor(private readonly pipeline: ApplyPipelineDocumentAccess) {}
+
+	/** Whether `op` may execute while entries are pending. */
+	static canDefer(op: DocumentOp): boolean {
+		return (
+			op.type === "splice-text" ||
+			op.type === "format-text" ||
+			op.type === "set-meta" ||
+			(op.type === "insert-block" && isRootPosition(op.position))
+		);
+	}
+
+	/** Places `blockId` at the root `position`, joining the run when it continues it. */
+	place(blockId: string, position: Position): void {
+		if (!this.continues(position)) {
+			this.flush();
+			this.start = resolvePosition(this.pipeline, position);
+		}
+		this.ids.push(blockId);
+	}
+
+	/**
+	 * Writes the pending entries. They are cleared even when the write
+	 * throws, so a failed run is reported once (by the caller) and never
+	 * written twice; its blocks are left out of the order, as a failed
+	 * op-by-op placement left its block.
+	 */
+	flush(): void {
+		if (this.ids.length === 0) return;
+		const ids = this.ids;
+		this.ids = [];
+		this.pipeline.mutableBlockOrder.insert(this.start, ids);
+		this.pipeline._engine.noteRootInserted(this.start, ids);
+	}
+
+	/** The pending entries' count, for a diagnostic naming a failed write. */
+	get pendingCount(): number {
+		return this.ids.length;
+	}
+
+	/**
+	 * Whether op-by-op placement would put the block right after the run.
+	 * `{ after: last }` resolves to the first entry of `last`, which is the
+	 * pending one only when the written order lists `last` nowhere else.
+	 */
+	private continues(position: Position): boolean {
+		if (this.ids.length === 0) return false;
+		if (position === "last") {
+			return this.start === this.pipeline._doc.blockOrder.length;
+		}
+		if (typeof position !== "object" || !("after" in position)) return false;
+		const last = this.ids[this.ids.length - 1]!;
+		return (
+			position.after === last &&
+			!this.pipeline._engine.structure().isInRootOrder(last)
+		);
+	}
+}
+
+function isRootPosition(position: Position): boolean {
+	return typeof position !== "object" || !("parent" in position);
+}
+
 export function insertBlock(
 	pipeline: ApplyPipelineDocumentAccess,
 	op: InsertBlockOp,
+	rootRun?: RootPlacementRun,
 ): string[] {
 	const schema = pipeline._registry.resolve(op.blockType);
 	if (!schema) return [];
@@ -50,6 +133,10 @@ export function insertBlock(
 
 	if (op.props && Object.keys(op.props).length > 0) {
 		const propsMap = getOrCreateMapProp(pipeline, blockMap, "props");
+		// Every prop is written, defaults included: Rule 4 strips a default
+		// against the block's final type at the end of the batch, and a later
+		// op in it may change the type (set-props `type`), after which a
+		// skipped write could not be told from one never made.
 		for (const [key, value] of Object.entries(op.props)) {
 			propsMap.set(key, value);
 		}
@@ -69,7 +156,11 @@ export function insertBlock(
 		}
 	}
 
-	placeBlockId(pipeline, op.blockId, op.position);
+	if (rootRun && isRootPosition(op.position)) {
+		rootRun.place(op.blockId, op.position);
+	} else {
+		placeBlockId(pipeline, op.blockId, op.position);
+	}
 
 	return [op.blockId];
 }
@@ -217,11 +308,16 @@ function convertBlock(
 	}
 
 	if (targetContent === "table" && !getTableContent(blockMap)) {
-		pipeline._tableGrid.seedTableBlock(blockMap, {
-			rowCount: 2,
-			colCount: 2,
-			preservedInlineDeltas,
-		});
+		const grid = pipeline._gridFor(newSchema);
+		if (grid) {
+			grid.seedTableBlock(blockMap, {
+				rowCount: 2,
+				colCount: 2,
+				preservedInlineDeltas,
+			});
+		} else {
+			emitGridRuntimeMissing(pipeline, blockId, newType);
+		}
 	}
 
 	return [blockId];
@@ -310,7 +406,7 @@ export function setProps(
 		if (columns === null) {
 			blockMap.delete("tableColumns");
 		} else if (Array.isArray(columns)) {
-			pipeline._tableGrid.setStructuredTableColumns(
+			gridForBlock(pipeline, blockMap, op.blockId)?.setStructuredTableColumns(
 				blockMap,
 				columns as TableColumnSchema[],
 			);

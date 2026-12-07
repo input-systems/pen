@@ -54,8 +54,11 @@ export function createBlockIndexSnapshotFromDocument(
 			id,
 			cached ?? logicalLengthFromStored(storedText(block.get("content"))),
 		);
+		// A block without children holds no entry: readers take a missing
+		// entry as no children, and a leaf entry per block cost an array and
+		// a map slot at every block (SCALE4).
 		const children = readStringArray(block.get("children"));
-		childrenByParentId.set(id, children);
+		if (children.length > 0) childrenByParentId.set(id, children);
 		for (const child of children) visit(child);
 	};
 

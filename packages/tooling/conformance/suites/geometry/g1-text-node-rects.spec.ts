@@ -25,7 +25,7 @@ async function readInlineShape(
 ): Promise<InlineShape | null> {
 	return page.evaluate((id) => {
 		const block = document.querySelector(`[data-block-id="${id}"]`);
-		const inline = block?.querySelector("[data-pen-inline-content]");
+		const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 		if (!(inline instanceof HTMLElement)) {
 			return null;
 		}
@@ -62,7 +62,7 @@ async function readNativeCaretBox(
 	return page.evaluate(
 		({ id, at }) => {
 			const block = document.querySelector(`[data-block-id="${id}"]`);
-			const inline = block?.querySelector("[data-pen-inline-content]");
+			const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 			if (!(inline instanceof HTMLElement)) {
 				return null;
 			}

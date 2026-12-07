@@ -1,6 +1,6 @@
 import { createEditor } from "@input/pen-core";
 import type { FieldEditorTextLike } from "@input/pen-dom/field-editor/crdt";
-import { defaultPreset } from "@input/pen";
+import { aiPreset } from "@input/pen";
 import { defaultSchema } from "@input/pen-schema";
 
 export type BlocksMapLike = {
@@ -116,7 +116,7 @@ export function createFieldEditorMock(blockId: string) {
 
 export function createPresetEditor(
 	options: {
-		preset?: Parameters<typeof defaultPreset>[0];
+		preset?: Parameters<typeof aiPreset>[0];
 		extensions?: NonNullable<
 			Parameters<typeof createEditor>[0]
 		>["extensions"];
@@ -124,7 +124,9 @@ export function createPresetEditor(
 ) {
 	return createEditor({
 		schema: defaultSchema,
-		preset: defaultPreset(options.preset),
+		// aiPreset: the editing batteries plus tools and the delta stream, which
+		// `aiExtension()` depends on (defaultPreset() no longer carries them).
+		preset: aiPreset(options.preset),
 		extensions: options.extensions,
 	});
 }

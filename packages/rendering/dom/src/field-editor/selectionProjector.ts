@@ -51,7 +51,11 @@ export function writeNativeRange(
 	focus: SelectionPoint,
 ): void {
 	const anchorResult = findDOMPoint(root, anchor.blockId, anchor.offset);
-	const focusResult = findDOMPoint(root, focus.blockId, focus.offset);
+	// A caret maps once: both endpoints are the same logical point.
+	const focusResult =
+		anchor.blockId === focus.blockId && anchor.offset === focus.offset
+			? anchorResult
+			: findDOMPoint(root, focus.blockId, focus.offset);
 	if (!anchorResult || !focusResult) return;
 
 	const sel = nativeSelectionForWrite(root);
@@ -109,10 +113,10 @@ export function writeNativeRangeBetween(
 ): void {
 	const selection = nativeSelectionForWrite(element);
 	if (!selection) return;
-	const range = element.ownerDocument.createRange();
-	range.setStart(anchor.node, anchor.offset);
-	range.setEnd(focus.node, focus.offset);
-	replaceNativeRange(selection, range);
+	// One `setBaseAndExtent`, as every other projector write: clearing the
+	// range and adding a new one is two selection changes, and Blink's
+	// `addRange` lays the document out synchronously inside the handler.
+	writeNativeRangeAt(selection, anchor, focus);
 }
 
 /** Replaces the native selection with `range`. */

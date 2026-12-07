@@ -43,7 +43,7 @@ export async function readDir(page: Page, blockId: string): Promise<DirSnapshot 
 		if (!(block instanceof HTMLElement)) {
 			return null;
 		}
-		const inline = block.querySelector("[data-pen-inline-content]");
+		const inline = (block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 		const host = inline instanceof HTMLElement ? inline : block;
 		return {
 			blockId: id,
@@ -94,7 +94,7 @@ export async function replayImeCommit(
 					"[data-pen-inline-content][contenteditable='true']",
 				) ??
 				block.querySelector("[data-pen-field-editor-active-surface]") ??
-				block.querySelector("[data-pen-inline-content]");
+				(block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 			if (!(surface instanceof HTMLElement)) {
 				throw new Error(`replayImeCommit: no surface on ${id}`);
 			}
@@ -137,7 +137,7 @@ export async function readBlockText(page: Page, blockId: string): Promise<string
 	return page.evaluate((id) => {
 		const block = document.querySelector(`[data-block-id="${id}"]`);
 		return (
-			block?.querySelector("[data-pen-inline-content]")?.textContent ?? ""
+			(block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"))?.textContent ?? ""
 		);
 	}, blockId);
 }

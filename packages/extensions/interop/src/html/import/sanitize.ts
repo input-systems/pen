@@ -1,6 +1,6 @@
 import DOMPurify from "isomorphic-dompurify";
-import { DomUtils, parseDocument } from "htmlparser2";
-import type { ChildNode, Document, Element } from "domhandler";
+import { inlineStylesheetDeclarations } from "#html-parse";
+import type { StylesheetResolver } from "./domNode";
 
 const ALLOWED_INLINE_STYLE_PROPS = new Set([
 	"color",
@@ -380,89 +380,28 @@ function stripCssComments(css: string): string {
 	return result;
 }
 
-function collectSafeStylesheetRules(
-	node: Document | ChildNode,
-): SafeStylesheetRule[] {
-	const rules: SafeStylesheetRule[] = [];
-	if (node.type === "style") {
-		rules.push(...parseSafeStylesheetRules(DomUtils.textContent(node)));
-	}
-	if ("children" in node) {
-		for (const child of node.children) {
-			rules.push(...collectSafeStylesheetRules(child));
-		}
-	}
-	return rules;
-}
-
 function inlineSafeStylesheetDeclarations(html: string): string {
 	if (!/<style(?:\s|>)/i.test(html)) {
 		return html;
 	}
-	if (
-		typeof Object.hasOwn !== "function" &&
-		typeof globalThis.DOMParser !== "undefined"
-	) {
-		return inlineBrowserStylesheetDeclarations(html);
-	}
-
-	const document = parseDocument(html);
-	const rules = collectSafeStylesheetRules(document);
-	if (rules.length === 0) {
-		return html;
-	}
-	const rulesByClass = indexSafeStylesheetRules(rules);
-
-	function visit(node: Document | ChildNode): void {
-		if (node.type === "tag") {
-			const element = node as Element;
-			if (element.attribs.class) {
-				const style = resolveStylesheetDeclarations(
-					element.name,
-					element.attribs.class,
-					element.attribs.style ?? "",
-					rulesByClass,
-				);
-				if (style !== undefined) {
-					element.attribs.style = style;
-				}
-			}
-		}
-		if ("children" in node) {
-			for (const child of node.children) {
-				visit(child);
-			}
-		}
-	}
-
-	visit(document);
-	return DomUtils.getOuterHTML(document);
+	return inlineStylesheetDeclarations(html, createStylesheetResolver);
 }
 
-function inlineBrowserStylesheetDeclarations(html: string): string {
-	const document = new globalThis.DOMParser().parseFromString(
-		html,
-		"text/html",
-	);
-	const rules = [...document.querySelectorAll("style")].flatMap((element) =>
-		parseSafeStylesheetRules(element.textContent ?? ""),
-	);
+function createStylesheetResolver(
+	cssTexts: readonly string[],
+): StylesheetResolver | null {
+	const rules = cssTexts.flatMap((css) => parseSafeStylesheetRules(css));
 	if (rules.length === 0) {
-		return html;
+		return null;
 	}
 	const rulesByClass = indexSafeStylesheetRules(rules);
-	for (const element of document.body.querySelectorAll("[class]")) {
-		const style = resolveStylesheetDeclarations(
-			element.localName,
-			element.getAttribute("class") ?? "",
-			element.getAttribute("style") ?? "",
+	return (tagName, classValue, inlineStyle) =>
+		resolveStylesheetDeclarations(
+			tagName,
+			classValue,
+			inlineStyle,
 			rulesByClass,
 		);
-		if (style !== undefined) {
-			element.setAttribute("style", style);
-		}
-	}
-	return document.body.innerHTML;
 }
 
 function indexSafeStylesheetRules(

@@ -34,3 +34,16 @@ describe("resolveFirstStrong DIR1", () => {
 		expect(resolveFirstStrong("  42 שלום")).toBe("rtl");
 	});
 });
+
+describe("DIR1 first-strong ASCII fast path", () => {
+	it("classifies every ASCII code point as the Unicode letter test does", () => {
+		for (let cp = 0; cp < 0x80; cp += 1) {
+			const ch = String.fromCodePoint(cp);
+			const expected = /\p{L}/u.test(ch) ? "ltr" : "rtl";
+			// An RTL base exposes a code point that is not strong.
+			expect(resolveFirstStrong(ch, "rtl"), `U+${cp.toString(16)}`).toBe(
+				expected,
+			);
+		}
+	});
+});

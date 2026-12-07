@@ -191,7 +191,8 @@ describe("mountEditor", () => {
 		const paragraph = root.querySelector("[data-block-type='paragraph']");
 		const inline = root.querySelector(`[${DATA_ATTRS.inlineContent}]`);
 		expect(paragraph).toBeInstanceOf(HTMLElement);
-		expect(paragraph).not.toBe(inline);
+		// A text block is one element: the block host is the inline host (SCALE6).
+		expect(paragraph).toBe(inline);
 		paragraph?.dispatchEvent(
 			new MouseEvent("mousedown", { bubbles: true, button: 0 }),
 		);

@@ -46,7 +46,7 @@ async function pointFor(
 	const hasInline = await page.evaluate(
 		(id) =>
 			document.querySelector(
-				`[data-block-id="${id}"] [data-pen-inline-content]`,
+				`[data-block-id="${id}"][data-pen-inline-content], [data-block-id="${id}"] [data-pen-inline-content]`,
 			) !== null,
 		point.blockId,
 	);

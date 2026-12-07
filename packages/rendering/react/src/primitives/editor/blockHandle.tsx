@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor } from "@input/pen-types";
 import { useEditorContext } from "../../context/editorContext";
 import { useIsomorphicLayoutEffect } from "../../hooks/useIsomorphicLayoutEffect";
@@ -244,7 +244,7 @@ export function EditorBlockHandle(props: BlockHandleProps) {
 			data-pen-command={item.command}
 			onClick={() => dispatchMove(item.command)}
 		>
-			{resolveEditorMessage(editor, item.messageKey)}
+			{resolveUiMessage(editor, item.messageKey)}
 		</button>
 	));
 
@@ -260,7 +260,7 @@ export function EditorBlockHandle(props: BlockHandleProps) {
 					ref={menuRef}
 					id={menuId}
 					role="menu"
-					aria-label={resolveEditorMessage(
+					aria-label={resolveUiMessage(
 						editor,
 						"pen.blockHandle.reorder",
 					)}

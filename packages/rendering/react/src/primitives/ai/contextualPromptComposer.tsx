@@ -1,9 +1,6 @@
 import React from "react";
-import {
-	isCollapsed,
-	isMultiBlock,
-	resolveEditorMessage,
-} from "@input/pen-core";
+import { isCollapsed, isMultiBlock } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type {
 	AIContextualPromptAnchor,
 	AISession,
@@ -57,7 +54,7 @@ function ContextualPromptComposerBody(
 	const { editor, state } = useAIContext();
 	const placeholder =
 		props.placeholder ??
-		resolveEditorMessage(editor, "pen.ai.prompt.placeholder");
+		resolveUiMessage(editor, "pen.ai.prompt.placeholder");
 	const actions = useAISessionActions(editor);
 	const fieldEditorContext = useFieldEditorContext();
 	const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -400,7 +397,7 @@ function ContextualPromptComposerBody(
 								onClick={() => handleAcceptTurn(turn.id)}
 								disabled={!canResolveTurn || isTurnRunning}
 							>
-								{resolveEditorMessage(
+								{resolveUiMessage(
 									editor,
 									"pen.ai.review.accept",
 								)}
@@ -412,7 +409,7 @@ function ContextualPromptComposerBody(
 								onClick={() => handleRejectTurn(turn.id)}
 								disabled={!canResolveTurn}
 							>
-								{resolveEditorMessage(
+								{resolveUiMessage(
 									editor,
 									"pen.ai.review.reject",
 								)}
@@ -490,11 +487,11 @@ function ContextualPromptComposerBody(
 					}
 				>
 					{turnItems.length > 0
-						? resolveEditorMessage(
+						? resolveUiMessage(
 								editor,
 								"pen.ai.session.followUp",
 							)
-						: resolveEditorMessage(
+						: resolveUiMessage(
 								editor,
 								"pen.ai.session.runEdit",
 							)}
@@ -551,32 +548,32 @@ function resolveInlineSessionTurnStatusLabel(
 	isTurnRunning: boolean,
 ): string {
 	if (isTurnRunning || status === "streaming") {
-		return resolveEditorMessage(editor, "pen.ai.turn.working");
+		return resolveUiMessage(editor, "pen.ai.turn.working");
 	}
 	if (status === "accepted") {
-		return resolveEditorMessage(editor, "pen.ai.turn.accepted");
+		return resolveUiMessage(editor, "pen.ai.turn.accepted");
 	}
 	if (status === "rejected") {
-		return resolveEditorMessage(editor, "pen.ai.turn.rejected");
+		return resolveUiMessage(editor, "pen.ai.turn.rejected");
 	}
 	if (status === "error") {
-		return resolveEditorMessage(editor, "pen.ai.turn.error");
+		return resolveUiMessage(editor, "pen.ai.turn.error");
 	}
 	if (pendingChangeCount > 0) {
-		return resolveEditorMessage(editor, "pen.ai.turn.pending", {
+		return resolveUiMessage(editor, "pen.ai.turn.pending", {
 			count: pendingChangeCount,
 		});
 	}
-	return resolveEditorMessage(editor, "pen.ai.turn.done");
+	return resolveUiMessage(editor, "pen.ai.turn.done");
 }
 
 function resolveInlineSessionLabel(editor: Editor, session: AISession): string {
 	if (session.target.kind !== "selection") {
-		return resolveEditorMessage(editor, "pen.ai.session.inlineEdit");
+		return resolveUiMessage(editor, "pen.ai.session.inlineEdit");
 	}
 	return isMultiBlock(session.target.selection)
-		? resolveEditorMessage(editor, "pen.ai.session.selectedRange")
-		: resolveEditorMessage(editor, "pen.ai.session.selectedText");
+		? resolveUiMessage(editor, "pen.ai.session.selectedRange")
+		: resolveUiMessage(editor, "pen.ai.session.selectedText");
 }
 
 function resolveInlineSessionTargetState(
@@ -622,6 +619,6 @@ function resolveInlineSessionTargetHint(
 	targetState: "active" | "pinned",
 ): string {
 	return targetState === "active"
-		? resolveEditorMessage(editor, "pen.ai.session.targetActive")
-		: resolveEditorMessage(editor, "pen.ai.session.targetPinned");
+		? resolveUiMessage(editor, "pen.ai.session.targetActive")
+		: resolveUiMessage(editor, "pen.ai.session.targetPinned");
 }

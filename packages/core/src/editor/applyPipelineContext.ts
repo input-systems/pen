@@ -1,4 +1,5 @@
 import type {
+	BlockSchema,
 	CRDTAdapter,
 	CRDTDocument,
 	CRDTEvent,
@@ -47,7 +48,14 @@ export interface ApplyPipelineDocumentContext {
 	readonly _adapter: CRDTAdapter;
 	readonly _registry: SchemaRegistry;
 	readonly _crdtDoc: CRDTDocument;
-	readonly _tableGrid: TableGridExecutor;
+	/**
+	 * API9: the grid executor a block definition names as `grid`, or null when
+	 * it names none. Nothing else reaches the table grid executor, so a schema
+	 * without a table block does not bundle it.
+	 */
+	_gridFor(
+		schema: Pick<BlockSchema, "grid"> | null | undefined,
+	): TableGridExecutor | null;
 	readonly _emitter: EventEmitter;
 	/**
 	 * The normalizer, whose pass index the block executors resolve positions
@@ -93,6 +101,8 @@ export interface ApplyPipelineOrchestrationContext extends ApplyPipelineDocument
 			options: { origin?: OpOrigin },
 		) => DocumentOp[];
 		priority: number;
+		/** String origins whose applies skip the hook, ops uncopied. */
+		skipOrigins?: ReadonlySet<string>;
 	}>;
 	_finalBeforeApplyHook:
 		| ((ops: DocumentOp[], options: { origin?: OpOrigin }) => DocumentOp[])

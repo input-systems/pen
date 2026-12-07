@@ -183,43 +183,73 @@ function getInlineCaretRectFromOffset(
 	inlineEl: HTMLElement,
 	offset: number,
 ): DOMRect {
-	const textLength = getLogicalNodeLength(inlineEl);
-	const placeholder = findEmptyBlockPlaceholder(inlineEl);
-	const inlineRect = (placeholder ?? inlineEl).getBoundingClientRect();
-	if (textLength <= 0) {
-		return caretRect(inlineRect.left, inlineRect.top, inlineRect.height);
-	}
+	return createInlineCaretRectReader(inlineEl)(offset);
+}
 
-	if (offset <= 0) {
-		const firstRect = getCharacterRectAtOffset(inlineEl, 0);
-		return caretRect(
-			firstRect?.left ?? inlineRect.left,
-			firstRect?.top ?? inlineRect.top,
-			firstRect?.height ?? inlineRect.height,
-		);
-	}
+/**
+ * The caret box at a logical offset of one inline element, for a pass that
+ * measures many offsets with the DOM unchanged (the pointer fallback). The
+ * field's logical length is read once, each character's range rect at most
+ * once (the caret at `n` reads the characters at `n - 1` and `n`), and the
+ * inline element's own box only when a fallback needs it.
+ */
+export function createInlineCaretRectReader(
+	inlineEl: HTMLElement,
+	textLength = getLogicalNodeLength(inlineEl),
+): (offset: number) => DOMRect {
+	const characterRects = new Map<number, DOMRect | null>();
+	let inlineRect: DOMRect | null = null;
 
-	if (offset >= textLength) {
-		const lastRect = getCharacterRectAtOffset(inlineEl, textLength - 1);
-		return caretRect(
-			lastRect?.right ?? inlineRect.right,
-			lastRect?.top ?? inlineRect.top,
-			lastRect?.height ?? inlineRect.height,
-		);
-	}
+	const characterRectAt = (charOffset: number): DOMRect | null => {
+		let rect = characterRects.get(charOffset);
+		if (rect === undefined) {
+			rect = getCharacterRectAtOffset(inlineEl, charOffset);
+			characterRects.set(charOffset, rect);
+		}
+		return rect;
+	};
+	const readInlineRect = (): DOMRect => {
+		inlineRect ??= (
+			findEmptyBlockPlaceholder(inlineEl) ?? inlineEl
+		).getBoundingClientRect();
+		return inlineRect;
+	};
 
-	const previousRect = getCharacterRectAtOffset(inlineEl, offset - 1);
-	const nextRect = getCharacterRectAtOffset(inlineEl, offset);
-	const useNextRect =
-		previousRect && nextRect && nextRect.top > previousRect.top + 1;
-	const sourceRect = useNextRect
-		? nextRect
-		: (previousRect ?? nextRect ?? inlineRect);
-	const left = useNextRect
-		? (nextRect?.left ?? inlineRect.left)
-		: (previousRect?.right ?? nextRect?.left ?? inlineRect.left);
+	return (offset) => {
+		if (textLength <= 0) {
+			const rect = readInlineRect();
+			return caretRect(rect.left, rect.top, rect.height);
+		}
 
-	return caretRect(left, sourceRect.top, sourceRect.height);
+		if (offset <= 0) {
+			const firstRect = characterRectAt(0) ?? readInlineRect();
+			return caretRect(firstRect.left, firstRect.top, firstRect.height);
+		}
+
+		if (offset >= textLength) {
+			const lastRect = characterRectAt(textLength - 1);
+			if (lastRect) {
+				return caretRect(lastRect.right, lastRect.top, lastRect.height);
+			}
+			const rect = readInlineRect();
+			return caretRect(rect.right, rect.top, rect.height);
+		}
+
+		const previousRect = characterRectAt(offset - 1);
+		const nextRect = characterRectAt(offset);
+		if (previousRect && nextRect && nextRect.top > previousRect.top + 1) {
+			return caretRect(nextRect.left, nextRect.top, nextRect.height);
+		}
+		if (previousRect) {
+			return caretRect(
+				previousRect.right,
+				previousRect.top,
+				previousRect.height,
+			);
+		}
+		const sourceRect = nextRect ?? readInlineRect();
+		return caretRect(sourceRect.left, sourceRect.top, sourceRect.height);
+	};
 }
 
 /** A zero-width caret box at `left`, `top`. */
@@ -240,7 +270,7 @@ function caretRect(left: number, top: number, height: number): DOMRect {
 }
 
 function stabilizeWrappedLineOffset(
-	inlineEl: HTMLElement,
+	caretRectAt: (offset: number) => DOMRect,
 	candidateOffset: number,
 	clientX: number,
 	clientY: number,
@@ -250,11 +280,8 @@ function stabilizeWrappedLineOffset(
 		return candidateOffset;
 	}
 
-	const previousRect = getInlineCaretRectFromOffset(inlineEl, previousOffset);
-	const candidateRect = getInlineCaretRectFromOffset(
-		inlineEl,
-		candidateOffset,
-	);
+	const previousRect = caretRectAt(previousOffset);
+	const candidateRect = caretRectAt(candidateOffset);
 	if (
 		Math.abs(previousRect.top - candidateRect.top) <= WRAPPED_LINE_DELTA_PX
 	) {
@@ -321,27 +348,83 @@ export function approximateInlineOffsetFromPoint(
 		return inlineAtomOffset;
 	}
 
-	let bestOffset = 0;
-	let bestScore = Number.POSITIVE_INFINITY;
-
+	const caretRectAt = createInlineCaretRectReader(inlineEl, textLength);
 	const scoreAt = (offset: number): number => {
-		const rect = getInlineCaretRectFromOffset(inlineEl, offset);
-		const { dx, dy } = getDistanceToRect(rect, clientX, clientY);
+		const { dx, dy } = getDistanceToRect(caretRectAt(offset), clientX, clientY);
 		return dy * 1000 + dx;
 	};
-	for (let offset = 0; offset <= textLength; offset++) {
+
+	return stabilizeWrappedLineOffset(
+		caretRectAt,
+		snapToGraphemeBoundary(
+			inlineEl,
+			nearestOffsetOnPointLines(caretRectAt, textLength, clientY, scoreAt),
+			scoreAt,
+		),
+		clientX,
+		clientY,
+		previousOffset,
+	);
+}
+
+/**
+ * G4: the offset of `0..textLength` with the lowest `dy * 1000 + dx` score
+ * (the first on a tie), the answer of scoring every offset, from the lines
+ * around `clientY` alone. Line assignment is monotonic in logical offset —
+ * a later offset is never on an earlier line — while x within a line is not
+ * (a bidi line reorders its runs, G3), so the scan bounds the lines and
+ * scores every offset on them. A binary search finds the first caret whose
+ * box is not wholly above the point; the scan walks out from it both ways
+ * and stops once a caret is far enough above (or below) the point that no
+ * offset beyond it can score lower. "Far enough" allows one caret height of
+ * slack, the most an offset beyond can sit back toward the point on its own
+ * line (a code span's box, a taller run). Scoring every offset measured the
+ * whole paragraph, twice per offset, at each step of a range extended below
+ * the viewport.
+ */
+function nearestOffsetOnPointLines(
+	caretRectAt: (offset: number) => DOMRect,
+	textLength: number,
+	clientY: number,
+	scoreAt: (offset: number) => number,
+): number {
+	let low = 0;
+	let high = textLength;
+	while (low < high) {
+		const middle = (low + high) >>> 1;
+		if (caretRectAt(middle).bottom < clientY) {
+			low = middle + 1;
+		} else {
+			high = middle;
+		}
+	}
+
+	let bestOffset = low;
+	let bestScore = scoreAt(low);
+	let slack = caretRectAt(low).height;
+
+	for (let offset = low - 1; offset >= 0; offset--) {
+		const rect = caretRectAt(offset);
+		slack = Math.max(slack, rect.height);
+		const score = scoreAt(offset);
+		if (score <= bestScore) {
+			bestScore = score;
+			bestOffset = offset;
+		}
+		if ((clientY - rect.bottom - slack) * 1000 > bestScore) break;
+	}
+
+	slack = caretRectAt(low).height;
+	for (let offset = low + 1; offset <= textLength; offset++) {
+		const rect = caretRectAt(offset);
+		slack = Math.max(slack, rect.height);
 		const score = scoreAt(offset);
 		if (score < bestScore) {
 			bestScore = score;
 			bestOffset = offset;
 		}
+		if ((rect.top - slack - clientY) * 1000 > bestScore) break;
 	}
 
-	return stabilizeWrappedLineOffset(
-		inlineEl,
-		snapToGraphemeBoundary(inlineEl, bestOffset, scoreAt),
-		clientX,
-		clientY,
-		previousOffset,
-	);
+	return bestOffset;
 }

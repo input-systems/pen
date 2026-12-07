@@ -21,6 +21,7 @@ type GeometryReaderWithBlocks = GeometryReader & {
 
 type GeometryReaderWithBlockRects = GeometryReader & {
 	blockRects(): readonly BlockRectEntry[];
+	blockRectsNear?(blockId: string): readonly BlockRectEntry[];
 };
 
 /**
@@ -84,7 +85,11 @@ function adjacentBlockLine(
 	blockId: string,
 	direction: VerticalDirection,
 ): LineBox | null {
-	const neighborId = adjacentBlockId(listBlockRects(reader), blockId, direction);
+	const neighborId = adjacentBlockId(
+		listBlockRects(reader, blockId),
+		blockId,
+		direction,
+	);
 	if (neighborId === null) {
 		return null;
 	}
@@ -126,9 +131,14 @@ function adjacentBlockId(
 		const entry = entries[index];
 		if (!entry || index === currentIndex) continue;
 		// Only blocks past the current one in the motion direction.
-		if (sign * compareVisual(entry, index, current, currentIndex) <= 0) continue;
+		if (sign * compareVisual(entry, index, current, currentIndex) <= 0)
+			continue;
 		// The closest of those.
-		if (best && sign * compareVisual(entry, index, best.entry, best.index) >= 0) continue;
+		if (
+			best &&
+			sign * compareVisual(entry, index, best.entry, best.index) >= 0
+		)
+			continue;
 		best = { entry, index };
 	}
 	return best?.entry.id ?? null;
@@ -147,9 +157,14 @@ function compareVisual(
 	);
 }
 
-function listBlockRects(reader: GeometryReader): readonly BlockRectEntry[] {
+function listBlockRects(
+	reader: GeometryReader,
+	blockId: string,
+): readonly BlockRectEntry[] {
 	if (hasBlockRects(reader)) {
-		return reader.blockRects();
+		return reader.blockRectsNear
+			? reader.blockRectsNear(blockId)
+			: reader.blockRects();
 	}
 	if (!hasBlockIds(reader)) {
 		return [];
@@ -165,7 +180,8 @@ function hasBlockRects(
 ): reader is GeometryReaderWithBlockRects {
 	return (
 		"blockRects" in reader &&
-		typeof (reader as GeometryReaderWithBlockRects).blockRects === "function"
+		typeof (reader as GeometryReaderWithBlockRects).blockRects ===
+			"function"
 	);
 }
 

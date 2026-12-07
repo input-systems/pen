@@ -2,11 +2,11 @@
 
 `@input/pen-tools` owns Pen's built-in document tool semantics.
 
-The standard `defaultPreset()` installs this extension, so most editors start with the document read/write/context tools already registered. This package does not talk to a model or grant mutating tools — that is `@input/pen-ai/tools`.
+`aiPreset()` from `@input/pen` installs this extension, so an editor created with `preset: aiPreset()` starts with the document read/write/context tools already registered. `defaultPreset()` does not install it, so a bundle that never uses `aiPreset()` does not ship it. This package does not talk to a model or grant mutating tools — that is `@input/pen-ai/tools`.
 
 ## Install
 
-This package has no peer dependencies. `@input/pen` already includes it.
+This package has no peer dependencies. `@input/pen` depends on it and `aiPreset()` installs it.
 
 ```bash
 pnpm add @input/pen @input/pen-tools
@@ -16,17 +16,17 @@ pnpm add @input/pen @input/pen-tools
 
 Use this package when you need to:
 
-- rely on the default document-oriented tools installed by Pen
+- rely on the document-oriented tools `aiPreset()` installs
 - access the low-level document tool runtime directly from an editor
 - work with advanced escape hatches such as `ToolContextImpl` for custom execution flows
 
 ## Usage
 
 ```ts
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { getDocumentToolRuntime } from "@input/pen-tools";
 
-const editor = createEditor();
+const editor = createEditor({ preset: aiPreset() });
 const toolRuntime = getDocumentToolRuntime(editor);
 
 if (!toolRuntime) {

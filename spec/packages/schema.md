@@ -33,6 +33,7 @@ Schema surface packages in Pen should stay package-first and explicit about owne
 - Path in workspace: `packages/schema`
 - Spec path mirrors workspace path: `packages/schema.md`
 - This package is part of the current package surface and should stay aligned with the headless runtime architecture.
+- Every exported definition (blocks, marks, inline nodes, the shared `direction` and `textAlignment` props) is built in a `/* @__PURE__ */` top-level call, and a block's accessibility spec is passed as `config.a11y` rather than through the chained `.a11y()` attach, so a bundler drops every definition a host does not import. A host that composes its own registry from named defs (`new SchemaRegistryImpl({ blocks: [paragraph, heading], inlines: [bold] })`) ships only those definitions, while `createDefaultSchema()` and `defaultSchema` still reference all of them. `scripts/__tests__/schemaTreeShaking.test.mjs` holds this against the built production artifact (API7).
 
 ## Current Maturity / Intended Usage
 

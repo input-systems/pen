@@ -2,6 +2,7 @@ import type { Block } from "@input/pen-types";
 import {
 	defineBlock,
 	prop,
+	tableGrid,
 } from "@input/pen-core";
 import { escapeHtml } from "../escapeHtml";
 
@@ -24,22 +25,23 @@ function getTableRows(block: Block): string[][] {
   return rows;
 }
 
-export const table = defineBlock("table", {
+export const table = /* @__PURE__ */ defineBlock("table", {
   props: {
-    hasHeaderRow: prop
+    hasHeaderRow: /* @__PURE__ */ prop
       .boolean()
       .default(true)
       .describe("First row is a header"),
-    hasHeaderColumn: prop
+    hasHeaderColumn: /* @__PURE__ */ prop
       .boolean()
       .default(false)
       .describe("First column is a header"),
-    columnWidths: prop
-      .array(prop.number())
+    columnWidths: /* @__PURE__ */ prop
+      .array(/* @__PURE__ */ prop.number())
       .optional()
       .describe("Column widths in pixels"),
   },
   content: "table",
+  grid: tableGrid,
   fieldEditor: "table",
   authoring: {
     flowCapability: "flow-delegated",

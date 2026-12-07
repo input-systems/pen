@@ -156,6 +156,11 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 		sources: ["extensions/ai/src/controller/generationExecutionFinalize.ts"],
 	},
 	{
+		code: "grid-runtime-missing",
+		levels: ["warn"],
+		sources: ["core/src/editor/applySharedHelpers.ts"],
+	},
+	{
 		code: "HISTORY_SNAPSHOT_FAILED",
 		levels: ["error"],
 		sources: ["extensions/snapshots/src/snapshots/autoSnapshot.ts"],

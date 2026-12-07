@@ -149,8 +149,10 @@ function textDeltaToSplices(
 	delta: YTextDelta,
 	_logicalLength: number,
 ): { splices: TextSplice[]; formatRanges: { from: number; to: number }[] } {
-	const deletes: { from: number; to: number }[] = [];
-	const inserts: { at: number; text: string; embed: boolean }[] = [];
+	// One list in delta order: `mergeSplices` sorts by position, and entries
+	// that tie on both ends merge by summing, so the order they arrive in
+	// does not change the result.
+	const splices: TextSplice[] = [];
 	const formatRanges: { from: number; to: number }[] = [];
 	let pos = 0;
 
@@ -163,40 +165,32 @@ function textDeltaToSplices(
 			continue;
 		}
 		if (op.delete != null) {
-			deletes.push({ from: pos, to: pos + op.delete });
+			splices.push({ from: pos, to: pos + op.delete, insertLength: 0 });
 			pos += op.delete;
 			continue;
 		}
 		if (op.insert !== undefined) {
-			if (typeof op.insert === "string") {
-				inserts.push({ at: pos, text: op.insert, embed: false });
-			} else {
-				inserts.push({ at: pos, text: "", embed: true });
-			}
+			splices.push({
+				from: pos,
+				to: pos,
+				insertLength: typeof op.insert === "string" ? op.insert.length : 1,
+			});
 		}
 	}
 
-	const nextDeletes = deletes;
-	const nextInserts = inserts;
-
-	const splices: TextSplice[] = [
-		...nextDeletes.map((item) => ({
-			from: item.from,
-			to: item.to,
-			insertLength: 0,
-		})),
-		...nextInserts.map((item) => ({
-			from: item.at,
-			to: item.at,
-			insertLength: item.embed ? 1 : item.text.length,
-		})),
-	];
-
 	return {
 		splices: mergeSplices(splices),
-		formatRanges,
+		formatRanges: formatRanges.length === 0 ? NO_FORMAT_RANGES : formatRanges,
 	};
 }
+
+/**
+ * Shared by every text change that formatted nothing. `lastChangeSummary`
+ * keeps the last commit's summary alive, and an import's names every block.
+ */
+const NO_FORMAT_RANGES: { from: number; to: number }[] = Object.freeze(
+	[],
+) as unknown as { from: number; to: number }[];
 
 function buildStructuralChanges(
 	delta: RawCommitDelta,
@@ -833,6 +827,12 @@ function survivingDuplicates(
 
 function mergeSplices(splices: readonly TextSplice[]): TextSplice[] {
 	if (splices.length === 0) return [];
+	// One splice (an import's insert per block, a keystroke) has nothing to
+	// sort or merge; the literal is already exact-size.
+	if (splices.length === 1) {
+		const only = splices[0]!;
+		return [{ from: only.from, to: only.to, insertLength: only.insertLength }];
+	}
 	const sorted = [...splices].sort((a, b) => a.from - b.from || a.to - b.to);
 	const merged: { from: number; to: number; insertLength: number }[] = [];
 	for (const splice of sorted) {
@@ -848,7 +848,10 @@ function mergeSplices(splices: readonly TextSplice[]): TextSplice[] {
 			insertLength: splice.insertLength,
 		});
 	}
-	return merged;
+	// `push` leaves room for 16 entries; the summary outlives its commit as
+	// `lastChangeSummary`, so it keeps an exact-size copy (one entry per
+	// block of an import).
+	return merged.slice();
 }
 
 function readStructuralOrigin(tag: unknown): StructuralOriginTag | null {

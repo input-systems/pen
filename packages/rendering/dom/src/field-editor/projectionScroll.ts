@@ -99,6 +99,13 @@ export function selectionScrollTarget(
 	}
 }
 
+/** The computed `overflow-x`/`overflow-y` values that make a box scroll. */
+const SCROLLING_OVERFLOW: ReadonlySet<string> = new Set([
+	"auto",
+	"scroll",
+	"overlay",
+]);
+
 /** The nearest scrollable ancestor of `element`, else the document scroller. */
 function findScrollContainer(element: Element): Element | null {
 	const view = element.ownerDocument.defaultView;
@@ -110,9 +117,8 @@ function findScrollContainer(element: Element): Element | null {
 		const style = view?.getComputedStyle(current);
 		const scrolls =
 			style !== undefined &&
-			/(auto|scroll|overlay)/.test(
-				`${style.overflowY} ${style.overflowX}`,
-			) &&
+			(SCROLLING_OVERFLOW.has(style.overflowY) ||
+				SCROLLING_OVERFLOW.has(style.overflowX)) &&
 			(current.scrollHeight > current.clientHeight ||
 				current.scrollWidth > current.clientWidth);
 		if (scrolls) {

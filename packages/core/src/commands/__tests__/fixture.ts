@@ -8,6 +8,7 @@ import { createHeadlessEditor } from "../../editor/editor";
 import { defineBlock } from "../../schema/defineBlock";
 import { prop } from "../../schema/prop";
 import { SchemaRegistryImpl } from "../../schema/registry";
+import { tableGrid } from "../../editor/tableGridExecutor";
 import {
 	builtinCommandHandlers,
 	createCommandRegistry,
@@ -94,6 +95,7 @@ const table = defineBlock("table", {
 		hasHeaderRow: prop.boolean().default(true),
 	},
 	content: "table",
+	grid: tableGrid,
 	fieldEditor: "table",
 	authoring: {
 		flowCapability: "flow-delegated",

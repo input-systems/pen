@@ -84,4 +84,35 @@ describe("normalization Rule 10 (orphan promotion) through the parentId index (S
 		remote.destroy();
 		editor.destroy();
 	});
+	it("SCALE2: an index first built inside an apply names that apply's parentId children, and later writes still reach the next delete", () => {
+		// No delete has run yet, so the first one in this apply builds the
+		// index from the document as the apply has left it, and skips the
+		// separate pass over the apply's unobserved writes.
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		editor.apply(
+			[
+				{ type: "insert-block", blockId: "t", blockType: "toggle", props: {}, position: "last" },
+				{ type: "insert-block", blockId: "c1", blockType: "bulletListItem", props: { parentId: "t" }, position: "last" },
+				{ type: "insert-block", blockId: "u", blockType: "toggle", props: {}, position: "last" },
+				{ type: "insert-block", blockId: "d1", blockType: "bulletListItem", props: { parentId: "u" }, position: "last" },
+				{ type: "delete-block", blockId: "u" },
+				{ type: "delete-block", blockId: "t" },
+			],
+			{ origin: "user" },
+		);
+		expect(parentIdOf(editor, "c1")).toBeFalsy();
+		expect(parentIdOf(editor, "d1")).toBeFalsy();
+
+		// A held index plus the writes made after it was built.
+		editor.apply(
+			[
+				{ type: "insert-block", blockId: "v", blockType: "toggle", props: {}, position: "last" },
+				{ type: "insert-block", blockId: "e1", blockType: "bulletListItem", props: { parentId: "v" }, position: "last" },
+				{ type: "delete-block", blockId: "v" },
+			],
+			{ origin: "user" },
+		);
+		expect(parentIdOf(editor, "e1")).toBeFalsy();
+		editor.destroy();
+	});
 });

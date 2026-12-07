@@ -36,8 +36,8 @@ export function exportEditorToJson(
   options?: ExportOptions<PenJsonExportExtraOptions>,
 ): PenDocumentJSON {
   const blocks = [...editor.documentState.allBlocks()]
-    .filter((handle) => handle.parent === null)
-    .map((handle) => serializeBlock(handle));
+    .filter((handle) => isTopLevel(editor, handle.id))
+    .map((handle) => serializeBlock(editor, handle));
 
   return {
     version: PEN_DOCUMENT_JSON_VERSION,
@@ -48,7 +48,53 @@ export function exportEditorToJson(
   };
 }
 
-function serializeBlock(handle: BlockHandle): PenBlockJSON {
+/**
+ * Top level as `handle.parent === null` decides it — no parent, or a
+ * `parentId` naming no stored block — read from the document state's parent
+ * index. `handle.parent` scans every block map for a children array listing
+ * the id, which made an export of n blocks O(n²).
+ */
+function isTopLevel(editor: Editor, blockId: string): boolean {
+  const parentId = editor.documentState.parentOf(blockId);
+  return parentId === null || editor.getBlock(parentId) === null;
+}
+
+/**
+ * The child handles in `handle.children` order — `parentId` children (in
+ * `blockOrder` order), then the `children` array — read from the document
+ * state's child index rather than `handle.children`, which scans the whole
+ * `blockOrder` for every block. A `parentId` child is one `blockOrder` holds
+ * (the only place `handle.children` looks for one); a child that names the
+ * parent in `parentId` but lives in its `children` array is an array child.
+ * The index lists array children and `parentId` children, so a `parentId`
+ * child in neither `blockOrder` nor an array (already inconsistent) is kept
+ * under its parent here, where `handle.children` dropped it.
+ */
+function childHandles(editor: Editor, handle: BlockHandle): BlockHandle[] {
+  const childIds = editor.documentState.childrenOf(handle.id);
+  if (childIds.length === 0) {
+    return [];
+  }
+  const byParentId: BlockHandle[] = [];
+  const byArray: BlockHandle[] = [];
+  for (const childId of childIds) {
+    const child = editor.getBlock(childId);
+    if (!child) {
+      continue;
+    }
+    if (
+      child.props.parentId === handle.id &&
+      editor.documentState.indexOf(childId) >= 0
+    ) {
+      byParentId.push(child);
+    } else {
+      byArray.push(child);
+    }
+  }
+  return [...byParentId, ...byArray];
+}
+
+function serializeBlock(editor: Editor, handle: BlockHandle): PenBlockJSON {
   const block: PenBlockJSON = {
     id: handle.id,
     type: handle.type,
@@ -68,8 +114,9 @@ function serializeBlock(handle: BlockHandle): PenBlockJSON {
     return block;
   }
 
-  if (handle.children.length > 0) {
-    block.children = handle.children.map((child) => serializeBlock(child));
+  const children = childHandles(editor, handle);
+  if (children.length > 0) {
+    block.children = children.map((child) => serializeBlock(editor, child));
   }
 
   return block;

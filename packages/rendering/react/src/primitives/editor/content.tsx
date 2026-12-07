@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useSyncExternalStore } from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { EditorContentContext } from "../../context/editorContentContext";
 import { useEditorContext } from "../../context/editorContext";
 import { useFieldEditorContext } from "../../context/fieldEditorContext";
@@ -54,7 +54,7 @@ export function EditorContent(props: EditorContentProps) {
 	} = useEditorContext();
 	const emptyPlaceholder =
 		emptyPlaceholderProp ??
-		resolveEditorMessage(editor, "pen.schema.document.emptyPlaceholder");
+		resolveUiMessage(editor, "pen.schema.document.emptyPlaceholder");
 	// Stable while the placeholder is: a fresh value would re-render every block.
 	const contentContext = useMemo(() => ({ emptyPlaceholder }), [emptyPlaceholder]);
 	const fieldEditor = useFieldEditorContext();

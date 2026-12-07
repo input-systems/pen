@@ -50,7 +50,7 @@ async function atomBox(page: Page, blockId: string, index = 0): Promise<Box> {
 async function blockDirection(page: Page, blockId: string): Promise<"ltr" | "rtl"> {
 	return page.evaluate((id) => {
 		const inline = document.querySelector(
-			`[data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
+			`[data-pen-editor-block][data-block-id="${id}"][data-pen-inline-content], [data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
 		);
 		return inline instanceof HTMLElement && getComputedStyle(inline).direction === "rtl"
 			? "rtl"
@@ -66,7 +66,7 @@ async function blockDirection(page: Page, blockId: string): Promise<"ltr" | "rtl
  */
 function tightestLineRoom(blockId: string): number {
 	const block = document.querySelector(`[data-pen-editor-block][data-block-id="${blockId}"]`);
-	const inline = block?.querySelector("[data-pen-inline-content]");
+	const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 	const atom = block?.querySelector("[data-pen-inline-atom]");
 	if (!(inline instanceof HTMLElement) || !atom) {
 		throw new Error(`missing inline content or atom in ${blockId}`);

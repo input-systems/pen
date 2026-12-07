@@ -24,11 +24,22 @@ const COLLABORATOR_MOVE = [
 ];
 
 describe("@input/pen-undo drift anchors", () => {
-	it("AN9/AS1: a caret write mints only the selection authority's two anchors", () => {
+	it("AN9/AS1: a caret write mints only the selection authority's one caret anchor", () => {
 		const { editor } = createUndoEditor();
 		const before = editor.anchors.liveCount;
 
 		editor.selectText(BODY_ID, 3, 3);
+
+		// A collapsed caret is one anchor for both endpoints (AS1).
+		expect(editor.anchors.liveCount - before).toBe(1);
+		editor.destroy();
+	});
+
+	it("AN9/AS1: a range write mints only the selection authority's two anchors", () => {
+		const { editor } = createUndoEditor();
+		const before = editor.anchors.liveCount;
+
+		editor.selectText(BODY_ID, 1, 3);
 
 		expect(editor.anchors.liveCount - before).toBe(2);
 		editor.destroy();

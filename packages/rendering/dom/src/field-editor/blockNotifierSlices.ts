@@ -34,6 +34,23 @@ function shallowEqual(
 	return leftKeys.every((key) => Object.is(left[key], right[key]));
 }
 
+/** Shared by every block without props, so a snapshot holds no empty copy. */
+const NO_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
+
+function copyProps(props: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+	return Object.keys(props).length > 0 ? { ...props } : NO_PROPS;
+}
+
+/** The field slice of every block the field editor is not on: shared, not one per block. */
+const INACTIVE_FIELD: BlockFieldSlice = Object.freeze({
+	isFieldFocus: false,
+	isEditing: false,
+	isComposing: false,
+	expandedRole: null,
+	domSyncVersion: 0,
+	activeCell: null,
+});
+
 function keepIfEqual<T extends object>(previous: T | undefined, next: T): T {
 	return previous && shallowEqual(previous as Record<string, unknown>, next as Record<string, unknown>)
 		? previous
@@ -47,7 +64,7 @@ export function buildCommitSlice(
 	previous: BlockCommitSlice | undefined,
 ): BlockCommitSlice {
 	const block = editor.getBlock(blockId);
-	const props = block ? { ...block.props } : null;
+	const props = block ? copyProps(block.props) : null;
 	const next: BlockCommitSlice = {
 		exists: block != null,
 		type: block?.type ?? null,
@@ -227,6 +244,9 @@ export function buildFieldSlice(
 	const isFieldFocus = store?.focusBlockId === blockId;
 	const cell = store?.activeCellCoord?.blockId === blockId ? store.activeCellCoord : null;
 	const expanded = store?.mode === "expanded" && store.activeBlockIds.includes(blockId);
+	if (!isFieldFocus && cell === null && !expanded && domSyncVersion === 0) {
+		return keepIfEqual(previous, INACTIVE_FIELD);
+	}
 	const next: BlockFieldSlice = {
 		isFieldFocus,
 		isEditing: isFieldFocus && (store?.isEditing ?? false),

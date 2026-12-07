@@ -1,4 +1,4 @@
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "./resolveUiMessage";
 import { isMessageKey, type Editor } from "@input/pen-types";
 
 export function resolveCatalogCopy(
@@ -9,5 +9,5 @@ export function resolveCatalogCopy(
 	if (!isMessageKey(value)) {
 		return value;
 	}
-	return resolveEditorMessage(editor, value, params as never);
+	return resolveUiMessage(editor, value, params as never);
 }

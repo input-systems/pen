@@ -11,11 +11,16 @@ function documentPath(
 	rootIndexOf: ((blockId: string) => number) | undefined,
 ): number[] | null {
 	const path: number[] = [];
-	const seen = new Set<string>();
+	// Created at the first step up: a root-level id (most of them) needs no
+	// cycle guard.
+	let seen: Set<string> | null = null;
 	let current = blockId;
 	for (;;) {
-		if (seen.has(current)) return null;
-		seen.add(current);
+		if (path.length > 0) {
+			seen ??= new Set([blockId]);
+			if (seen.has(current)) return null;
+			seen.add(current);
+		}
 		const parentId = index.parentById.get(current);
 		if (parentId === undefined) return null;
 		const siblings =

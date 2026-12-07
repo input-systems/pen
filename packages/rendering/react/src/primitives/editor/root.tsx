@@ -32,6 +32,7 @@ import {
 	FieldEditorImpl,
 	bindEditorRootFocus,
 	handleFieldEditorRootFocus,
+	handleTableCellSelectionKeyDown,
 	RegionSelectionStore,
 	registerInlineAtomInteractionRoot,
 	registerVerticalCaretMeasure,
@@ -341,6 +342,8 @@ export function EditorRoot(props: EditorRootProps) {
 			fieldEditor,
 			root,
 			getInteractionModel: () => resolvedInteractionModel.model,
+			// The table renderer draws cells, so this surface owns their keys (FE6).
+			cellSelectionKeyDown: handleTableCellSelectionKeyDown,
 		});
 	}, [editor, resolvedInteractionModel.model, rootElement]);
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createHeadlessEditor, defineExtension } from "../../index";
 import { defaultSchema } from "../../__tests__/fixtures/testSchema";
@@ -372,6 +372,31 @@ describe("block direction resolution DIR1 DIR2 DIR3", () => {
 		expect(resolveBlockDirection(editor, editor.getBlock(childId)!)).toBe(
 			"ltr",
 		);
+		editor.destroy();
+	});
+	it("DIR1: takes the caller's props and reads the bound document without building internals", () => {
+		const editor = createEditor();
+		const blockId = editor.firstBlock()!.id;
+		setBlock(editor, blockId, "שלום");
+		const block = editor.getBlock(blockId)!;
+		const internals = vi.spyOn(
+			Object.getPrototypeOf(editor) as { readonly internals: unknown },
+			"internals",
+			"get",
+		);
+		try {
+			// The caller's props decide the setting: an explicit ltr wins over
+			// the Hebrew text, as it would if the block stored it.
+			expect(
+				resolveBlockDirection(editor, block, { ...block.props, direction: "ltr" }),
+			).toBe("ltr");
+			expect(internals).not.toHaveBeenCalled();
+		} finally {
+			internals.mockRestore();
+		}
+		editor.apply([{ type: "splice-text", blockId, from: 4, to: 4, insert: "!" }]);
+		// A new revision reads the block's own props again.
+		expect(resolveBlockDirection(editor, editor.getBlock(blockId)!)).toBe("rtl");
 		editor.destroy();
 	});
 });

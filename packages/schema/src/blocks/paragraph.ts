@@ -5,7 +5,7 @@ import {
 	textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const paragraph = defineBlock("paragraph", {
+export const paragraph = /* @__PURE__ */ defineBlock("paragraph", {
 	props: {
 		direction: directionProp,
 		textAlignment: textAlignmentProp,

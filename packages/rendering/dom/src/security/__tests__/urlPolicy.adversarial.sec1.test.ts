@@ -173,6 +173,9 @@ describe("SEC1 documentTree render path", () => {
 				blockOrder: ["p1"],
 				parentOf: () => null,
 			},
+			getBlockRevision: () => 1,
+			// Direction resolution keys its cache to the bound scope's document (DIR1).
+			documentScope: { doc: {} },
 			getBlock: () => ({
 				id: "p1",
 				type: "paragraph",
@@ -208,6 +211,7 @@ describe("SEC1 documentTree render path", () => {
 				subscribeListSegments: () => () => {},
 				getListSegments: () => rootSegments,
 				subscribeBlock: () => () => {},
+				unsubscribeBlock: () => {},
 				getBlockSnapshot: () => blockSnapshot,
 				subscribeSurface: () => () => {},
 				getSurfaceSnapshot: () => ({ mode: "inactive", activeBlockIds: [] }),

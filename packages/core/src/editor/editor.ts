@@ -16,6 +16,7 @@ import type {
 	Extension,
 	DocumentOp,
 	ApplyOptions,
+	BeforeApplyHookOptions,
 	OpOrigin,
 	SelectionState,
 	TextSelection,
@@ -406,11 +407,12 @@ class EditorImpl implements Editor {
 
 	onBeforeApply(
 		hook: (ops: DocumentOp[], options: ApplyOptions) => DocumentOp[],
-		options?: { priority?: number },
+		options?: BeforeApplyHookOptions,
 	): Unsubscribe {
 		return this._pipeline.addBeforeApplyHook(
 			hook,
 			options?.priority ?? 500,
+			options?.skipOrigins,
 		);
 	}
 

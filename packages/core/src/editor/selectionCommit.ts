@@ -80,9 +80,15 @@ export function mintSelectionAnchors(
 	) {
 		return { from: null, to: null };
 	}
-	const collapsed = isCollapsedRange(state);
+	if (isCollapsedRange(state)) {
+		// Both endpoints are the same target at `assoc: 1`, so they are one
+		// anchor: minting it twice encoded the same relative position twice
+		// on every typed character.
+		const caret = anchors.create(state.anchor, 1);
+		return { from: caret, to: caret };
+	}
 	return {
-		from: anchors.create(state.anchor, collapsed ? 1 : -1),
+		from: anchors.create(state.anchor, -1),
 		to: anchors.create(state.focus, 1),
 	};
 }
@@ -101,7 +107,7 @@ export function resolveHeldSelection(
 		return undefined;
 	}
 	const from = anchors.resolve(fromAnchor);
-	const to = anchors.resolve(toAnchor);
+	const to = toAnchor === fromAnchor ? from : anchors.resolve(toAnchor);
 	if (!from || !to) {
 		return undefined;
 	}

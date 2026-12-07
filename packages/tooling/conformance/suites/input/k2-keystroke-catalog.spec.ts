@@ -157,7 +157,7 @@ scenario(
 			await page.locator("[data-pen-toggle-trigger]").click();
 		}
 		const child = page.locator(
-			`[data-pen-toggle-body] [data-block-id="${NESTED_TOGGLE_CHILD_ID}"] [data-pen-inline-content]`,
+			`[data-pen-toggle-body] [data-block-id="${NESTED_TOGGLE_CHILD_ID}"][data-pen-inline-content], [data-block-id="${NESTED_TOGGLE_CHILD_ID}"] [data-pen-inline-content]`,
 		);
 		expect(
 			await child.count(),
@@ -173,10 +173,10 @@ scenario(
 
 		const texts = await page.evaluate((childId) => {
 			const child = document.querySelector(
-				`[data-block-id="${childId}"] [data-pen-inline-content]`,
+				`[data-block-id="${childId}"][data-pen-inline-content], [data-block-id="${childId}"] [data-pen-inline-content]`,
 			);
 			const parent = document.querySelector(
-				`[data-block-id="nest-parent"] [data-pen-inline-content]`,
+				`[data-block-id="nest-parent"][data-pen-inline-content], [data-block-id="nest-parent"] [data-pen-inline-content]`,
 			);
 			return {
 				documentText: window.__penConformance.documentText,

@@ -52,12 +52,24 @@ export function applyDeltaToDOM(
 
 			if (!entry.attributes) {
 				const span = element.childNodes[childIndex];
-				if (span && span.nodeType === Node.TEXT_NODE) {
-					const existing = span.textContent ?? "";
-					span.textContent =
-						existing.slice(0, textOffset) +
-						text +
-						existing.slice(textOffset);
+				const previous =
+					textOffset === 0 && childIndex > 0
+						? element.childNodes[childIndex - 1]
+						: null;
+				if (previous?.nodeType === Node.TEXT_NODE) {
+					// Unmarked text at a child boundary extends the plain text
+					// node before it, as the browser's own insertion does. A
+					// new node per insert left one text node per typed
+					// character at the end of a field, and every logical
+					// offset walk and line layout grew with them.
+					(previous as Text).appendData(text);
+				} else if (span && span.nodeType === Node.TEXT_NODE) {
+					// `insertData` keeps the rest of the node, so Blink
+					// re-lays out the edit, not the whole text.
+					(span as Text).insertData(
+						Math.min(textOffset, (span as Text).length),
+						text,
+					);
 					textOffset += text.length;
 				} else if (span && span.nodeType === Node.ELEMENT_NODE) {
 					if (isInlineAtomNode(span)) {
@@ -72,11 +84,7 @@ export function applyDeltaToDOM(
 					}
 					const leaf = deepLeafText(span);
 					if (!leaf) return false;
-					const existing = leaf.textContent ?? "";
-					leaf.textContent =
-						existing.slice(0, textOffset) +
-						text +
-						existing.slice(textOffset);
+					leaf.insertData(Math.min(textOffset, leaf.length), text);
 					textOffset += text.length;
 				} else {
 					element.appendChild(element.ownerDocument.createTextNode(text));
@@ -113,23 +121,24 @@ export function applyDeltaToDOM(
 				}
 				const leaf =
 					span.nodeType === Node.TEXT_NODE
-						? span
+						? (span as Text)
 						: deepLeafText(span);
 				if (!leaf) return false;
 				const existing = leaf.textContent ?? "";
 				const available = getLogicalNodeLength(span) - textOffset;
 
 				if (remaining < available) {
-					leaf.textContent =
-						existing.slice(0, textOffset) +
-						existing.slice(textOffset + remaining);
+					leaf.deleteData(Math.min(textOffset, leaf.length), remaining);
 					remaining = 0;
 				} else {
 					if (textOffset === 0) {
 						element.removeChild(span);
 						remaining -= existing.length;
 					} else {
-						leaf.textContent = existing.slice(0, textOffset);
+						leaf.deleteData(
+							Math.min(textOffset, leaf.length),
+							Math.max(0, existing.length - textOffset),
+						);
 						remaining -= available;
 						childIndex++;
 						textOffset = 0;

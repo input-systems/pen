@@ -29,6 +29,12 @@ export const DATA_ATTRS = {
 	editorBlock: "data-pen-editor-block",
 	/** AX1: the `role="list"` wrapper around one run of list items in a sibling list. */
 	listGroup: "data-pen-list-group",
+	/**
+	 * SCALE6: a run of the blocks host's top-level elements (blocks and list
+	 * groups) that the vanilla tree keeps in one wrapper, so the browser lays
+	 * out and paints a keystroke's chunk rather than the whole document.
+	 */
+	blockChunk: "data-pen-block-chunk",
 	inlineContent: "data-pen-inline-content",
 	inlineAtom: "data-pen-inline-atom",
 	inlineAtomHost: "data-pen-inline-atom-host",

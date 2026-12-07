@@ -21,6 +21,7 @@
     ".": {
       "import": {
         "types": "./dist/index.d.ts",
+        "production": "./dist/prod/index.mjs",
         "default": "./dist/index.mjs"
       },
       "require": {
@@ -31,6 +32,7 @@
     "./field-editor": {
       "import": {
         "types": "./dist/field-editor/index.d.ts",
+        "production": "./dist/prod/field-editor/index.mjs",
         "default": "./dist/field-editor/index.mjs"
       },
       "require": {
@@ -41,6 +43,7 @@
     "./field-editor/beforeinputMap": {
       "import": {
         "types": "./dist/field-editor/beforeinputMap.d.ts",
+        "production": "./dist/prod/field-editor/beforeinputMap.mjs",
         "default": "./dist/field-editor/beforeinputMap.mjs"
       },
       "require": {
@@ -51,6 +54,7 @@
     "./field-editor/clipboard": {
       "import": {
         "types": "./dist/field-editor/clipboard.d.ts",
+        "production": "./dist/prod/field-editor/clipboard.mjs",
         "default": "./dist/field-editor/clipboard.mjs"
       },
       "require": {
@@ -61,6 +65,7 @@
     "./field-editor/commands": {
       "import": {
         "types": "./dist/field-editor/commands.d.ts",
+        "production": "./dist/prod/field-editor/commands.mjs",
         "default": "./dist/field-editor/commands.mjs"
       },
       "require": {
@@ -71,6 +76,7 @@
     "./field-editor/contenteditableBackend": {
       "import": {
         "types": "./dist/field-editor/contenteditableBackend.d.ts",
+        "production": "./dist/prod/field-editor/contenteditableBackend.mjs",
         "default": "./dist/field-editor/contenteditableBackend.mjs"
       },
       "require": {
@@ -81,6 +87,7 @@
     "./field-editor/crdt": {
       "import": {
         "types": "./dist/field-editor/crdt.d.ts",
+        "production": "./dist/prod/field-editor/crdt.mjs",
         "default": "./dist/field-editor/crdt.mjs"
       },
       "require": {
@@ -91,6 +98,7 @@
     "./field-editor/dropResolver": {
       "import": {
         "types": "./dist/field-editor/dropResolver.d.ts",
+        "production": "./dist/prod/field-editor/dropResolver.mjs",
         "default": "./dist/field-editor/dropResolver.mjs"
       },
       "require": {
@@ -101,6 +109,7 @@
     "./field-editor/editContextBackend": {
       "import": {
         "types": "./dist/field-editor/editContextBackend.d.ts",
+        "production": "./dist/prod/field-editor/editContextBackend.mjs",
         "default": "./dist/field-editor/editContextBackend.mjs"
       },
       "require": {
@@ -111,6 +120,7 @@
     "./field-editor/expandedContentEditableBackend": {
       "import": {
         "types": "./dist/field-editor/expandedContentEditableBackend.d.ts",
+        "production": "./dist/prod/field-editor/expandedContentEditableBackend.mjs",
         "default": "./dist/field-editor/expandedContentEditableBackend.mjs"
       },
       "require": {
@@ -121,6 +131,7 @@
     "./field-editor/fieldEditorImpl": {
       "import": {
         "types": "./dist/field-editor/fieldEditorImpl.d.ts",
+        "production": "./dist/prod/field-editor/fieldEditorImpl.mjs",
         "default": "./dist/field-editor/fieldEditorImpl.mjs"
       },
       "require": {
@@ -131,6 +142,7 @@
     "./field-editor/inlineAtomDom": {
       "import": {
         "types": "./dist/field-editor/inlineAtomDom.d.ts",
+        "production": "./dist/prod/field-editor/inlineAtomDom.mjs",
         "default": "./dist/field-editor/inlineAtomDom.mjs"
       },
       "require": {
@@ -141,6 +153,7 @@
     "./field-editor/inlineAtomInteraction": {
       "import": {
         "types": "./dist/field-editor/inlineAtomInteraction.d.ts",
+        "production": "./dist/prod/field-editor/inlineAtomInteraction.mjs",
         "default": "./dist/field-editor/inlineAtomInteraction.mjs"
       },
       "require": {
@@ -151,6 +164,7 @@
     "./field-editor/inlineAtomModel": {
       "import": {
         "types": "./dist/field-editor/inlineAtomModel.d.ts",
+        "production": "./dist/prod/field-editor/inlineAtomModel.mjs",
         "default": "./dist/field-editor/inlineAtomModel.mjs"
       },
       "require": {
@@ -161,6 +175,7 @@
     "./field-editor/keyHandling": {
       "import": {
         "types": "./dist/field-editor/keyHandling.d.ts",
+        "production": "./dist/prod/field-editor/keyHandling.mjs",
         "default": "./dist/field-editor/keyHandling.mjs"
       },
       "require": {
@@ -171,6 +186,7 @@
     "./field-editor/reconciler": {
       "import": {
         "types": "./dist/field-editor/reconciler.d.ts",
+        "production": "./dist/prod/field-editor/reconciler.mjs",
         "default": "./dist/field-editor/reconciler.mjs"
       },
       "require": {
@@ -181,6 +197,7 @@
     "./field-editor/selectionBridge": {
       "import": {
         "types": "./dist/field-editor/selectionBridge.d.ts",
+        "production": "./dist/prod/field-editor/selectionBridge.mjs",
         "default": "./dist/field-editor/selectionBridge.mjs"
       },
       "require": {
@@ -191,6 +208,7 @@
     "./field-editor/store": {
       "import": {
         "types": "./dist/field-editor/store.d.ts",
+        "production": "./dist/prod/field-editor/store.mjs",
         "default": "./dist/field-editor/store.mjs"
       },
       "require": {
@@ -201,6 +219,7 @@
     "./field-editor/transfer": {
       "import": {
         "types": "./dist/field-editor/transfer.d.ts",
+        "production": "./dist/prod/field-editor/transfer.mjs",
         "default": "./dist/field-editor/transfer.mjs"
       },
       "require": {
@@ -211,6 +230,7 @@
     "./field-editor/transferImages": {
       "import": {
         "types": "./dist/field-editor/transferImages.d.ts",
+        "production": "./dist/prod/field-editor/transferImages.mjs",
         "default": "./dist/field-editor/transferImages.mjs"
       },
       "require": {
@@ -221,6 +241,7 @@
     "./constants/selectAll": {
       "import": {
         "types": "./dist/constants/selectAll.d.ts",
+        "production": "./dist/prod/constants/selectAll.mjs",
         "default": "./dist/constants/selectAll.mjs"
       },
       "require": {
@@ -231,6 +252,7 @@
     "./utils/autocompleteController": {
       "import": {
         "types": "./dist/utils/autocompleteController.d.ts",
+        "production": "./dist/prod/utils/autocompleteController.mjs",
         "default": "./dist/utils/autocompleteController.mjs"
       },
       "require": {
@@ -241,6 +263,7 @@
     "./utils/blockSelectionSemantics": {
       "import": {
         "types": "./dist/utils/blockSelectionSemantics.d.ts",
+        "production": "./dist/prod/utils/blockSelectionSemantics.mjs",
         "default": "./dist/utils/blockSelectionSemantics.mjs"
       },
       "require": {
@@ -251,6 +274,7 @@
     "./utils/cellSelection": {
       "import": {
         "types": "./dist/utils/cellSelection.d.ts",
+        "production": "./dist/prod/utils/cellSelection.mjs",
         "default": "./dist/utils/cellSelection.mjs"
       },
       "require": {
@@ -261,6 +285,7 @@
     "./utils/clipboardPayload": {
       "import": {
         "types": "./dist/utils/clipboardPayload.d.ts",
+        "production": "./dist/prod/utils/clipboardPayload.mjs",
         "default": "./dist/utils/clipboardPayload.mjs"
       },
       "require": {
@@ -271,6 +296,7 @@
     "./utils/flowCapabilities": {
       "import": {
         "types": "./dist/utils/flowCapabilities.d.ts",
+        "production": "./dist/prod/utils/flowCapabilities.mjs",
         "default": "./dist/utils/flowCapabilities.mjs"
       },
       "require": {
@@ -281,6 +307,7 @@
     "./utils/inlineInputRule": {
       "import": {
         "types": "./dist/utils/inlineInputRule.d.ts",
+        "production": "./dist/prod/utils/inlineInputRule.mjs",
         "default": "./dist/utils/inlineInputRule.mjs"
       },
       "require": {
@@ -291,6 +318,7 @@
     "./utils/listInputRule": {
       "import": {
         "types": "./dist/utils/listInputRule.d.ts",
+        "production": "./dist/prod/utils/listInputRule.mjs",
         "default": "./dist/utils/listInputRule.mjs"
       },
       "require": {
@@ -301,6 +329,7 @@
     "./utils/selectionFormation": {
       "import": {
         "types": "./dist/utils/selectionFormation.d.ts",
+        "production": "./dist/prod/utils/selectionFormation.mjs",
         "default": "./dist/utils/selectionFormation.mjs"
       },
       "require": {
@@ -311,6 +340,7 @@
     "./utils/dataAttributes": {
       "import": {
         "types": "./dist/utils/dataAttributes.d.ts",
+        "production": "./dist/prod/utils/dataAttributes.mjs",
         "default": "./dist/utils/dataAttributes.mjs"
       },
       "require": {
@@ -321,6 +351,7 @@
     "./utils/domNodes": {
       "import": {
         "types": "./dist/utils/domNodes.d.ts",
+        "production": "./dist/prod/utils/domNodes.mjs",
         "default": "./dist/utils/domNodes.mjs"
       },
       "require": {
@@ -331,6 +362,7 @@
     "./utils/editorEmptyState": {
       "import": {
         "types": "./dist/utils/editorEmptyState.d.ts",
+        "production": "./dist/prod/utils/editorEmptyState.mjs",
         "default": "./dist/utils/editorEmptyState.mjs"
       },
       "require": {
@@ -341,6 +373,7 @@
     "./utils/environment": {
       "import": {
         "types": "./dist/utils/environment.d.ts",
+        "production": "./dist/prod/utils/environment.mjs",
         "default": "./dist/utils/environment.mjs"
       },
       "require": {
@@ -351,6 +384,7 @@
     "./utils/placeholderVisibility": {
       "import": {
         "types": "./dist/utils/placeholderVisibility.d.ts",
+        "production": "./dist/prod/utils/placeholderVisibility.mjs",
         "default": "./dist/utils/placeholderVisibility.mjs"
       },
       "require": {
@@ -361,6 +395,7 @@
     "./utils/inlineDecorations": {
       "import": {
         "types": "./dist/utils/inlineDecorations.d.ts",
+        "production": "./dist/prod/utils/inlineDecorations.mjs",
         "default": "./dist/utils/inlineDecorations.mjs"
       },
       "require": {
@@ -371,6 +406,7 @@
     "./utils/parentIdTree": {
       "import": {
         "types": "./dist/utils/parentIdTree.d.ts",
+        "production": "./dist/prod/utils/parentIdTree.mjs",
         "default": "./dist/utils/parentIdTree.mjs"
       },
       "require": {
@@ -381,6 +417,7 @@
     "./utils/fieldEditorTextEntryAttrs": {
       "import": {
         "types": "./dist/utils/fieldEditorTextEntryAttrs.d.ts",
+        "production": "./dist/prod/utils/fieldEditorTextEntryAttrs.mjs",
         "default": "./dist/utils/fieldEditorTextEntryAttrs.mjs"
       },
       "require": {
@@ -391,6 +428,7 @@
     "./utils/menuPosition": {
       "import": {
         "types": "./dist/utils/menuPosition.d.ts",
+        "production": "./dist/prod/utils/menuPosition.mjs",
         "default": "./dist/utils/menuPosition.mjs"
       },
       "require": {
@@ -401,6 +439,7 @@
     "./utils/selectionPlacement": {
       "import": {
         "types": "./dist/utils/selectionPlacement.d.ts",
+        "production": "./dist/prod/utils/selectionPlacement.mjs",
         "default": "./dist/utils/selectionPlacement.mjs"
       },
       "require": {
@@ -411,6 +450,7 @@
     "./utils/tableDefaults": {
       "import": {
         "types": "./dist/utils/tableDefaults.d.ts",
+        "production": "./dist/prod/utils/tableDefaults.mjs",
         "default": "./dist/utils/tableDefaults.mjs"
       },
       "require": {
@@ -421,6 +461,7 @@
     "./utils/aiDomScope": {
       "import": {
         "types": "./dist/utils/aiDomScope.d.ts",
+        "production": "./dist/prod/utils/aiDomScope.mjs",
         "default": "./dist/utils/aiDomScope.mjs"
       },
       "require": {
@@ -431,6 +472,7 @@
     "./utils/aiKeyboardScope": {
       "import": {
         "types": "./dist/utils/aiKeyboardScope.d.ts",
+        "production": "./dist/prod/utils/aiKeyboardScope.mjs",
         "default": "./dist/utils/aiKeyboardScope.mjs"
       },
       "require": {
@@ -441,6 +483,7 @@
     "./utils/fieldEditor": {
       "import": {
         "types": "./dist/utils/fieldEditor.d.ts",
+        "production": "./dist/prod/utils/fieldEditor.mjs",
         "default": "./dist/utils/fieldEditor.mjs"
       },
       "require": {
@@ -451,6 +494,7 @@
     "./utils/inlineAtomDragPreview": {
       "import": {
         "types": "./dist/utils/inlineAtomDragPreview.d.ts",
+        "production": "./dist/prod/utils/inlineAtomDragPreview.mjs",
         "default": "./dist/utils/inlineAtomDragPreview.mjs"
       },
       "require": {
@@ -461,6 +505,7 @@
     "./utils/replaceElementChildren": {
       "import": {
         "types": "./dist/utils/replaceElementChildren.d.ts",
+        "production": "./dist/prod/utils/replaceElementChildren.mjs",
         "default": "./dist/utils/replaceElementChildren.mjs"
       },
       "require": {
@@ -471,6 +516,7 @@
     "./utils/slashMenuPopupAria": {
       "import": {
         "types": "./dist/utils/slashMenuPopupAria.d.ts",
+        "production": "./dist/prod/utils/slashMenuPopupAria.mjs",
         "default": "./dist/utils/slashMenuPopupAria.mjs"
       },
       "require": {
@@ -481,6 +527,7 @@
     "./utils/suggestionMenuPopupAria": {
       "import": {
         "types": "./dist/utils/suggestionMenuPopupAria.d.ts",
+        "production": "./dist/prod/utils/suggestionMenuPopupAria.mjs",
         "default": "./dist/utils/suggestionMenuPopupAria.mjs"
       },
       "require": {
@@ -491,6 +538,7 @@
     "./utils/blockDrag": {
       "import": {
         "types": "./dist/utils/blockDrag.d.ts",
+        "production": "./dist/prod/utils/blockDrag.mjs",
         "default": "./dist/utils/blockDrag.mjs"
       },
       "require": {
@@ -501,6 +549,7 @@
     "./utils/editorInteractionModel": {
       "import": {
         "types": "./dist/utils/editorInteractionModel.d.ts",
+        "production": "./dist/prod/utils/editorInteractionModel.mjs",
         "default": "./dist/utils/editorInteractionModel.mjs"
       },
       "require": {
@@ -511,6 +560,7 @@
     "./utils/inlineAtomSelection": {
       "import": {
         "types": "./dist/utils/inlineAtomSelection.d.ts",
+        "production": "./dist/prod/utils/inlineAtomSelection.mjs",
         "default": "./dist/utils/inlineAtomSelection.mjs"
       },
       "require": {
@@ -521,6 +571,7 @@
     "./utils/pointerSelection": {
       "import": {
         "types": "./dist/utils/pointerSelection.d.ts",
+        "production": "./dist/prod/utils/pointerSelection.mjs",
         "default": "./dist/utils/pointerSelection.mjs"
       },
       "require": {
@@ -531,6 +582,7 @@
     "./utils/remoteCellSelection": {
       "import": {
         "types": "./dist/utils/remoteCellSelection.d.ts",
+        "production": "./dist/prod/utils/remoteCellSelection.mjs",
         "default": "./dist/utils/remoteCellSelection.mjs"
       },
       "require": {
@@ -553,7 +605,7 @@
   },
   "sideEffects": false,
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.prod.config.ts",
     "dev": "tsup --watch --no-clean",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

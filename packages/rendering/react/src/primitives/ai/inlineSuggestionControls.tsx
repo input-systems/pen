@@ -1,6 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor } from "@input/pen-types";
 import { useInlineSuggestionControls } from "../../hooks/useInlineSuggestionControls";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
@@ -113,7 +113,7 @@ export function AIInlineSuggestionCount(props: AIInlineSuggestionCountProps) {
 			...props,
 			children:
 				props.children ??
-				resolveEditorMessage(editor, "pen.ai.suggestion.count", {
+				resolveUiMessage(editor, "pen.ai.suggestion.count", {
 					current: controls.activeSuggestionNumber,
 					count: controls.visibleCount,
 				}),
@@ -145,7 +145,7 @@ export function AIInlineSuggestionPreviousButton(
 		type: "button",
 		"data-pen-ai-inline-suggestion-prev": "",
 		disabled: !controls.canGoToPrevious,
-		"aria-label": resolveEditorMessage(
+		"aria-label": resolveUiMessage(
 			editor,
 			"pen.ai.suggestion.previous",
 		),
@@ -172,7 +172,7 @@ export function AIInlineSuggestionNextButton(
 		type: "button",
 		"data-pen-ai-inline-suggestion-next": "",
 		disabled: !controls.canGoToNext,
-		"aria-label": resolveEditorMessage(editor, "pen.ai.suggestion.next"),
+		"aria-label": resolveUiMessage(editor, "pen.ai.suggestion.next"),
 	});
 }
 
@@ -192,7 +192,7 @@ export function AIInlineSuggestionAcceptButton(
 		onClick: controls.acceptActiveSuggestionGroup,
 		children:
 			props.children ??
-			resolveEditorMessage(editor, "pen.ai.suggestion.keep"),
+			resolveUiMessage(editor, "pen.ai.suggestion.keep"),
 	};
 	return renderAsChild(buttonProps, "button", {
 		type: "button",
@@ -217,7 +217,7 @@ export function AIInlineSuggestionRejectButton(
 		onClick: controls.rejectActiveSuggestionGroup,
 		children:
 			props.children ??
-			resolveEditorMessage(editor, "pen.ai.suggestion.undo"),
+			resolveUiMessage(editor, "pen.ai.suggestion.undo"),
 	};
 	return renderAsChild(buttonProps, "button", {
 		type: "button",

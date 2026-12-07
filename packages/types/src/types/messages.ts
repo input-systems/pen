@@ -202,7 +202,33 @@ export type MessageArgs<K extends MessageKey> = [
 	? [params?: MessageParamsByKey[K]]
 	: [params: MessageParamsByKey[K]];
 
-export const DEFAULT_MESSAGE_CATALOG: MessageCatalog = {
+/**
+ * Keys of the strings that feature UI renders: the AI surfaces, search,
+ * table, toggle and checklist chrome, and the slash and suggestion menus.
+ * Their English defaults live in {@link UI_MESSAGE_CATALOG}, which only the
+ * packages that render those surfaces bundle (LOC1).
+ */
+export type UiMessageKey = Extract<
+	MessageKey,
+	| `pen.ai.${string}`
+	| `pen.search.${string}`
+	| `pen.table.${string}`
+	| `pen.slash.${string}`
+	| `pen.suggestion.${string}`
+	| `pen.toggle.${string}`
+	| `pen.checklist.${string}`
+>;
+
+/** Keys every editor resolves: accessibility, selection, schema, and editor chrome copy. */
+export type CoreMessageKey = Exclude<MessageKey, UiMessageKey>;
+
+/**
+ * English defaults for {@link CoreMessageKey}. `messagesFacet` starts from this
+ * catalog, so every editor carries it (LOC1).
+ */
+export const CORE_MESSAGE_CATALOG: {
+	readonly [K in CoreMessageKey]: MessageValue;
+} = {
 	"pen.a11y.blockConverted": "Converted to {blockType}",
 	"pen.a11y.undoApplied": "Undid {hint}",
 	"pen.a11y.redoApplied": "Redid {hint}",
@@ -235,7 +261,6 @@ export const DEFAULT_MESSAGE_CATALOG: MessageCatalog = {
 		one: "{count} block selected",
 		other: "{count} blocks selected",
 	},
-	"pen.ai.review.accept": "Accept",
 	"pen.schema.paragraph.title": "Paragraph",
 	"pen.schema.paragraph.description": "Plain text paragraph",
 	"pen.schema.paragraph.placeholder": "Text",
@@ -251,6 +276,17 @@ export const DEFAULT_MESSAGE_CATALOG: MessageCatalog = {
 	"pen.blockHandle.reorder": "Reorder block",
 	"pen.blockHandle.moveUp": "Move up",
 	"pen.blockHandle.moveDown": "Move down",
+};
+
+/**
+ * English defaults for {@link UiMessageKey}. The React and Vue bindings and
+ * `@input/pen-ai` resolve those keys with this catalog as their fallback, so a
+ * vanilla bundle that renders none of that UI does not carry it (LOC1).
+ */
+export const UI_MESSAGE_CATALOG: {
+	readonly [K in UiMessageKey]: MessageValue;
+} = {
+	"pen.ai.review.accept": "Accept",
 	"pen.search.input.placeholder": "Search...",
 	"pen.search.input.label": "Find in document",
 	"pen.search.replace.placeholder": "Replace...",
@@ -402,8 +438,22 @@ export const DEFAULT_MESSAGE_CATALOG: MessageCatalog = {
 	"pen.ai.session.close": "Close",
 };
 
+/** Every default English string: {@link CORE_MESSAGE_CATALOG} plus {@link UI_MESSAGE_CATALOG}. */
+export const DEFAULT_MESSAGE_CATALOG: MessageCatalog = /* @__PURE__ */ Object.assign(
+	{},
+	CORE_MESSAGE_CATALOG,
+	UI_MESSAGE_CATALOG,
+);
+
 export function isMessageKey(value: string): value is MessageKey {
-	return Object.prototype.hasOwnProperty.call(DEFAULT_MESSAGE_CATALOG, value);
+	return (
+		isCoreMessageKey(value) ||
+		Object.prototype.hasOwnProperty.call(UI_MESSAGE_CATALOG, value)
+	);
+}
+
+export function isCoreMessageKey(value: string): value is CoreMessageKey {
+	return Object.prototype.hasOwnProperty.call(CORE_MESSAGE_CATALOG, value);
 }
 
 export function isPluralMessage(value: unknown): value is PluralMessage {

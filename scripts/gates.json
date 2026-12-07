@@ -10,6 +10,30 @@
     "description": "CH9: core package runs load an explicit test timeout and CI worker budget."
   },
   {
+    "id": "production-artifact",
+    "command": "node --test scripts/__tests__/productionArtifact.test.mjs",
+    "needsBuild": true,
+    "description": "API7/CH5: production artifacts strip diagnostic prose, mangle only package-private properties under per-package tags, and are exposed only as the production condition."
+  },
+  {
+    "id": "schema-tree-shaking",
+    "command": "node --test scripts/__tests__/schemaTreeShaking.test.mjs",
+    "needsBuild": true,
+    "description": "API7: a host that imports named schema definitions bundles only those definitions."
+  },
+  {
+    "id": "message-catalog-tree-shaking",
+    "command": "node --test scripts/__tests__/messageCatalogTreeShaking.test.mjs",
+    "needsBuild": true,
+    "description": "LOC1/API7: a vanilla bundle that renders no UI chrome carries no UI_MESSAGE_CATALOG strings."
+  },
+  {
+    "id": "table-grid-tree-shaking",
+    "command": "node --test scripts/__tests__/tableGridTreeShaking.test.mjs",
+    "needsBuild": true,
+    "description": "API9/API7: an editor whose schema has no table block does not bundle the grid executor."
+  },
+  {
     "id": "ch-gates",
     "command": "pnpm ch-gates",
     "description": "Code health: ts-nocheck, empty skips, `this: any`, runtime console calls, orphan packages."

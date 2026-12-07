@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_MESSAGE_CATALOG, type MessageKey } from "../types/messages";
+import {
+	CORE_MESSAGE_CATALOG,
+	DEFAULT_MESSAGE_CATALOG,
+	UI_MESSAGE_CATALOG,
+	isCoreMessageKey,
+	isMessageKey,
+	type MessageKey,
+} from "../types/messages";
 
 const SPEC_KEYS = [
 	"pen.selection.blocksSelected",
@@ -25,5 +32,19 @@ describe("message catalog (LOC1)", () => {
 		for (const key of SPEC_KEYS) {
 			expect(keys).toContain(key);
 		}
+	});
+});
+
+describe("core and UI catalogs (LOC1)", () => {
+	it("LOC1: CORE_MESSAGE_CATALOG and UI_MESSAGE_CATALOG partition DEFAULT_MESSAGE_CATALOG", () => {
+		const core = Object.keys(CORE_MESSAGE_CATALOG);
+		const ui = Object.keys(UI_MESSAGE_CATALOG);
+		expect(core.filter((key) => ui.includes(key))).toEqual([]);
+		expect([...core, ...ui].sort()).toEqual(
+			Object.keys(DEFAULT_MESSAGE_CATALOG).sort(),
+		);
+		expect(isCoreMessageKey("pen.selection.blocksSelected")).toBe(true);
+		expect(isCoreMessageKey("pen.ai.review.accept")).toBe(false);
+		expect(isMessageKey("pen.ai.review.accept")).toBe(true);
 	});
 });

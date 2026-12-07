@@ -1,7 +1,7 @@
 import { aiExtension } from "@input/pen-ai";
 import type { AIEditStreaming, AIMutationPreference } from "@input/pen-ai";
 import { smoothStreamExtension } from "@input/pen-ai/stream";
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { autoformatExtension } from "@input/pen-autoformat";
 import type { Editor, Extension } from "@input/pen-types";
 import { createPenModel } from "../ai/penModel";
@@ -47,9 +47,9 @@ function readEditStreaming(): AIEditStreaming | undefined {
 }
 
 /**
- * The whole editor setup. The starter's `createEditor` already brings the
- * batteries — the default block schema, undo, keyboard shortcuts, and the
- * document tools the agent calls — so `extensions` is only what this app
+ * The whole editor setup. `aiPreset()` brings the batteries — the default
+ * block schema, undo, keyboard shortcuts, HTML paste, and the document tools
+ * and delta stream the agent uses — so `extensions` is only what this app
  * wants on top.
  */
 export function createPenEditor(extra: Extension[] = []): Editor {
@@ -57,6 +57,7 @@ export function createPenEditor(extra: Extension[] = []): Editor {
 	const editStreaming = readEditStreaming();
 
 	return createEditor({
+		preset: aiPreset(),
 		extensions: [
 			aiExtension({
 				model: createPenModel(),
