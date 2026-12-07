@@ -6,6 +6,7 @@
 
 ### function
 
+- aiPreset
 - createEditor
 - createHeadlessEditor
 - defaultPreset
@@ -17,4 +18,5 @@
 
 ### type
 
+- AiPresetOptions
 - DefaultPresetOptions

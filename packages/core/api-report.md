@@ -120,6 +120,7 @@
 - resolveDirectedCommand
 - resolveEditorA11yLabel
 - resolveEditorMessage
+- resolveEditorMessageWithFallback
 - resolveEditorSchema
 - resolveFieldEditorBehavior
 - resolveFieldEditorInputMode
@@ -234,6 +235,7 @@
 - tableCellNext
 - tableCellPrev
 - tableEscapeGrid
+- tableGrid
 - toggleMark
 - toolRuntimeFacet
 - undoManagerFacet
@@ -290,6 +292,7 @@
 - SuggestionMenuBoundary
 - SuggestionMenuTarget
 - SuggestionMenuTrigger
+- TableGridRuntime
 - ToggleMarkParam
 - TransitionBlock
 - TransitionSnapshot

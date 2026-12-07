@@ -12,6 +12,7 @@
 
 - isA11yLabelledBy
 - isAsyncIterable
+- isCoreMessageKey
 - isMessageKey
 - isNestedContent
 - isPluralMessage
@@ -30,6 +31,7 @@
 - ANNOUNCER_SLOT_KEY
 - AWAIT_EXTENSION_LIFECYCLE_SLOT_KEY
 - COLLECT_KEY_BINDINGS_SLOT_KEY
+- CORE_MESSAGE_CATALOG
 - DECORATION_OMIT_FROM_RENDER_ATTRIBUTE
 - DEFAULT_MESSAGE_CATALOG
 - DOCUMENT_PROFILE_METADATA_KEY
@@ -58,6 +60,7 @@
 - REVIEW_SURFACE_CUSTOM_PROPERTIES
 - SEARCH_CONTROLLER_SLOT
 - SNAPSHOTS_CONTROLLER_SLOT
+- UI_MESSAGE_CATALOG
 - UNDO_HISTORY_METADATA_CONTROLLER_SLOT_KEY
 - UNDO_HISTORY_RESTORE_SLOT_KEY
 
@@ -96,6 +99,7 @@
 - AttributionRange
 - Awareness
 - AwarenessChangeEvent
+- BeforeApplyHookOptions
 - Block
 - BlockA11ySpec
 - BlockAuthoring
@@ -136,6 +140,7 @@
 - ComposableSchema
 - ConnectionState
 - ContentType
+- CoreMessageKey
 - CRDTAdapter
 - CRDTArray
 - CRDTDocument
@@ -201,6 +206,7 @@
 - GenerationZone
 - GenStartPart
 - GridChange
+- GridContentRuntime
 - GridOp
 - HistoryAppliedEvent
 - HTMLImportElement
@@ -325,6 +331,7 @@
 - ToolRegistry
 - ToolRuntime
 - ToolSchema
+- UiMessageKey
 - UndoHistoryMetadataController
 - UndoHistoryMetadataEntry
 - UndoHistoryMetadataRestoreContext
