@@ -13,7 +13,11 @@
  *    (or a `+` chain of them) becomes the object's `code` value, and a prose
  *    `remediation` is removed. Codes, levels, sources, and every structured
  *    field (`blockId`, `op`, `error`, ...) are kept, so a host can still
- *    branch on and look up every diagnostic.
+ *    branch on and look up every diagnostic. A function whose TSDoc carries
+ *    `@diagnosticProse <code>` builds a diagnostic's message (a validator
+ *    whose non-null result is also its verdict): every prose `return` in its
+ *    own body returns `"<code>"` instead, so the verdict is unchanged and
+ *    the prose is gone.
  * 2. Package-private underscore properties are mangled to short names. A name
  *    is eligible only if it is `_`-prefixed, appears in exactly one workspace
  *    package's sources, never appears inside a string or template literal in
@@ -311,6 +315,41 @@ function isProseOperand(ts, node) {
 	);
 }
 
+const DIAGNOSTIC_PROSE_TAG = "diagnosticProse";
+
+/** The `<code>` of a function's `@diagnosticProse <code>` TSDoc tag, or null. */
+function diagnosticProseCode(ts, node) {
+	for (const tag of ts.getJSDocTags(node)) {
+		if (tag.tagName.text !== DIAGNOSTIC_PROSE_TAG) continue;
+		const comment =
+			typeof tag.comment === "string"
+				? tag.comment
+				: ts.getTextOfJSDocComment(tag.comment);
+		const code = comment?.trim().split(/\s+/)[0];
+		if (!code) {
+			throw new Error(
+				`@${DIAGNOSTIC_PROSE_TAG} needs a diagnostic code on ${node.name?.text ?? "a function"}`,
+			);
+		}
+		return code;
+	}
+	return null;
+}
+
+/** Prose `return` expressions in a function body, not in nested functions. */
+function collectProseReturns(ts, node, onReturn) {
+	if (
+		ts.isReturnStatement(node) &&
+		node.expression &&
+		isProse(ts, node.expression)
+	) {
+		onReturn(node.expression);
+		return;
+	}
+	if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+	ts.forEachChild(node, (child) => collectProseReturns(ts, child, onReturn));
+}
+
 function propertyName(ts, property) {
 	if (ts.isShorthandPropertyAssignment(property)) return property.name.text;
 	if (!ts.isPropertyAssignment(property)) return null;
@@ -324,7 +363,11 @@ function propertyName(ts, property) {
  * unchanged when nothing matches. Exported for tests.
  */
 export function stripDiagnosticProse(sourceText, fileName = "source.ts") {
-	if (!sourceText.includes("message") && !sourceText.includes("remediation"))
+	if (
+		!sourceText.includes("message") &&
+		!sourceText.includes("remediation") &&
+		!sourceText.includes(DIAGNOSTIC_PROSE_TAG)
+	)
 		return sourceText;
 	const ts = require("typescript");
 	const sourceFile = ts.createSourceFile(
@@ -337,6 +380,18 @@ export function stripDiagnosticProse(sourceText, fileName = "source.ts") {
 	const edits = [];
 
 	const visit = (node) => {
+		const proseCode = ts.isFunctionDeclaration(node)
+			? diagnosticProseCode(ts, node)
+			: null;
+		if (proseCode !== null && node.body) {
+			collectProseReturns(ts, node.body, (expression) => {
+				edits.push([
+					expression.getStart(sourceFile),
+					expression.end,
+					JSON.stringify(proseCode),
+				]);
+			});
+		}
 		if (ts.isObjectLiteralExpression(node)) {
 			const byName = new Map();
 			for (const property of node.properties) {

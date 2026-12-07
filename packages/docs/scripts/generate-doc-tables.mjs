@@ -53,7 +53,8 @@ const SEARCH_HELPER_RE =
 
 const LIFECYCLE_HELPER_RE = /_emitLifecycleDiagnostic\s*\(\s*["']([^"']+)["']/g;
 
-const CLIPBOARD_HELPER_RE = /clipboardFallback\s*\(\s*["']([^"']+)["']/g;
+const CLIPBOARD_HELPER_RE =
+	/clipboardFallback\s*\(\s*(?:\{\s*code\s*:\s*)?["']([^"']+)["']/g;
 
 // runBeforeApplyHook takes a label bag whose `code` carries no `level` beside
 // it; the helper emits at "error" for both the throw and non-array branches.

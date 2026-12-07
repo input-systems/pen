@@ -560,6 +560,12 @@ function hasValidCell(cell: unknown): boolean {
 	);
 }
 
+/**
+ * Why an op is malformed, or null when it is well formed. Production
+ * artifacts return the diagnostic code instead of the prose (CH5).
+ *
+ * @diagnosticProse PEN_APPLY_004
+ */
 function malformedOpMessage(op: DocumentOp): string | null {
 	const shape: unknown = op;
 	if (!isRecord(shape) || typeof shape.type !== "string") {

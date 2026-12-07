@@ -86,6 +86,33 @@ test("API7/CH5: objects that are not diagnostics, and non-prose messages, are le
 	}
 });
 
+test("API7/CH5: a @diagnosticProse function returns its code instead of prose, and keeps null and nested returns", () => {
+	const input = `/** Says why. @diagnosticProse malformed-op */
+function why(op) {
+	if (!op) return "op must be an object";
+	switch (op.type) {
+		case "a":
+			return \`\${op.type} requires a blockId\`;
+		default:
+			return null;
+	}
+	const inner = () => "nested prose";
+	return inner;
+}
+function other() { return "kept prose"; }`;
+	const output = stripDiagnosticProse(input);
+	assert.equal((output.match(/return "malformed-op";/g) ?? []).length, 2);
+	assert.doesNotMatch(output, /requires a blockId|must be an object/);
+	assert.match(output, /return null;/);
+	assert.match(output, /"nested prose"/);
+	assert.match(output, /return inner;/);
+	assert.match(output, /"kept prose"/);
+	assert.throws(
+		() => stripDiagnosticProse("/** @diagnosticProse */\nfunction f() { return \"x\"; }"),
+		/needs a diagnostic code/,
+	);
+});
+
 test("API7: mangle caches are deterministic, package-tagged, and never collide across packages", () => {
 	const seen = new Map();
 	for (const [packageName, tag] of Object.entries(MANGLE_TAGS)) {
