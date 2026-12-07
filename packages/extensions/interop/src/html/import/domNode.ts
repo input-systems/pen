@@ -1,4 +1,5 @@
 import { untrustedDom } from "./untrustedDom";
+import { parseInertHtmlDocument } from "./inertHtmlDocument";
 
 /**
  * The parse-tree shape `domToBlocks` reads. Both parse backends produce it:
@@ -27,7 +28,7 @@ export type StylesheetResolverFactory = (
 
 /** Parses `html` in a detached `DOMParser` document: inert, no script runs and no subresource loads. */
 export function parseHtmlWithDomParser(html: string): DOMNode {
-  const doc = new globalThis.DOMParser().parseFromString(html, "text/html");
+  const doc = parseInertHtmlDocument(html);
   return {
     type: "root",
     children: Array.from(doc.body.childNodes).map(domNodeToDOMNode),
@@ -101,10 +102,7 @@ export function inlineStylesheetDeclarationsWithDomParser(
   html: string,
   createResolver: StylesheetResolverFactory,
 ): string {
-  const document = new globalThis.DOMParser().parseFromString(
-    html,
-    "text/html",
-  );
+  const document = parseInertHtmlDocument(html);
   return applyStylesheetRules(document, createResolver)
     ? untrustedDom().body(document).innerHTML
     : html;

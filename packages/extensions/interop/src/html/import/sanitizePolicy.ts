@@ -304,15 +304,19 @@ function parseSafeStylesheetRules(css: string): SafeStylesheetRule[] {
 	let bodyStart = 0;
 	let depth = 0;
 	let hasNestedBlock = false;
+	// The statement's first non-whitespace character, read once per statement:
+	// rescanning from `selectorStart` at every `;` made a long run of
+	// whitespace and semicolons quadratic (SEC3, INGEST bounds).
+	let statementLead = "";
 
 	for (let index = 0; index < css.length; index += 1) {
-		const character = css[index];
-		if (
-			character === ";" &&
-			depth === 0 &&
-			css.slice(selectorStart, index).trimStart().startsWith("@")
-		) {
+		const character = css[index]!;
+		if (statementLead === "" && character.trim() !== "") {
+			statementLead = character;
+		}
+		if (character === ";" && depth === 0 && statementLead === "@") {
 			selectorStart = index + 1;
+			statementLead = "";
 			continue;
 		}
 		if (character === "{") {
@@ -352,6 +356,7 @@ function parseSafeStylesheetRules(css: string): SafeStylesheetRule[] {
 			}
 		}
 		selectorStart = index + 1;
+		statementLead = "";
 	}
 
 	return rules;

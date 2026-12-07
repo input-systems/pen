@@ -21,6 +21,7 @@ import {
   SANITIZE_CONFIG,
 } from "../sanitizePolicy";
 import { untrustedDom, type UntrustedDom } from "../untrustedDom";
+import { parseInertHtmlDocument } from "../inertHtmlDocument";
 
 export function parseHTML(html: string): DOMNode {
   return parseHtmlWithDomParser(html);
@@ -176,10 +177,7 @@ function sanitizeChildren(dom: UntrustedDom, parent: Node): void {
 
 /** SEC3 browser backend: the stylesheet pre-pass and the allowlist walk on one inert document. */
 export function sanitizeHTML(html: string): string {
-  const document = new globalThis.DOMParser().parseFromString(
-    html,
-    "text/html",
-  );
+  const document = parseInertHtmlDocument(html);
   const dom = untrustedDom();
   if (/<style(?:\s|>)/i.test(html)) {
     applyStylesheetRules(document, createStylesheetResolver);
