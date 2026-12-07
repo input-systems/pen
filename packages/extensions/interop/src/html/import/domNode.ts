@@ -1,3 +1,5 @@
+import { untrustedDom } from "./untrustedDom";
+
 /**
  * The parse-tree shape `domToBlocks` reads. Both parse backends produce it:
  * the browser's `DOMParser` (`./parse/browser`) and `htmlparser2`
@@ -62,6 +64,38 @@ function domNodeToDOMNode(node: globalThis.Node): DOMNode {
   return result;
 }
 
+/**
+ * SEC3 stylesheet pre-pass on a parsed, detached document: resolves admitted
+ * class rules onto each classed element's `style`. The document is untrusted,
+ * so it is read through `untrustedDom` (a `<form>` can shadow `getAttribute`).
+ * Returns whether any rule applied.
+ */
+export function applyStylesheetRules(
+  document: Document,
+  createResolver: StylesheetResolverFactory,
+): boolean {
+  const dom = untrustedDom();
+  const resolve = createResolver(
+    dom
+      .querySelectorAll(document, "style")
+      .map((element) => element.textContent ?? ""),
+  );
+  if (resolve === null) {
+    return false;
+  }
+  for (const element of dom.querySelectorAll(dom.body(document), "[class]")) {
+    const style = resolve(
+      dom.localName(element),
+      dom.getAttribute(element, "class") ?? "",
+      dom.getAttribute(element, "style") ?? "",
+    );
+    if (style !== undefined) {
+      dom.setAttribute(element, "style", style);
+    }
+  }
+  return true;
+}
+
 /** SEC3 stylesheet pre-pass on a detached `DOMParser` document. */
 export function inlineStylesheetDeclarationsWithDomParser(
   html: string,
@@ -71,23 +105,7 @@ export function inlineStylesheetDeclarationsWithDomParser(
     html,
     "text/html",
   );
-  const resolve = createResolver(
-    [...document.querySelectorAll("style")].map(
-      (element) => element.textContent ?? "",
-    ),
-  );
-  if (resolve === null) {
-    return html;
-  }
-  for (const element of document.body.querySelectorAll("[class]")) {
-    const style = resolve(
-      element.localName,
-      element.getAttribute("class") ?? "",
-      element.getAttribute("style") ?? "",
-    );
-    if (style !== undefined) {
-      element.setAttribute("style", style);
-    }
-  }
-  return document.body.innerHTML;
+  return applyStylesheetRules(document, createResolver)
+    ? untrustedDom().body(document).innerHTML
+    : html;
 }
