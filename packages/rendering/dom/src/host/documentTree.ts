@@ -225,12 +225,18 @@ export function createDocumentTree(
 	const mountNodes = (blockId: string, isListItem: boolean): void => {
 		const nodes = createBlockNodes(editor, blockId, templates, isListItem);
 		nodesByBlockId.set(blockId, nodes);
-		// One function for every block: the notifier calls it with the block's id.
-		const unsubscribeBlock = notifier.subscribeBlock(blockId, updateBlock);
-		// A notifier without `unsubscribeBlock` (a host's own implementation)
-		// is unsubscribed through the handle, kept in the slot a leaf leaves
-		// empty, so the built-in notifier's leaves still hold no closure.
-		if (!notifier.unsubscribeBlock) nodes.unsubscribeSegments = unsubscribeBlock;
+		if (notifier.unsubscribeBlock) {
+			// One function for every block: the built-in notifier calls it with
+			// the block's id, so leaves hold no closure.
+			notifier.subscribeBlock(blockId, updateBlock);
+		} else {
+			// A host's own notifier may predate the id argument and call
+			// `onChange()` bare, so it gets a closure, unsubscribed through the
+			// handle kept in the slot a leaf leaves empty.
+			nodes.unsubscribeSegments = notifier.subscribeBlock(blockId, () =>
+				updateBlock(blockId),
+			);
+		}
 		// A container also hears its own sibling list's segments: a child's list
 		// type can change without its child ids changing.
 		if (nodes.children) {

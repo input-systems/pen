@@ -484,4 +484,42 @@ describe("SCALE4: a notifier without unsubscribeBlock", () => {
 		expect(notifier.diagnostics.blockSubscribers).toBe(0);
 		editor.destroy();
 	});
+
+	it("re-renders a block when the host notifier calls onChange without the block id", () => {
+		const editor = createEditor({ schema: defaultSchema });
+		editor.apply(
+			[
+				{ type: "insert-block", blockId: "p1", blockType: "paragraph", props: {}, position: "last" },
+				{ type: "splice-text", blockId: "p1", from: 0, to: 0, insert: "old" },
+			],
+			{ origin: "system" },
+		);
+		const notifier = createBlockNotifier(editor);
+		// A host notifier written against the older `onChange: () => void`.
+		const hostNotifier = new Proxy(notifier, {
+			get(target, key, receiver) {
+				if (key === "unsubscribeBlock") return undefined;
+				if (key === "subscribeBlock") {
+					return (blockId: string, onChange: () => void) =>
+						target.subscribeBlock(blockId, () => onChange());
+				}
+				const value = Reflect.get(target, key, receiver);
+				return typeof value === "function" ? value.bind(target) : value;
+			},
+		});
+		const root = document.createElement("div");
+		root.setAttribute(DATA_ATTRS.editorRoot, "");
+		document.body.append(root);
+		const tree = createDocumentTree(
+			editor,
+			{ blockNotifier: hostNotifier, ackBlockMounted: () => {} } as never,
+			root,
+		);
+
+		editor.apply([{ type: "splice-text", blockId: "p1", from: 0, to: 3, insert: "new" }], { origin: "user" });
+		expect(root.querySelector('[data-block-id="p1"]')?.textContent).toContain("new");
+
+		tree.destroy();
+		editor.destroy();
+	});
 });

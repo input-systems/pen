@@ -886,7 +886,7 @@ function executeOps(
 				const skippedDefaults = new SkippedDefaultProps();
 				for (let index = 0; index < validatedOps.length; index += 1) {
 					const op = validatedOps[index]!;
-					if (!RootPlacementRun.canDefer(op)) flushRootRun(pipeline, rootRun);
+					if (rootRun.flushesBefore(op)) flushRootRun(pipeline, rootRun);
 					try {
 						const formats = formatsWithinSplice(validatedOps, index);
 						if (

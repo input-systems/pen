@@ -14,6 +14,9 @@ export function listDomBlockChunks(root: HTMLElement): HTMLElement[] | null {
 	const first = root.querySelector(`[${DATA_ATTRS.blockChunk}]`);
 	const host = first?.parentElement;
 	if (!host || !root.contains(host)) return null;
+	// A nested editor's chunks are not this root's: its own root sits between.
+	const owner = host.closest(`[${DATA_ATTRS.editorRoot}]`);
+	if (owner && owner !== root && root.contains(owner)) return null;
 	const chunks: HTMLElement[] = [];
 	for (const child of Array.from(host.children)) {
 		if (

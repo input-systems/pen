@@ -45,7 +45,9 @@ type MutableMap = CRDTUnknownMap & { delete(key: string): void };
  * CRDT item for N roots instead of N, and the commit's array delta, the pass
  * index, and the observers advance once (SCALE2). Text, mark, and meta writes
  * between the inserts read only their block's map, never the order; any
- * other op flushes the run first (`canDefer`), and so does normalization,
+ * other op, and a root insert that does not continue the run, flushes it
+ * first (`flushesBefore`, through the runner's guarded flush), and so does
+ * normalization,
  * so every read of the order or the pass index sees the same entries as
  * op-by-op placement would have written.
  */
@@ -55,19 +57,28 @@ export class RootPlacementRun {
 
 	constructor(private readonly pipeline: ApplyPipelineDocumentAccess) {}
 
-	/** Whether `op` may execute while entries are pending. */
-	static canDefer(op: DocumentOp): boolean {
+	/**
+	 * Whether the pending entries must be written before `op` executes: any
+	 * op but text, mark, and meta writes, and a root insert that starts a new
+	 * run. The runner flushes inside its own guard, so a failed write is
+	 * reported as the run's and never blamed on `op`.
+	 */
+	flushesBefore(op: DocumentOp): boolean {
+		if (this.ids.length === 0) return false;
+		if (op.type === "insert-block" && isRootPosition(op.position)) {
+			return !this.continues(op.position);
+		}
 		return (
-			op.type === "splice-text" ||
-			op.type === "format-text" ||
-			op.type === "set-meta" ||
-			(op.type === "insert-block" && isRootPosition(op.position))
+			op.type !== "splice-text" &&
+			op.type !== "format-text" &&
+			op.type !== "set-meta"
 		);
 	}
 
 	/** Places `blockId` at the root `position`, joining the run when it continues it. */
 	place(blockId: string, position: Position): void {
 		if (!this.continues(position)) {
+			// Normally empty: the runner flushed before this op (`flushesBefore`).
 			this.flush();
 			this.start = resolvePosition(this.pipeline, position);
 		}
@@ -132,6 +143,11 @@ export class SkippedDefaultProps {
 		props[key] = value;
 	}
 
+	/** Starts a block id over: an insert reusing an id deleted earlier in the apply does not inherit its record. */
+	forget(blockId: string): void {
+		this.byBlock.delete(blockId);
+	}
+
 	/** Writes the block's skipped props, once, ahead of a type change. */
 	restore(
 		pipeline: ApplyPipelineDocumentAccess,
@@ -169,6 +185,7 @@ export function insertBlock(
 	rootRun?: RootPlacementRun,
 	skippedDefaults?: SkippedDefaultProps,
 ): string[] {
+	skippedDefaults?.forget(op.blockId);
 	const schema = pipeline._registry.resolve(op.blockType);
 	if (!schema) return [];
 

@@ -37,4 +37,30 @@ describe("apply: a failed deferred root-insert write is non-fatal and reported a
 		unsubscribe();
 		editor.destroy();
 	});
+
+	it("SCALE2: a root insert that starts a new run is not blamed for the previous run's failed write, and is placed", () => {
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		const first = editor.firstBlock()!.id;
+		const { adapter, crdtDoc } = editor.internals;
+		const blockOrder = adapter.raw<Y.Doc>(crdtDoc).getArray<string>("blockOrder");
+		vi.spyOn(blockOrder, "insert").mockImplementationOnce(() => {
+			throw new Error("write failed");
+		});
+		const diagnostics: DiagnosticEvent[] = [];
+		const unsubscribe = editor.on("diagnostic", (event) => diagnostics.push(event));
+
+		editor.apply(
+			[
+				{ type: "insert-block", blockId: "a", blockType: "paragraph", props: {}, position: "last" },
+				{ type: "insert-block", blockId: "c", blockType: "paragraph", props: {}, position: { before: first } },
+			],
+			{ origin: "user" },
+		);
+
+		expect(diagnostics.filter((event) => /could not place 1 inserted root block/.test(event.message))).toHaveLength(1);
+		expect(diagnostics.some((event) => (event as { op?: { blockId?: string } }).op?.blockId === "c")).toBe(false);
+		expect(editor.documentState.blockOrder).toContain("c");
+		unsubscribe();
+		editor.destroy();
+	});
 });

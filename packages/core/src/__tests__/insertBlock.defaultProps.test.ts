@@ -70,6 +70,23 @@ describe("insert-block and schema-default props (normalization Rule 4)", () => {
 		editor.destroy();
 	});
 
+	it("Rule 4: a block id deleted and inserted again in one apply does not inherit the first insert's skipped props", () => {
+		const editor = createEditor();
+		editor.apply(
+			[
+				{ type: "insert-block", blockId: "b", blockType: "heading", props: { level: 1 }, position: "last" },
+				{ type: "delete-block", blockId: "b" },
+				{ type: "insert-block", blockId: "b", blockType: "paragraph", props: {}, position: "last" },
+				{ type: "set-props", blockId: "b", props: { type: "subheading" } },
+			],
+			{ origin: "user" },
+		);
+
+		expect(editor.getBlock("b")?.type).toBe("subheading");
+		expect(editor.getBlock("b")?.props.level).toBe(2);
+		editor.destroy();
+	});
+
 	it("Rule 4: a conversion in a later apply reads the new type's default, as before", () => {
 		const editor = createEditor();
 		editor.apply(
