@@ -5,7 +5,7 @@ import { createTestEditor } from "@input/pen-test";
 import type { Editor } from "@input/pen-types";
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
-import { defineComponent, h, nextTick, type PropType } from "vue";
+import { defineComponent, h, nextTick, reactive, type PropType } from "vue";
 import { PenEditor } from "../components/PenEditor";
 
 afterEach(() => {
@@ -71,7 +71,8 @@ describe("@input/pen-vue selection helpers", () => {
 
     mount(LiveWalk, {
       attachTo: document.body,
-      props: { editor },
+      // @vue/test-utils 2.6 stopped deep-proxying props; opt in explicitly.
+      props: { editor: reactive(editor) as Editor },
     });
 
     await expect(nextTick()).rejects.toThrow(

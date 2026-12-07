@@ -105,7 +105,7 @@ describe("remote carets on the paint plan (OV1)", () => {
 		expect(node?.getAttribute("data-client-id")).toBe("7");
 		expect(node?.getAttribute("data-user-id")).toBe("u7");
 		expect(node?.getAttribute("aria-hidden")).toBe("true");
-		expect(node?.style.transform).toBe("translate3d(30px, 0px, 0)");
+		expect(node?.style.transform).toBe("translate3d(30px, 0px, 0px)");
 		expect(node?.style.pointerEvents).toBe("none");
 		expect(node?.style.animation).toBe("none");
 		expect(node?.style.getPropertyValue("--pen-peer-color")).toBe(
@@ -145,7 +145,7 @@ describe("remote carets on the paint plan (OV1)", () => {
 		);
 		expect(moved).toHaveLength(1);
 		expect(moved[0]).toBe(node);
-		expect(moved[0]?.style.transform).toBe("translate3d(50px, 0px, 0)");
+		expect(moved[0]?.style.transform).toBe("translate3d(50px, 0px, 0px)");
 	});
 
 	it("OV1: a cursor in an unmounted block is unresolved, and release removes every caret", () => {
@@ -231,7 +231,7 @@ describe("remote carets on the paint plan (OV1)", () => {
 			"transform 33ms linear",
 		);
 		expect(overlayLabelStyle(controller.plan!.items[0]!).transform).toBe(
-			`${node()?.style.transform} ${LABEL_LIFT}`,
+			`translate3d(50px, 0px, 0) ${LABEL_LIFT}`,
 		);
 
 		source.set([cursor(blockId, 105)]);
