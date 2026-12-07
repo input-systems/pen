@@ -87,6 +87,7 @@ export function defineBlock<Type extends string>(
 				? generateValidator(props)
 				: undefined,
 		fieldEditor: config.fieldEditor,
+		grid: config.grid,
 		keyBindings: config.keyBindings,
 		placeholder: config.placeholder,
 		display: config.display ?? { title: typeNameToTitle(type) },

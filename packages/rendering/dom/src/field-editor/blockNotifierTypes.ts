@@ -137,7 +137,15 @@ export interface BlockNotifierDiagnostics {
  * state changed.
  */
 export interface BlockNotifier {
-	subscribeBlock(blockId: string, onChange: () => void): Unsubscribe;
+	/** `onChange` is called with `blockId`, so one function can serve every block. */
+	subscribeBlock(blockId: string, onChange: (blockId: string) => void): Unsubscribe;
+	/**
+	 * Drops `onChange`'s subscription to `blockId`; the same as calling the
+	 * handle `subscribeBlock` returned, for a caller that does not keep one
+	 * handle per block. Optional: `createBlockNotifier` implements it, and a
+	 * caller facing a notifier without it keeps the handle instead (SCALE4).
+	 */
+	unsubscribeBlock?(blockId: string, onChange: (blockId: string) => void): void;
 	getBlockSnapshot(blockId: string): BlockSnapshot;
 	/** One callback per event with the distinct ids notified by it. */
 	subscribeChanges(onChange: (blockIds: readonly string[]) => void): Unsubscribe;

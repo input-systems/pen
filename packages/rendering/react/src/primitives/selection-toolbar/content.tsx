@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { isCollapsed, resolveEditorMessage } from "@input/pen-core";
+import { isCollapsed } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor } from "@input/pen-types";
 import { useSelectionToolbarContext } from "./root";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
@@ -209,7 +210,7 @@ export function SelectionToolbarContent(props: SelectionToolbarContentProps) {
 		[DATA_ATTRS.ignorePointerGesture]: "",
 		"data-side": position?.side ?? preferredSide,
 		role: "toolbar",
-		"aria-label": resolveEditorMessage(editor, "pen.toolbar.formatting"),
+		"aria-label": resolveUiMessage(editor, "pen.toolbar.formatting"),
 		onPointerDown: handlePointerDown,
 		onKeyDown: handleKeyDown,
 		onFocus: handleFocus,

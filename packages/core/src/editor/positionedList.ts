@@ -88,11 +88,28 @@ export class PositionedList {
 			}
 			adding.add(id);
 		}
+		// A splice at the tail moves no surviving id. While every position
+		// before it is exact, the whole list is then exact: the inserted ids
+		// take exact positions, and no edit or per-id replay mark is kept. A
+		// bulk load appended to an empty list holds no `_placedAfter` entry
+		// per id (SCALE4).
+		const atTail = at + deleteCount === this._ids.length;
 		const removed = this._ids.splice(at, deleteCount, ...inserted);
 		if (deleteCount === 0 && inserted.length === 0) return removed;
 		for (const id of removed) {
 			this._positions.delete(id);
 			this._placedAfter.delete(id);
+		}
+		if (atTail && at <= this._validBelow) {
+			for (let k = 0; k < inserted.length; k += 1) {
+				this._positions.set(inserted[k]!, at + k);
+			}
+			this._validBelow = this._ids.length;
+			if (this._edits.length > 0) {
+				this._edits = [];
+				this._placedAfter.clear();
+			}
+			return removed;
 		}
 		this._edits.push({ at, removed: deleteCount, inserted: inserted.length });
 		for (let k = 0; k < inserted.length; k += 1) {

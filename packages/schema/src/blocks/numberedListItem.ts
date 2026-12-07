@@ -8,11 +8,11 @@ import {
   textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const numberedListItem = defineBlock("numberedListItem", {
+export const numberedListItem = /* @__PURE__ */ defineBlock("numberedListItem", {
   props: {
-    indent: prop.number().default(0).min(0).describe("Nesting depth"),
-    parentId: prop.string().optional().describe("Container parent block"),
-    start: prop
+    indent: /* @__PURE__ */ prop.number().default(0).min(0).describe("Nesting depth"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
+    start: /* @__PURE__ */ prop
       .number()
       .optional()
       .describe("Restart numbering from this value"),

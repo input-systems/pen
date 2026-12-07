@@ -34,6 +34,79 @@ function shallowEqual(
 	return leftKeys.every((key) => Object.is(left[key], right[key]));
 }
 
+/** Shared by every block without props, so a snapshot holds no empty copy. */
+const NO_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
+
+/** How many distinct props objects, or commit slices per props object, are kept for sharing. */
+const MAX_SHARED_PER_KEY = 8;
+
+/**
+ * Equal commit slices share one object (SCALE4). Blocks of one type whose
+ * props are equal share one frozen props copy, since most blocks carry only
+ * their type's defaults; and blocks whose whole slice is equal (the same
+ * props, revision and last commit, as every block of a freshly loaded
+ * document of one type has) share one slice. So a document of N blocks holds
+ * a handful of these objects instead of N each. Each key keeps at most
+ * `MAX_SHARED_PER_KEY`; anything past that gets its own object.
+ */
+export class SharedCommitSlices {
+	private readonly propsByType = new Map<string, Readonly<Record<string, unknown>>[]>();
+	/** Weak, so props past the sharing cap leave no key behind them. */
+	private readonly slicesByProps = new WeakMap<object, BlockCommitSlice[]>();
+	private readonly slicesWithoutProps: BlockCommitSlice[] = [];
+
+	slice(next: BlockCommitSlice): BlockCommitSlice {
+		let shared = next.props === null ? this.slicesWithoutProps : this.slicesByProps.get(next.props);
+		if (shared) {
+			for (const candidate of shared) {
+				if (sameCommitSlice(candidate, next)) return candidate;
+			}
+		} else {
+			shared = [];
+			this.slicesByProps.set(next.props!, shared);
+		}
+		if (shared.length < MAX_SHARED_PER_KEY) shared.push(next);
+		return next;
+	}
+
+	props(type: string, props: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+		if (Object.keys(props).length === 0) return NO_PROPS;
+		let shared = this.propsByType.get(type);
+		if (shared) {
+			for (const candidate of shared) {
+				if (shallowEqual(candidate, props)) return candidate;
+			}
+		} else {
+			shared = [];
+			this.propsByType.set(type, shared);
+		}
+		const copy = Object.freeze({ ...props });
+		if (shared.length < MAX_SHARED_PER_KEY) shared.push(copy);
+		return copy;
+	}
+}
+
+function sameCommitSlice(left: BlockCommitSlice, right: BlockCommitSlice): boolean {
+	return (
+		left.exists === right.exists &&
+		left.type === right.type &&
+		left.props === right.props &&
+		left.revision === right.revision &&
+		left.lastOrigin === right.lastOrigin &&
+		left.lastCommitId === right.lastCommitId
+	);
+}
+
+/** The field slice of every block the field editor is not on: shared, not one per block. */
+const INACTIVE_FIELD: BlockFieldSlice = Object.freeze({
+	isFieldFocus: false,
+	isEditing: false,
+	isComposing: false,
+	expandedRole: null,
+	domSyncVersion: 0,
+	activeCell: null,
+});
+
 function keepIfEqual<T extends object>(previous: T | undefined, next: T): T {
 	return previous && shallowEqual(previous as Record<string, unknown>, next as Record<string, unknown>)
 		? previous
@@ -45,18 +118,26 @@ export function buildCommitSlice(
 	blockId: string,
 	last: LastCommit | undefined,
 	previous: BlockCommitSlice | undefined,
+	shared: SharedCommitSlices,
 ): BlockCommitSlice {
 	const block = editor.getBlock(blockId);
-	const props = block ? { ...block.props } : null;
+	const type = block?.type ?? null;
+	const props = block ? block.props : null;
 	const next: BlockCommitSlice = {
 		exists: block != null,
-		type: block?.type ?? null,
-		props: previous && shallowEqual(previous.props, props) ? previous.props : props,
+		type,
+		props:
+			previous && shallowEqual(previous.props, props)
+				? previous.props
+				: props && type !== null
+					? shared.props(type, props)
+					: null,
 		revision: editor.getBlockRevision(blockId),
 		lastOrigin: last?.origin ?? previous?.lastOrigin ?? null,
 		lastCommitId: last?.commitId ?? previous?.lastCommitId ?? 0,
 	};
-	return keepIfEqual(previous, next);
+	if (previous && sameCommitSlice(previous, next)) return previous;
+	return shared.slice(next);
 }
 
 /** The ids `isBlockSelected(documentState.blockOrder, …)` treats as selected, in O(K). */
@@ -227,6 +308,9 @@ export function buildFieldSlice(
 	const isFieldFocus = store?.focusBlockId === blockId;
 	const cell = store?.activeCellCoord?.blockId === blockId ? store.activeCellCoord : null;
 	const expanded = store?.mode === "expanded" && store.activeBlockIds.includes(blockId);
+	if (!isFieldFocus && cell === null && !expanded && domSyncVersion === 0) {
+		return keepIfEqual(previous, INACTIVE_FIELD);
+	}
 	const next: BlockFieldSlice = {
 		isFieldFocus,
 		isEditing: isFieldFocus && (store?.isEditing ?? false),

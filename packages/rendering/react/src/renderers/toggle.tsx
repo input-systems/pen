@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { BlockHandle, BlockRenderContext } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
 import { InlineContent } from "../primitives/editor/inlineContent";
@@ -102,8 +102,8 @@ function ToggleTrigger({ blockId, open }: { blockId: string; open: boolean }) {
 			aria-expanded={open}
 			aria-label={
 				open
-					? resolveEditorMessage(editor, "pen.toggle.collapse")
-					: resolveEditorMessage(editor, "pen.toggle.expand")
+					? resolveUiMessage(editor, "pen.toggle.collapse")
+					: resolveUiMessage(editor, "pen.toggle.expand")
 			}
 			onMouseDown={handleMouseDown}
 			onClick={handleClick}
@@ -154,7 +154,7 @@ function ToggleEmptyState({ parentBlockId }: { parentBlockId: string }) {
 				onMouseDown={handleMouseDown}
 				onClick={handleClick}
 			>
-				{resolveEditorMessage(editor, "pen.toggle.empty")}
+				{resolveUiMessage(editor, "pen.toggle.empty")}
 			</button>
 		</div>
 	);

@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor } from "@input/pen-types";
 import type { PersistentSuggestion } from "@input/pen-ai";
 import {
@@ -42,7 +42,7 @@ export function renderAIChangeListItems(
 					</span>
 					<span data-suggestion-text>
 						{text ||
-							resolveEditorMessage(
+							resolveUiMessage(
 								editor,
 								"pen.ai.review.structuralSuggestion",
 							)}
@@ -55,7 +55,7 @@ export function renderAIChangeListItems(
 						onMouseDown={preventEditorBlur}
 						onClick={() => acceptSuggestionAndStop(suggestion.id)}
 					>
-						{resolveEditorMessage(editor, "pen.ai.review.accept")}
+						{resolveUiMessage(editor, "pen.ai.review.accept")}
 					</button>
 					<button
 						type="button"
@@ -63,7 +63,7 @@ export function renderAIChangeListItems(
 						onMouseDown={preventEditorBlur}
 						onClick={() => rejectSuggestionAndStop(suggestion.id)}
 					>
-						{resolveEditorMessage(editor, "pen.ai.review.reject")}
+						{resolveUiMessage(editor, "pen.ai.review.reject")}
 					</button>
 				</div>
 			</div>

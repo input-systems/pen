@@ -1,6 +1,7 @@
 import {
 	createHeadlessEditor,
 	smoothStreamControllerFacet,
+	textStreamExtension,
 } from "@input/pen-core";
 import { defaultSchema } from "@input/pen-schema";
 import type { Editor, InlineDecoration, OpOrigin } from "@input/pen-types";
@@ -36,7 +37,7 @@ async function openEditor(
 }> {
 	const editor = createHeadlessEditor({
 		schema: defaultSchema,
-		extensions: [smoothStreamExtension(options)],
+		extensions: [smoothStreamExtension(options), textStreamExtension()],
 	});
 	editors.push(editor);
 	await editor.whenReady();
@@ -130,7 +131,7 @@ describe("@input/pen-ai/stream smoothStreamExtension", () => {
 
 		const userEditor = createHeadlessEditor({
 			schema: defaultSchema,
-			extensions: [smoothStreamExtension()],
+			extensions: [smoothStreamExtension(), textStreamExtension()],
 		});
 		editors.push(userEditor);
 		await userEditor.whenReady();

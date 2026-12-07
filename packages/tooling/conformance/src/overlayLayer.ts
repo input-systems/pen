@@ -146,7 +146,7 @@ export async function charBox(
 	return page.evaluate(
 		({ id, target }) => {
 			const inline = document.querySelector(
-				`[data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
+				`[data-pen-editor-block][data-block-id="${id}"][data-pen-inline-content], [data-pen-editor-block][data-block-id="${id}"] [data-pen-inline-content]`,
 			);
 			if (!(inline instanceof HTMLElement)) {
 				throw new Error(`missing inline content for ${id}`);

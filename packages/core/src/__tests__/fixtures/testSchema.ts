@@ -7,6 +7,7 @@ import type {
 import { defineBlock } from "../../schema/defineBlock";
 import { prop, resolveSchema } from "../../schema/prop";
 import { SchemaRegistryImpl } from "../../schema/registry";
+import { tableGrid } from "../../editor/tableGridExecutor";
 
 function resolveProps(
 	props: Record<string, unknown>,
@@ -50,6 +51,7 @@ const table = defineBlock("table", {
 			.describe("First row is a header"),
 	},
 	content: "table",
+	grid: tableGrid,
 	fieldEditor: "table",
 	authoring: {
 		flowCapability: "flow-delegated",

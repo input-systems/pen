@@ -313,7 +313,8 @@ export class SelectionAuthorityImpl implements SelectionAuthority {
 		const from = this._fromAnchor;
 		const to = this._toAnchor;
 		this._fromAnchor = repairAnchor(this._editor, from, moves);
-		this._toAnchor = repairAnchor(this._editor, to, moves);
+		this._toAnchor =
+			to === from ? this._fromAnchor : repairAnchor(this._editor, to, moves);
 		this._commitRepairs = {
 			commitId: summary.commitId,
 			byAnchor: new Map([

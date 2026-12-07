@@ -2,6 +2,7 @@ import {
 	isPluralMessage,
 	type Editor,
 	type MessageArgs,
+	type MessageCatalog,
 	type MessageKey,
 	type MessageValue,
 } from "@input/pen-types";
@@ -18,8 +19,23 @@ export function resolveEditorMessage<K extends MessageKey>(
 	key: K,
 	...args: MessageArgs<K>
 ): string {
+	return resolveEditorMessageWithFallback(editor, undefined, key, ...args);
+}
+
+/**
+ * {@link resolveEditorMessage} for a package that ships its own English
+ * defaults: `messagesFacet` (host and extension overrides) wins, then
+ * `fallback`, and only a key in neither is missing (LOC1). The React and Vue
+ * bindings and `@input/pen-ai` pass `UI_MESSAGE_CATALOG`.
+ */
+export function resolveEditorMessageWithFallback<K extends MessageKey>(
+	editor: Editor,
+	fallback: Partial<MessageCatalog> | undefined,
+	key: K,
+	...args: MessageArgs<K>
+): string {
 	const catalog = editor.facet(messagesFacet);
-	const value = catalog[key] as MessageValue | undefined;
+	const value = (catalog[key] ?? fallback?.[key]) as MessageValue | undefined;
 	if (value == null) {
 		emitMissingOnce(editor, key);
 		return "";

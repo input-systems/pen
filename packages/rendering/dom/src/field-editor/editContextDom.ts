@@ -81,7 +81,9 @@ export function applyEditContextTextFormats(
 			fmt;
 		if (!underlineStyle) continue;
 
-		const inlineEls = element.querySelectorAll("[data-pen-inline-content]");
+		const inlineEls = element.matches("[data-pen-inline-content]")
+			? [element]
+			: element.querySelectorAll("[data-pen-inline-content]");
 		for (const el of inlineEls) {
 			const walker = element.ownerDocument.createTreeWalker(
 				el,

@@ -1,5 +1,6 @@
 import type {
 	Editor,
+	Extension,
 	FacetProvider,
 	InlineSchema,
 } from "@input/pen-types";
@@ -8,6 +9,7 @@ import { createHeadlessEditor } from "../../editor/editor";
 import { defineBlock } from "../../schema/defineBlock";
 import { prop } from "../../schema/prop";
 import { SchemaRegistryImpl } from "../../schema/registry";
+import { tableGrid } from "../../editor/tableGridExecutor";
 import {
 	builtinCommandHandlers,
 	createCommandRegistry,
@@ -94,6 +96,7 @@ const table = defineBlock("table", {
 		hasHeaderRow: prop.boolean().default(true),
 	},
 	content: "table",
+	grid: tableGrid,
 	fieldEditor: "table",
 	authoring: {
 		flowCapability: "flow-delegated",
@@ -190,9 +193,13 @@ export interface TestBlockSpec {
 	readonly props?: Record<string, unknown>;
 }
 
-export function createCommandEditor(blocks: readonly TestBlockSpec[]): Editor {
+export function createCommandEditor(
+	blocks: readonly TestBlockSpec[],
+	extensions: readonly Extension[] = [],
+): Editor {
 	const editor = createHeadlessEditor({
 		schema: createCommandTestSchema(),
+		extensions: [...extensions],
 	});
 	const initial = editor.firstBlock();
 	const ops = [];

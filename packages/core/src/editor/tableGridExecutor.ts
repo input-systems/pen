@@ -1,6 +1,7 @@
 import type { CRDTAdapter, GridOp, TableColumnSchema } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
 import {
+	type CRDTTextLike,
 	type CRDTUnknownArray,
 	type CRDTUnknownMap,
 	getRowCells,
@@ -19,10 +20,22 @@ import {
 	type TableRowSnapshot,
 	writeCellDeltas,
 } from "./tableGridCellHelpers";
+import type { TableGridRuntime } from "./gridRuntime";
 
 export type TableCellDelta = {
 	insert: string;
 	attributes?: Record<string, unknown>;
+};
+
+/**
+ * API9: the table grid runtime. A `content: "table"` block definition names it
+ * as `grid` (the default `table` block in `@input/pen-schema` does), and the
+ * apply pipeline creates the executor from the definition on first use, so a
+ * schema without a table block never reaches this module.
+ */
+export const tableGrid: TableGridRuntime = {
+	kind: "grid",
+	create: (adapter) => new TableGridExecutor(adapter),
 };
 
 export class TableGridExecutor {
@@ -109,6 +122,11 @@ export class TableGridExecutor {
 				this.writeDeltasToTableCell(firstRow, 0, preservedInlineDeltas);
 			}
 		}
+	}
+
+	/** The cell's text, growing the row with empty cells up to `col` first. */
+	ensureCellText(rowMap: CRDTUnknownMap, col: number): CRDTTextLike | null {
+		return ensureCellContent(rowMap, col, () => this.createTableCell());
 	}
 
 	createTableCell(): CRDTUnknownMap {

@@ -1,4 +1,7 @@
-import { createEditor as createCoreEditor } from "@input/pen-core";
+import {
+	createEditor as createCoreEditor,
+	textStreamExtension,
+} from "@input/pen-core";
 import { defaultSchema } from "@input/pen-schema";
 import type { CommitEvent, Editor, TextStreamWriter } from "@input/pen-types";
 import { describe, expect, it } from "vitest";
@@ -8,7 +11,7 @@ import { undoExtension } from "../undoExtension";
 
 const undoOnlyPreset = {
 	resolve() {
-		return { extensions: [undoExtension()] };
+		return { extensions: [undoExtension(), textStreamExtension()] };
 	},
 };
 

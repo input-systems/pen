@@ -1,5 +1,6 @@
 import React from "react";
-import { resolveEditorMessage, slashMenuGroupOf } from "@input/pen-core";
+import { slashMenuGroupOf } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { DEFAULT_MESSAGE_CATALOG } from "@input/pen-types";
 import { getSlashMenuOptionId, useSlashMenuContext } from "./root";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
@@ -29,7 +30,7 @@ export function SlashMenuList(props: SlashMenuListProps) {
 			? getSlashMenuOptionId(listboxId, selectedIndex)
 			: undefined;
 	const listLabel = editor
-		? resolveEditorMessage(editor, "pen.slash.list.label")
+		? resolveUiMessage(editor, "pen.slash.list.label")
 		: DEFAULT_MESSAGE_CATALOG["pen.slash.list.label"];
 
 	const hasManualChildren = React.Children.count(children) > 0;

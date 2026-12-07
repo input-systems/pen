@@ -79,10 +79,12 @@ export function readPenClipboardJson(dataTransfer: DataTransfer): string {
 export function parsePenClipboardPayload(raw: unknown): PenClipboardReadResult {
 	const value = typeof raw === "string" ? parseJsonValue(raw) : raw;
 	if (value === undefined) {
-		return clipboardFallback(
-			"clipboard-invalid-payload",
-			"Pen clipboard payload is not valid JSON; falling back to HTML.",
-		);
+		return clipboardFallback({
+			code: "clipboard-invalid-payload",
+			source: CLIPBOARD_SOURCE,
+			message:
+				"Pen clipboard payload is not valid JSON; falling back to HTML.",
+		});
 	}
 
 	if (Array.isArray(value)) {
@@ -90,44 +92,53 @@ export function parsePenClipboardPayload(raw: unknown): PenClipboardReadResult {
 	}
 
 	if (!isPlainObject(value)) {
-		return clipboardFallback(
-			"clipboard-invalid-payload",
-			"Pen clipboard payload is not a versioned envelope; falling back to HTML.",
-		);
+		return clipboardFallback({
+			code: "clipboard-invalid-payload",
+			source: CLIPBOARD_SOURCE,
+			message:
+				"Pen clipboard payload is not a versioned envelope; falling back to HTML.",
+		});
 	}
 
 	if (!Object.prototype.hasOwnProperty.call(value, "version")) {
 		if (!Array.isArray(value.blocks)) {
-			return clipboardFallback(
-				"clipboard-invalid-payload",
-				"Pen clipboard payload is missing version and blocks; falling back to HTML.",
-			);
+			return clipboardFallback({
+				code: "clipboard-invalid-payload",
+				source: CLIPBOARD_SOURCE,
+				message:
+					"Pen clipboard payload is missing version and blocks; falling back to HTML.",
+			});
 		}
 		return migrateUnversionedBlocks(value.blocks);
 	}
 
 	if (typeof value.version !== "number" || !Number.isInteger(value.version)) {
-		return clipboardFallback(
-			"clipboard-unknown-version",
-			"Pen clipboard payload version is not an integer; falling back to HTML.",
-			{ payloadVersion: value.version },
-		);
+		return clipboardFallback({
+			code: "clipboard-unknown-version",
+			source: CLIPBOARD_SOURCE,
+			message:
+				"Pen clipboard payload version is not an integer; falling back to HTML.",
+			payloadVersion: value.version,
+		});
 	}
 
 	if (value.version > PEN_CLIPBOARD_PAYLOAD_VERSION) {
-		return clipboardFallback(
-			"clipboard-unknown-version",
-			`Pen clipboard payload version ${value.version} is newer than this reader (${PEN_CLIPBOARD_PAYLOAD_VERSION}); falling back to HTML.`,
-			{ payloadVersion: value.version },
-		);
+		return clipboardFallback({
+			code: "clipboard-unknown-version",
+			source: CLIPBOARD_SOURCE,
+			message: `Pen clipboard payload version ${value.version} is newer than this reader (${PEN_CLIPBOARD_PAYLOAD_VERSION}); falling back to HTML.`,
+			payloadVersion: value.version,
+		});
 	}
 
 	if (!Array.isArray(value.blocks)) {
-		return clipboardFallback(
-			"clipboard-invalid-payload",
-			"Pen clipboard payload is missing a blocks array; falling back to HTML.",
-			{ payloadVersion: value.version },
-		);
+		return clipboardFallback({
+			code: "clipboard-invalid-payload",
+			source: CLIPBOARD_SOURCE,
+			message:
+				"Pen clipboard payload is missing a blocks array; falling back to HTML.",
+			payloadVersion: value.version,
+		});
 	}
 
 	const sanitized = sanitizeClipboardBlocks(value.blocks);
@@ -238,22 +249,24 @@ function collectBlockTypes(blocks: readonly PenBlock[]): string[] {
 	return [...types].sort();
 }
 
+const CLIPBOARD_SOURCE = "clipboard";
+
+/**
+ * Callers pass the diagnostic as a literal with `code`, `source`, and
+ * `message`, so production artifacts strip its prose (CH5).
+ */
 function clipboardFallback(
-	code: string,
-	message: string,
-	extra?: Record<string, unknown>,
+	diagnostic: Pick<DiagnosticEvent, "code" | "source" | "message"> &
+		Record<string, unknown>,
 ): PenClipboardReadResult {
 	return {
 		status: "fallback",
 		flavor: "html",
 		diagnostic: {
-			code,
 			level: "warn",
-			source: "clipboard",
-			message,
 			remediation:
 				"Use the HTML or plain-text clipboard flavor; do not read the JSON blocks.",
-			...extra,
+			...diagnostic,
 		},
 	};
 }

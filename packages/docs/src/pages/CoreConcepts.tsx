@@ -50,8 +50,9 @@ export function CoreConceptsPage() {
 				<code>DocumentOp[]</code> is the mutation currency.{" "}
 				<code>editor.apply(ops, {"{ origin }"})</code> is the only
 				durable write path. <code>editor.openTextStream</code> is sugar
-				over the same pipeline. Do not write Yjs types from host or
-				extension code.
+				over the same pipeline; its writer comes from{" "}
+				<code>textStreamExtension()</code>, which <code>aiPreset()</code>{" "}
+				includes. Do not write Yjs types from host or extension code.
 			</p>
 			<pre>
 				<code>{`import { createEditor } from "@input/pen";

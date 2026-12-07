@@ -20,7 +20,9 @@ export function SecurityPage() {
 
 			<h2>Content ingresses</h2>
 			<p>
-				Only two ingresses call <code>sanitizeHTML</code> (DOMPurify in{" "}
+				Only two ingresses call <code>sanitizeHTML</code> (DOMPurify headless,
+				an allowlist walk over an inert <code>DOMParser</code> document in
+				browser builds, in{" "}
 				<code>@input/pen-interop/html</code>): paste{" "}
 				<code>text/html</code>, and the HTML import API (
 				<code>htmlImporter.import</code> /{" "}
@@ -33,7 +35,7 @@ export function SecurityPage() {
 				asset upload and resolve, and the host&apos;s own initial
 				document. Schema validation and ingest bounds are not HTML
 				sanitization. A <code>javascript:</code> href written through
-				any of those paths never meets DOMPurify. SEC1&apos;s
+				any of those paths never meets the sanitizer. SEC1&apos;s
 				render-time <code>urlPolicy</code> is what keeps it off the live
 				DOM. Do not stop sanitizing host input because this library also
 				sanitizes two of the paths.
@@ -85,7 +87,8 @@ export function SecurityPage() {
 				</li>
 				<li>
 					<code>@input/pen-interop/html</code> owns the sanitizer
-					(DOMPurify via <code>isomorphic-dompurify</code>). Markdown,
+					(DOMPurify via <code>isomorphic-dompurify</code> headless, an
+					allowlist walk with the same rules in browser builds). Markdown,
 					JSON, and XML on the same package do not call it. Paste{" "}
 					<code>text/html</code> is the only paste flavor that calls
 					it. Pen-blocks JSON and plain text / Markdown paste do not.

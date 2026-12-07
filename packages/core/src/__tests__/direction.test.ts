@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	createDirectionCache,
-	fingerprintDirectionInput,
-} from "../direction/cache";
+import { createDirectionCache } from "../direction/cache";
 import { resolveFirstStrong } from "../direction/firstStrong";
 
 const LRI = "\u2066";
@@ -60,53 +57,34 @@ describe("DIR1 — first-strong P2/P3", () => {
 });
 
 describe("DIR1 — direction cache", () => {
-	it("DIR1: cache hit when text and props are unchanged", () => {
+	it("DIR1: cache hit while the block revision is unchanged", () => {
 		const cache = createDirectionCache();
-		cache.set("b1", "Hello", { direction: "auto" }, "ltr");
-		expect(cache.get("b1", "Hello", { direction: "auto" })).toBe("ltr");
+		cache.set("b1", 3, "ltr");
+		expect(cache.get("b1", 3)).toBe("ltr");
 	});
 
-	it("DIR1: cache invalidates when text changes", () => {
+	it("DIR1: cache invalidates when the block revision moves (text or props committed)", () => {
 		const cache = createDirectionCache();
-		cache.set("b1", "Hello", {}, "ltr");
-		expect(cache.get("b1", "مرحبا", {})).toBeUndefined();
-		expect(cache.get("b1", "مرحبا", {})).toBeUndefined();
-	});
-
-	it("DIR1: cache invalidates when props change", () => {
-		const cache = createDirectionCache();
-		cache.set("b1", "Hello", { direction: "auto" }, "ltr");
-		expect(cache.get("b1", "Hello", { direction: "rtl" })).toBeUndefined();
+		cache.set("b1", 3, "ltr");
+		expect(cache.get("b1", 4)).toBeUndefined();
+		expect(cache.get("b1", 3)).toBeUndefined();
 	});
 
 	it("DIR1: cache invalidates when facet outputs change", () => {
 		const cache = createDirectionCache();
-		cache.set("b1", "Hello", {}, "ltr", 1);
-		expect(cache.get("b1", "Hello", {}, 2)).toBeUndefined();
-		cache.set("b2", "Hello", {}, "ltr", 1);
+		cache.set("b1", 1, "ltr", 1);
+		expect(cache.get("b1", 1, 2)).toBeUndefined();
+		cache.set("b2", 1, "ltr", 1);
 		cache.clear();
-		expect(cache.get("b2", "Hello", {}, 1)).toBeUndefined();
+		expect(cache.get("b2", 1, 1)).toBeUndefined();
 	});
 
 	it("DIR1: invalidate(blockId) drops that entry only", () => {
 		const cache = createDirectionCache();
-		cache.set("b1", "Hello", {}, "ltr");
-		cache.set("b2", "مرحبا", {}, "rtl");
+		cache.set("b1", 1, "ltr");
+		cache.set("b2", 1, "rtl");
 		cache.invalidate("b1");
-		expect(cache.get("b1", "Hello", {})).toBeUndefined();
-		expect(cache.get("b2", "مرحبا", {})).toBe("rtl");
-	});
-
-	it("DIR1: fingerprint changes when text, props, or facet epoch change", () => {
-		const a = fingerprintDirectionInput("Hello", { direction: "auto" }, 1);
-		const b = fingerprintDirectionInput("Hello!", { direction: "auto" }, 1);
-		const c = fingerprintDirectionInput("Hello", { direction: "rtl" }, 1);
-		const d = fingerprintDirectionInput("Hello", { direction: "auto" }, 2);
-		expect(a).not.toBe(b);
-		expect(a).not.toBe(c);
-		expect(a).not.toBe(d);
-		expect(a).toBe(
-			fingerprintDirectionInput("Hello", { direction: "auto" }, 1),
-		);
+		expect(cache.get("b1", 1)).toBeUndefined();
+		expect(cache.get("b2", 1)).toBe("rtl");
 	});
 });

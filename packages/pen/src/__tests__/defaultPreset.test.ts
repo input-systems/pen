@@ -12,6 +12,7 @@ import { createDefaultSchema } from "@input/pen-schema";
 import type { CreateEditorOptions, Editor, Extension } from "@input/pen-types";
 import { describe, expect, it } from "vitest";
 import {
+	aiPreset,
 	createEditor as starterCreateEditor,
 	createHeadlessEditor as starterCreateHeadlessEditor,
 	defaultPreset,
@@ -19,11 +20,17 @@ import {
 
 // Single contract list: resolve() pins order, live inventory pins the sorted set.
 const PRESET_RESOLVE_ORDER = [
-	"tools",
-	"delta-stream",
 	"undo",
 	"rich-text-shortcuts",
 	"html-clipboard",
+] as const;
+
+// aiPreset() puts the agent batteries ahead of the editing ones.
+const AI_PRESET_RESOLVE_ORDER = [
+	"text-stream",
+	"tools",
+	"delta-stream",
+	...PRESET_RESOLVE_ORDER,
 ] as const;
 
 // Live `createEditor({ schema })` installs nothing. Core's no-preset fallback
@@ -123,14 +130,26 @@ describe("@input/pen", () => {
 		]);
 	});
 
+	it("aiPreset() adds the agent batteries ahead of the editing ones", () => {
+		const result = aiPreset().resolve({
+			schema: {} as never,
+			documentProfile: "structured",
+		});
+
+		expect(result.extensions?.map((extension) => extension.name)).toEqual([
+			...AI_PRESET_RESOLVE_ORDER,
+		]);
+	});
+
 	it("opt-in smoothStream installs the paced-paint extension", () => {
-		const preset = defaultPreset({ smoothStream: true });
+		const preset = aiPreset({ smoothStream: true });
 		const result = preset.resolve({
 			schema: {} as never,
 			documentProfile: "structured",
 		});
 
 		expect(result.extensions?.map((extension) => extension.name)).toEqual([
+			"text-stream",
 			"tools",
 			"delta-stream",
 			"ai-smooth-stream",
@@ -138,6 +157,33 @@ describe("@input/pen", () => {
 			"rich-text-shortcuts",
 			"html-clipboard",
 		]);
+	});
+
+	it("ST10: aiPreset() streams through openTextStream without the delta stream; defaultPreset() rejects the stream", async () => {
+		const streamHello = (editor: Editor): string[] => {
+			const codes: string[] = [];
+			editor.on("diagnostic", (event) => {
+				codes.push(event.code);
+			});
+			const blockId = editor.firstBlock()!.id;
+			const writer = editor.openTextStream({ blockId }, { origin: "ai" });
+			writer.append("hello");
+			writer.close();
+			codes.push(editor.getBlock(blockId)?.textContent() ?? "");
+			return codes;
+		};
+
+		await withEditor(
+			{ preset: aiPreset({ tools: false, deltaStream: false }) },
+			async (editor) => {
+				await editor.whenReady();
+				expect(streamHello(editor)).toEqual(["hello"]);
+			},
+		);
+		await withEditor({ preset: defaultPreset() }, async (editor) => {
+			await editor.whenReady();
+			expect(streamHello(editor)).toEqual(["text-stream-unavailable", ""]);
+		});
 	});
 });
 
@@ -259,7 +305,7 @@ describe("defaultPreset() batteries actually work", () => {
 	});
 
 	it("tools insert_block is registered and writes through the live runtime", async () => {
-		await withEditor({ preset: defaultPreset() }, async (editor) => {
+		await withEditor({ preset: aiPreset() }, async (editor) => {
 			const runtime = getDocumentToolRuntime(editor);
 			expect(runtime).not.toBeNull();
 			expect(runtime?.getTool("insert_block")?.mutating).toBe(true);
@@ -280,11 +326,15 @@ describe("defaultPreset() batteries actually work", () => {
 		});
 
 		await withEditor(
-			{ preset: defaultPreset({ tools: false }) },
+			{ preset: aiPreset({ tools: false }) },
 			(editor) => {
 				expect(getDocumentToolRuntime(editor)).toBeNull();
 			},
 		);
+
+		await withEditor({ preset: defaultPreset() }, (editor) => {
+			expect(getDocumentToolRuntime(editor)).toBeNull();
+		});
 	});
 
 	it("defaultPreset() resolves an HTML paste importer the paste path can read", async () => {
@@ -401,8 +451,12 @@ describe("defaultPreset() batteries actually work", () => {
 	});
 
 	it("delta-stream installs a live streaming target slot", async () => {
-		await withEditor({ preset: defaultPreset() }, (editor) => {
+		await withEditor({ preset: aiPreset() }, (editor) => {
 			expect(editor.facet(streamingTargetFacet)).toBeTruthy();
+		});
+
+		await withEditor({ preset: defaultPreset() }, (editor) => {
+			expect(editor.facet(streamingTargetFacet) == null).toBe(true);
 		});
 
 		await withEditor({ schema: createDefaultSchema() }, (editor) => {
@@ -410,7 +464,7 @@ describe("defaultPreset() batteries actually work", () => {
 		});
 
 		await withEditor(
-			{ preset: defaultPreset({ deltaStream: false }) },
+			{ preset: aiPreset({ deltaStream: false }) },
 			(editor) => {
 				expect(editor.facet(streamingTargetFacet) == null).toBe(true);
 			},

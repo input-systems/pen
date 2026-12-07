@@ -54,6 +54,7 @@ import {
 } from "./textInputPipeline";
 import { isDomCompositionEvent, isDomNode } from "../utils/domNodes";
 import type { FieldEditorTextChangeEvent, FieldEditorTextLike } from "./crdt";
+import { releaseSurfaceTabStop } from "./surfaceTabStop";
 
 /**
  * Where an EditContext selection write came from. A `text-update` write
@@ -204,7 +205,7 @@ export class EditContextBackend extends FieldInputBackendBase {
 					editContext: EditContext | null;
 				}
 			).editContext = null;
-			element.removeAttribute("tabindex");
+			releaseSurfaceTabStop(element);
 		}
 		this.editContext = null;
 		this.trustedTypingCaret = null;
@@ -618,12 +619,15 @@ export class EditContextBackend extends FieldInputBackendBase {
 			this.setEditContextSelection(selection, {
 				source: "text-update",
 			});
+			// The buffer caret is already in the DOM (`writeBufferCaretIntoDom`
+			// inside the apply), and a record this caret moves is projected by
+			// P1 when it changes: the native range has one writer, the
+			// projector, and needs no second write here (S1, W3.R6).
 			this.fieldEditor.syncTextSelection(
 				blockId,
 				selection.anchorOffset,
 				selection.focusOffset,
 			);
-			this.updateSelection();
 		}
 		return true;
 	}

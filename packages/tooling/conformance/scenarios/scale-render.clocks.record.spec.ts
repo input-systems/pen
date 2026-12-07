@@ -279,7 +279,7 @@ async function measureSurface(
 	const heapAfterMountBytes = await heapAfterMount(page);
 	const { paragraph } = mixedFixtureTargets(rootCount);
 	const inline = page
-		.locator(`[data-block-id="${paragraph}"] [data-pen-inline-content]`)
+		.locator(`[data-block-id="${paragraph}"][data-pen-inline-content], [data-block-id="${paragraph}"] [data-pen-inline-content]`)
 		.first();
 	await inline.click();
 	await page.keyboard.press("End");

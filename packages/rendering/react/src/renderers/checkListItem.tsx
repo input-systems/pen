@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { BlockHandle, BlockRenderContext } from "@input/pen-types";
 import { useEditorContext } from "../context/editorContext";
 import {
@@ -57,7 +57,7 @@ function CheckboxToggle({
 			checked={checked}
 			disabled={readonly}
 			onChange={handleChange}
-			aria-label={resolveEditorMessage(editor, "pen.checklist.toggle")}
+			aria-label={resolveUiMessage(editor, "pen.checklist.toggle")}
 		/>
 	);
 }

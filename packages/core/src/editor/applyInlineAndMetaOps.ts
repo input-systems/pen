@@ -1,5 +1,6 @@
 import type {
 	AppOp,
+	DocumentOp,
 	FormatTextOp,
 	GridOp,
 	InlineInsert,
@@ -10,11 +11,11 @@ import {
 	type CRDTInlineTextLike,
 	type CRDTTextLike,
 	type CRDTUnknownMap,
+	getCellText,
 	getTableContent,
 } from "./crdtShapes";
 import type { ApplyPipelineDocumentAccess } from "./applyPipelineContext";
 import { rejectedOwnPropKeys } from "./rejectedOwnKeys";
-import { ensureCellContent, getCellContent } from "./tableGridCellHelpers";
 import {
 	createMutableMap,
 	getInlineTextContent,
@@ -22,6 +23,7 @@ import {
 	getMutableBlockMap,
 	getOrCreateMapProp,
 	getTextContent,
+	gridForBlock,
 } from "./applySharedHelpers";
 
 type MutableMap = CRDTUnknownMap & { delete(key: string): void };
@@ -72,16 +74,10 @@ function resolveCellText(
 	const tableContent = getTableContent(blockMap);
 	if (!tableContent) return null;
 	if (forInsert) {
-		return (
-			ensureCellContent(tableContent.get(cell.row), cell.col, () =>
-				pipeline._tableGrid.createTableCell(),
-			) ?? null
-		);
+		const grid = gridForBlock(pipeline, blockMap, blockId);
+		return grid?.ensureCellText(tableContent.get(cell.row), cell.col) ?? null;
 	}
-	return getCellContent(
-		tableContent.get(cell.row),
-		cell.col,
-	) as CRDTTextLike | null;
+	return getCellText(tableContent.get(cell.row), cell.col);
 }
 
 function emitClamped(
@@ -203,6 +199,161 @@ export function spliceText(
 	return [op.blockId];
 }
 
+/**
+ * The `format-text` ops right after `ops[index]`, a `splice-text` writing a
+ * plain string into a block's text, that format only inside the inserted
+ * range: the shape every importer emits per block (text, then its marks).
+ */
+export function formatsWithinSplice(
+	ops: readonly DocumentOp[],
+	index: number,
+): FormatTextOp[] {
+	const splice = ops[index]!;
+	if (
+		splice.type !== "splice-text" ||
+		splice.cell ||
+		splice.marks !== undefined ||
+		typeof splice.insert !== "string" ||
+		splice.from !== 0 ||
+		splice.to !== 0
+	) {
+		return [];
+	}
+	const end = splice.insert.length;
+	const formats: FormatTextOp[] = [];
+	for (let next = index + 1; next < ops.length; next += 1) {
+		const op = ops[next]!;
+		if (
+			op.type !== "format-text" ||
+			op.blockId !== splice.blockId ||
+			op.cell ||
+			op.to > end
+		) {
+			break;
+		}
+		formats.push(op);
+	}
+	return formats;
+}
+
+/**
+ * Writes `splice` and the `formats` that follow it as one sequence of
+ * attributed inserts when the block's text is empty and the formats are in
+ * order and do not overlap (the shape importers emit: text, then one range
+ * per marked run), so the text is stored already marked instead of inserted
+ * and then split at every mark boundary. The stored text, its marks with
+ * their key order, the commit's delta and its summary are the ones the ops
+ * write one by one. Returns false, writing nothing, otherwise: an insert into
+ * non-empty text inherits the marks before it, and overlapping ranges leave a
+ * mark order that depends on how the ranges were applied.
+ */
+export function spliceTextWithFormats(
+	pipeline: ApplyPipelineDocumentAccess,
+	splice: SpliceTextOp,
+	formats: readonly FormatTextOp[],
+): boolean {
+	const resolved = resolveBlockText(pipeline, splice.blockId);
+	if (!resolved || resolved.content.length !== 0) return false;
+	const delta = disjointFormatDelta(splice.insert as string, formats);
+	if (!delta) return false;
+	const content = resolved.content;
+	if (typeof content.applyDelta === "function") {
+		content.applyDelta(delta);
+		return true;
+	}
+	let at = 0;
+	for (const segment of delta) {
+		content.insert(at, segment.insert, segment.attributes);
+		at += segment.insert.length;
+	}
+	return true;
+}
+
+type AttributedInsert = { insert: string; attributes: Record<string, unknown> };
+
+/** A format's marks as insert attributes; `null` (remove) has nothing to remove in new text. */
+function marksAsAttributes(
+	marks: Record<string, unknown | null>,
+): Record<string, unknown> {
+	const attributes: Record<string, unknown> = {};
+	for (const key of Object.keys(marks)) {
+		const value = marks[key];
+		if (value !== null) attributes[key] = value;
+	}
+	return attributes;
+}
+
+/**
+ * The text as attributed segments when the formats are in order and do not
+ * overlap; null otherwise. Neighbouring segments with equal marks are one
+ * segment: formatting a range next to an equal one extends that run rather
+ * than opening another.
+ */
+function disjointFormatDelta(
+	text: string,
+	formats: readonly FormatTextOp[],
+): AttributedInsert[] | null {
+	const delta: AttributedInsert[] = [];
+	const push = (insert: string, attributes: Record<string, unknown>): void => {
+		const previous = delta[delta.length - 1];
+		if (previous && sameAttributes(previous.attributes, attributes)) {
+			previous.insert += insert;
+		} else {
+			delta.push({ insert, attributes });
+		}
+	};
+	let at = 0;
+	for (const format of formats) {
+		if (format.from < at) return null;
+		if (format.to === format.from) continue;
+		if (format.from > at) push(text.slice(at, format.from), {});
+		push(text.slice(format.from, format.to), marksAsAttributes(format.marks));
+		at = format.to;
+	}
+	if (at < text.length) push(text.slice(at), {});
+	return delta;
+}
+
+/**
+ * Whether two runs carry the same marks as the CRDT compares them when a
+ * range is formatted next to a run: a value is equal when identical, or when
+ * both are objects with the same keys and identical values. Two deep-equal
+ * nested values are different marks to it, so they stay separate runs here.
+ */
+function sameAttributes(
+	left: Record<string, unknown>,
+	right: Record<string, unknown>,
+): boolean {
+	const keys = Object.keys(left);
+	if (keys.length !== Object.keys(right).length) return false;
+	for (const key of keys) {
+		if (!Object.prototype.hasOwnProperty.call(right, key)) return false;
+		if (!sameMarkValue(left[key], right[key])) return false;
+	}
+	return true;
+}
+
+function sameMarkValue(left: unknown, right: unknown): boolean {
+	if (left === right) return true;
+	if (
+		typeof left !== "object" ||
+		typeof right !== "object" ||
+		left === null ||
+		right === null
+	) {
+		return false;
+	}
+	const leftRecord = left as Record<string, unknown>;
+	const rightRecord = right as Record<string, unknown>;
+	const keys = Object.keys(leftRecord);
+	if (keys.length !== Object.keys(rightRecord).length) return false;
+	return keys.every(
+		(key) =>
+			Object.prototype.hasOwnProperty.call(rightRecord, key) &&
+			leftRecord[key] === rightRecord[key],
+	);
+}
+
 export function formatText(
 	pipeline: ApplyPipelineDocumentAccess,
 	op: FormatTextOp,
@@ -281,7 +432,8 @@ export function tableOp(
 ): string[] {
 	const blockMap = getMutableBlockMap(pipeline, op.blockId);
 	if (!blockMap) return [];
-	return pipeline._tableGrid.execute(blockMap, op);
+	const grid = gridForBlock(pipeline, blockMap, op.blockId);
+	return grid ? grid.execute(blockMap, op) : [];
 }
 
 export function clearTableState(blockMap: MutableMap): void {

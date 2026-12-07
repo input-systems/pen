@@ -17,8 +17,17 @@ import {
 	type ContentGesturesContext,
 } from "./contentGesturesShared";
 
-/** FE5: the blocks host's top-level blocks, including those inside an AX1 list group. */
-const TOP_LEVEL_BLOCK_SELECTOR = `:scope > [${DATA_ATTRS.editorBlock}], :scope > [${DATA_ATTRS.listGroup}] > [${DATA_ATTRS.editorBlock}]`;
+/**
+ * FE5: the blocks host's top-level blocks, including those inside an AX1 list
+ * group, either directly under the host or inside a SCALE6 chunk wrapper.
+ */
+const TOP_LEVEL_BLOCK_SELECTOR = /* @__PURE__ */ (() =>
+	[
+		`:scope > [${DATA_ATTRS.editorBlock}]`,
+		`:scope > [${DATA_ATTRS.listGroup}] > [${DATA_ATTRS.editorBlock}]`,
+		`:scope > [${DATA_ATTRS.blockChunk}] > [${DATA_ATTRS.editorBlock}]`,
+		`:scope > [${DATA_ATTRS.blockChunk}] > [${DATA_ATTRS.listGroup}] > [${DATA_ATTRS.editorBlock}]`,
+	].join(", "))();
 
 export function createRegionGestures<
 	InteractionModel extends PointerInteractionModel,

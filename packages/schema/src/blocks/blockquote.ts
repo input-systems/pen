@@ -8,9 +8,9 @@ import {
   textAlignmentStyle,
 } from "../textAlignmentProp";
 
-export const blockquote = defineBlock("blockquote", {
+export const blockquote = /* @__PURE__ */ defineBlock("blockquote", {
   props: {
-    parentId: prop.string().optional().describe("Container parent block"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
     direction: directionProp,
     textAlignment: textAlignmentProp,
   },

@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSearchContext } from "./root";
 
@@ -16,7 +16,7 @@ export function SearchReplace(props: SearchReplaceButtonProps) {
 		<SearchReplaceButton
 			{...props}
 			action="replace"
-			label={resolveEditorMessage(editor, "pen.search.replaceMatch")}
+			label={resolveUiMessage(editor, "pen.search.replaceMatch")}
 			onAction={(controller) => controller?.replace()}
 		/>
 	);
@@ -28,7 +28,7 @@ export function SearchReplaceAll(props: SearchReplaceButtonProps) {
 		<SearchReplaceButton
 			{...props}
 			action="replace-all"
-			label={resolveEditorMessage(editor, "pen.search.replaceAll")}
+			label={resolveUiMessage(editor, "pen.search.replaceAll")}
 			onAction={(controller) => controller?.replaceAll()}
 		/>
 	);

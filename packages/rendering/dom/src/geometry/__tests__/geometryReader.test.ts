@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DATA_ATTRS } from "../../utils/dataAttributes";
+import { getClosestBlockElementFromPoint } from "../../field-editor/selectionBridge";
 import {
 	createGeometryReader,
 	verticalCaretTarget,
@@ -11,6 +12,7 @@ import {
 	type Point,
 	type Rect,
 } from "../index";
+import { measurePointAt } from "../geometryHitTest";
 import { collapsedRect, singleRunLineBox } from "../types";
 
 const readers: GeometryReaderHost[] = [];
@@ -621,7 +623,12 @@ describe("GeometryReader G5", () => {
 		const root = mountEditorRoot();
 		const count = 40;
 		for (let index = 0; index < count; index += 1) {
-			mountBlock(root, `b${index}`, "text", mockDOMRect(0, index * 20, 200, 16));
+			mountBlock(
+				root,
+				`b${index}`,
+				"text",
+				mockDOMRect(0, index * 20, 200, 16),
+			);
 		}
 		const reader = createReader(root, {
 			measure: {
@@ -638,14 +645,172 @@ describe("GeometryReader G5", () => {
 		});
 		const querySelector = vi.spyOn(root, "querySelector");
 		expect(
-			verticalCaretTarget(reader, { blockId: "b5", offset: 0 }, "down", 10),
+			verticalCaretTarget(
+				reader,
+				{ blockId: "b5", offset: 0 },
+				"down",
+				10,
+			),
 		).toEqual({ point: { blockId: "b6", offset: 0 }, goalX: 10 });
-		// Only the current block and the target are looked up by id.
-		const looked = new Set(querySelector.mock.calls.map(([selector]) => selector));
+		// Only the current block and the target are looked up by id (the
+		// one-off chunk-wrapper probe is not a per-block lookup).
+		const looked = new Set(
+			querySelector.mock.calls
+				.map(([selector]) => selector)
+				.filter((selector) =>
+					selector.startsWith(`[${DATA_ATTRS.blockId}=`),
+				),
+		);
 		expect([...looked].sort()).toEqual([
 			`[${DATA_ATTRS.blockId}="b5"]`,
 			`[${DATA_ATTRS.blockId}="b6"]`,
 		]);
+	});
+
+	// Four chunks of five 20px blocks, stacked: chunk k spans k*100..k*100+100.
+	function mountChunkedRoot(): {
+		root: HTMLElement;
+		blocks: HTMLElement[];
+	} {
+		const root = mountEditorRoot();
+		const host = document.createElement("div");
+		host.setAttribute(DATA_ATTRS.editorBlocksHost, "");
+		root.appendChild(host);
+		const blocks: HTMLElement[] = [];
+		for (let chunkIndex = 0; chunkIndex < 4; chunkIndex += 1) {
+			const chunk = document.createElement("div");
+			chunk.setAttribute(DATA_ATTRS.blockChunk, "");
+			host.appendChild(chunk);
+			vi.spyOn(chunk, "getBoundingClientRect").mockReturnValue(
+				mockDOMRect(0, chunkIndex * 100, 200, 100),
+			);
+			for (let slot = 0; slot < 5; slot += 1) {
+				const index = chunkIndex * 5 + slot;
+				blocks.push(
+					mountBlock(
+						chunk,
+						`b${index}`,
+						"text",
+						mockDOMRect(0, index * 20, 200, 16),
+					).block,
+				);
+			}
+		}
+		return { root, blocks };
+	}
+
+	it("G5, SCALE6: on a chunked root a block-boundary step reads only the chunks either side", () => {
+		const { root, blocks } = mountChunkedRoot();
+		const reader = createReader(root, {
+			measure: {
+				lineBoxes: (blockId) => {
+					const index = Number(blockId.slice(1));
+					return [line(index * 20, index * 20 + 16, 0, 4)];
+				},
+				caretRect: (point) => {
+					const index = Number(point.blockId.slice(1));
+					return collapsedRect(10, index * 20, 16);
+				},
+				pointAt: () => ({ blockId: "b10", offset: 0 }),
+			},
+		});
+		const reads = blocks.map((block) =>
+			vi.mocked(block.getBoundingClientRect),
+		);
+		for (const read of reads) read.mockClear();
+		// b9 is the last block of chunk 1; its visual neighbour below is b10, the
+		// first of chunk 2.
+		expect(
+			verticalCaretTarget(
+				reader,
+				{ blockId: "b9", offset: 0 },
+				"down",
+				10,
+			),
+		).toEqual({ point: { blockId: "b10", offset: 0 }, goalX: 10 });
+		const readIds = reads.flatMap((read, index) =>
+			read.mock.calls.length > 0 ? [index] : [],
+		);
+		// Chunks 0, 1 and 2 hold b0..b14; nothing in chunk 3 (b15..b19) is read.
+		expect(readIds.every((index) => index < 15)).toBe(true);
+		expect(readIds).toContain(10);
+		for (const read of reads) read.mockClear();
+		expect(
+			verticalCaretTarget(
+				reader,
+				{ blockId: "b15", offset: 0 },
+				"up",
+				10,
+			),
+		).toEqual({ point: { blockId: "b10", offset: 0 }, goalX: 10 });
+		expect(
+			reads.slice(0, 10).every((read) => read.mock.calls.length === 0),
+		).toBe(true);
+	});
+
+	it("G4, SCALE6: a hit test on a chunked root reads only the chunk under the point", () => {
+		const { root, blocks } = mountChunkedRoot();
+		const reads = blocks.map((block) =>
+			vi.mocked(block.getBoundingClientRect),
+		);
+		for (const read of reads) read.mockClear();
+		// Left of every block, level with b12 (chunk 2): the nearest block edge.
+		expect(measurePointAt(root, -50, 12 * 20 + 8)).toEqual({
+			blockId: "b12",
+			offset: 0,
+		});
+		const readIds = reads.flatMap((read, index) =>
+			read.mock.calls.length > 0 ? [index] : [],
+		);
+		expect(readIds.length).toBeGreaterThan(0);
+		expect(readIds.every((index) => index >= 10 && index < 15)).toBe(true);
+		// Below the last chunk: the nearest block is the last one.
+		expect(measurePointAt(root, 50, 1000)).toEqual({
+			blockId: "b19",
+			offset: 4,
+		});
+	});
+
+	it("G4, SCALE6: the closest-block fallback on a chunked root reads only the chunks near the point", () => {
+		// Below the viewport or in a gap between blocks no hit test answers, and
+		// the fallback scores blocks by distance. A whole-root read measured
+		// every block on every vertical caret step of a range extended below
+		// the viewport.
+		const { root, blocks } = mountChunkedRoot();
+		const reads = blocks.map((block) =>
+			vi.mocked(block.getBoundingClientRect),
+		);
+		const readIds = () =>
+			reads.flatMap((read, index) =>
+				read.mock.calls.length > 0 ? [index] : [],
+			);
+		for (const read of reads) read.mockClear();
+
+		// Inside b12 (chunk 2).
+		expect(getClosestBlockElementFromPoint(root, 50, 12 * 20 + 8)).toBe(
+			blocks[12],
+		);
+		expect(readIds().every((index) => index >= 10 && index < 15)).toBe(
+			true,
+		);
+
+		// In the gap below b14, the last block of chunk 2: the nearer edge is
+		// b14's, and chunk 3 is read because the gap touches it.
+		for (const read of reads) read.mockClear();
+		expect(getClosestBlockElementFromPoint(root, 50, 14 * 20 + 17)).toBe(
+			blocks[14],
+		);
+		expect(readIds().every((index) => index >= 10 && index < 20)).toBe(
+			true,
+		);
+		expect(readIds()).toContain(14);
+
+		// Below the last chunk: the last block, as the whole-root walk found.
+		for (const read of reads) read.mockClear();
+		expect(getClosestBlockElementFromPoint(root, 50, 1000)).toBe(
+			blocks[19],
+		);
+		expect(readIds().every((index) => index >= 15)).toBe(true);
 	});
 
 	it("G5: persists goalX from the current caret when none is supplied", () => {

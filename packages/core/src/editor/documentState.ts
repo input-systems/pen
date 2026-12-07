@@ -193,6 +193,9 @@ export class DocumentStateImpl implements DocumentState {
 
 	rootBlockIds(): readonly string[] {
 		const top = this._topLevelCache();
+		// While no root is parent-claimed the top-level list is the root
+		// order itself, and so is its snapshot.
+		if (top === this._roots) return this.blockOrder;
 		if (top.kind === "repeated") return top.ids;
 		this._topLevelSnapshot ??= top.list.ids.slice();
 		return this._topLevelSnapshot;
@@ -205,10 +208,19 @@ export class DocumentStateImpl implements DocumentState {
 			: (top.index.get(blockId) ?? -1);
 	}
 
+	/**
+	 * The top-level list. While no root is parent-claimed it is `_roots`
+	 * itself rather than a copy with its own positions (SCALE4): root edits
+	 * already patch it, and a root that gains a parent drops it.
+	 */
 	private _topLevelCache(): RootOrder {
-		this._topLevel ??= rootOrderOf(
-			this._rootIds().filter((id) => !this._parentIndex.has(id)),
-		);
+		if (this._topLevel) return this._topLevel;
+		const rootIds = this._rootIds();
+		const topIds = rootIds.filter((id) => !this._parentIndex.has(id));
+		this._topLevel =
+			topIds.length === rootIds.length && this._roots.kind === "unique"
+				? this._roots
+				: rootOrderOf(topIds);
 		return this._topLevel;
 	}
 
@@ -223,8 +235,19 @@ export class DocumentStateImpl implements DocumentState {
 		return this._topLevel?.kind === "unique" ? this._topLevel.list : null;
 	}
 
+	/** Whether the held top-level list is the root order itself. */
+	private _topLevelIsRoots(): boolean {
+		return this._topLevel !== null && this._topLevel === this._roots;
+	}
+
 	/** Takes `blockId` out of the held top-level list, if it lists it. */
 	private _leaveTopLevel(blockId: string): void {
+		if (this._topLevelIsRoots()) {
+			// A root the order lost already left it; one that stays in the
+			// order under a parent makes the two lists differ.
+			if (this._inRootOrder(blockId)) this._dropTopLevel();
+			return;
+		}
 		const top = this._patchableTopLevel();
 		if (!top?.has(blockId)) return;
 		this._topLevelSnapshot = null;
@@ -237,6 +260,11 @@ export class DocumentStateImpl implements DocumentState {
 	 * between them).
 	 */
 	private _joinTopLevel(roots: PositionedList, blockId: string, index: number): void {
+		if (this._topLevelIsRoots()) {
+			// The root order already holds it; a parent-claimed one does not belong.
+			if (this._parentIndex.has(blockId)) this._dropTopLevel();
+			return;
+		}
 		const top = this._patchableTopLevel();
 		if (!top || this._parentIndex.has(blockId)) return;
 		let at = 0;
@@ -465,6 +493,7 @@ export class DocumentStateImpl implements DocumentState {
 		}
 		this._blockOrderSnapshot = null;
 		this._preorderSnapshot = null;
+		this._topLevelSnapshot = null;
 		this._generation++;
 	}
 

@@ -52,12 +52,28 @@ function resolveLogicalInlineAtomUnit(node: HTMLElement): HTMLElement {
 }
 
 export function getLogicalNodeLength(node: Node): number {
-	if (isEmptyBlockPlaceholder(node) || isVirtualInlineDecorationNode(node)) {
+	if (hasInlineAtomCaretBoundaryAncestor(node)) {
 		return 0;
 	}
+	return getLogicalLengthOutsideBoundary(node);
+}
+
+/**
+ * `getLogicalNodeLength` for a node with no caret boundary above it. Its
+ * children have none either (a boundary returns before the walk descends),
+ * so the subtree walk asks the ancestor question once, at the top, rather
+ * than once per node: every logical-offset helper measures the field's
+ * children this way on every keystroke (SCALE6). No element predicate
+ * matches a text node, so a text node is its data.
+ */
+function getLogicalLengthOutsideBoundary(node: Node): number {
+	if (node.nodeType === Node.TEXT_NODE) {
+		return (node as Text).data.length;
+	}
 	if (
-		isInlineAtomCaretBoundaryNode(node) ||
-		hasInlineAtomCaretBoundaryAncestor(node)
+		isEmptyBlockPlaceholder(node) ||
+		isVirtualInlineDecorationNode(node) ||
+		isInlineAtomCaretBoundaryNode(node)
 	) {
 		return 0;
 	}
@@ -70,13 +86,9 @@ export function getLogicalNodeLength(node: Node): number {
 		return getInlineAtomHostElement(node) ? 0 : 1;
 	}
 
-	if (node.nodeType === Node.TEXT_NODE) {
-		return node.textContent?.length ?? 0;
-	}
-
 	let length = 0;
-	for (const child of Array.from(node.childNodes)) {
-		length += getLogicalNodeLength(child);
+	for (let child = node.firstChild; child; child = child.nextSibling) {
+		length += getLogicalLengthOutsideBoundary(child);
 	}
 	return length;
 }
@@ -263,14 +275,26 @@ function findAncestorWithin(
 	return null;
 }
 
+/**
+ * Whether `node` sits inside an inline atom's caret boundary. A boundary is
+ * a child of an atom host inside a field's inline content, so the walk stops
+ * at the nearest atom host or inline content element instead of climbing to
+ * the document: every logical-offset helper asks this once per node, on every
+ * keystroke.
+ */
 function hasInlineAtomCaretBoundaryAncestor(node: Node): boolean {
 	let current: Node | null = node.parentNode;
 	while (current) {
-		if (isInlineAtomCaretBoundaryNode(current)) {
-			return true;
-		}
-		if (isInlineAtomHostNode(current)) {
-			return false;
+		if (isDomHTMLElement(current)) {
+			if (current.hasAttribute(DATA_ATTRS.inlineAtomCaretBoundary)) {
+				return true;
+			}
+			if (
+				current.hasAttribute(DATA_ATTRS.inlineAtomHost) ||
+				current.hasAttribute(DATA_ATTRS.inlineContent)
+			) {
+				return false;
+			}
 		}
 		current = current.parentNode;
 	}

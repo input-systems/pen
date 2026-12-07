@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { DEFAULT_MESSAGE_CATALOG } from "@input/pen-types";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSuggestionMenuContext } from "./root";
@@ -15,7 +15,7 @@ export function SuggestionMenuList(props: SuggestionMenuListProps) {
 	const activeOptionId =
 		open && items.length > 0 ? getOptionId(selectedIndex) : undefined;
 	const listLabel = editor
-		? resolveEditorMessage(editor, "pen.suggestion.list.label")
+		? resolveUiMessage(editor, "pen.suggestion.list.label")
 		: DEFAULT_MESSAGE_CATALOG["pen.suggestion.list.label"];
 
 	return renderAsChild(props, "div", {

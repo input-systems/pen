@@ -80,11 +80,21 @@ function hideSink(element: HTMLElement): void {
 	// selection. Deferring it to DomScheduler.write leaves AT on a
 	// still-labeled, still-tabbable group/grid after the user has moved
 	// on, and focus moves off the sink in this turn too. Value is the
-	// literal "true" (AX1); [aria-hidden=""] matches nothing.
-	element.setAttribute("aria-hidden", "true");
-	element.tabIndex = -1;
-	element.removeAttribute("role");
-	element.removeAttribute("aria-label");
+	// literal "true" (AX1); [aria-hidden=""] matches nothing. Each write is
+	// skipped when the sink already reads that way: every commit that keeps
+	// a text caret hides the sink again, and a same-value setAttribute still
+	// runs the attribute-change and mutation-record path (SCALE6).
+	if (element.getAttribute("aria-hidden") !== "true") {
+		// The focus sink is the sanctioned aria-hidden exception (AX4).
+		element.setAttribute("aria-hidden", "true");
+	}
+	if (element.tabIndex !== -1 || !element.hasAttribute("tabindex")) {
+		element.tabIndex = -1;
+	}
+	if (element.hasAttribute("role")) element.removeAttribute("role");
+	if (element.hasAttribute("aria-label")) {
+		element.removeAttribute("aria-label");
+	}
 }
 
 function revealSink(element: HTMLElement, selection: FocusSinkReveal): void {

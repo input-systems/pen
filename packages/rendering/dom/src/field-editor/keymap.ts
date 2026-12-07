@@ -77,7 +77,7 @@ export function dispatchKeymapEvent(
 	}
 
 	const context = options.context ?? "text";
-	for (const binding of resolveDefaultKeymap(detectKeymapPlatform())) {
+	for (const binding of defaultKeymapFor(detectKeymapPlatform())) {
 		if (!matchesKey(binding.key, event)) {
 			continue;
 		}
@@ -110,6 +110,28 @@ function matchesKeymapBindingContext(
 	return bindingContext === current;
 }
 
+/**
+ * The resolved default keymap, kept for the platform it was resolved for:
+ * `resolveDefaultKeymap` builds a fresh list, and `keydown` asks on every
+ * keystroke. One entry, replaced when the platform reads differently.
+ */
+let resolvedDefaultKeymap: {
+	readonly platform: KeymapPlatform;
+	readonly bindings: ReturnType<typeof resolveDefaultKeymap>;
+} | null = null;
+
+function defaultKeymapFor(
+	platform: KeymapPlatform,
+): ReturnType<typeof resolveDefaultKeymap> {
+	if (resolvedDefaultKeymap?.platform !== platform) {
+		resolvedDefaultKeymap = {
+			platform,
+			bindings: resolveDefaultKeymap(platform),
+		};
+	}
+	return resolvedDefaultKeymap.bindings;
+}
+
 function detectKeymapPlatform(): KeymapPlatform {
 	if (typeof navigator === "undefined") {
 		return "linux";
@@ -126,14 +148,22 @@ function detectKeymapPlatform(): KeymapPlatform {
 
 /** Matches a `mod-shift-z` style key pattern; `mod` is Cmd on Apple platforms, Ctrl elsewhere. */
 export function matchesKey(pattern: string, event: KeymapEvent): boolean {
-	const parts = pattern.split("-").map((part) => part.toLowerCase());
+	const parts = pattern.split("-");
 	const key = parts.pop()?.toLowerCase() ?? "";
+	// Comparing the key first rejects nearly every binding for a typed
+	// character before the modifiers are folded and checked (K1: same
+	// result, the modifiers are checked when the key matches).
+	if (event.key.toLowerCase() !== key) {
+		return false;
+	}
+	const modifiers = pattern.split("-").map((part) => part.toLowerCase());
+	modifiers.pop();
 
-	const needsCtrl = parts.includes("ctrl");
-	const needsMeta = parts.includes("meta");
-	const needsMod = parts.includes("mod");
-	const needsShift = parts.includes("shift");
-	const needsAlt = parts.includes("alt");
+	const needsCtrl = modifiers.includes("ctrl");
+	const needsMeta = modifiers.includes("meta");
+	const needsMod = modifiers.includes("mod");
+	const needsShift = modifiers.includes("shift");
+	const needsAlt = modifiers.includes("alt");
 
 	const isMac =
 		typeof navigator !== "undefined" &&
@@ -152,12 +182,5 @@ export function matchesKey(pattern: string, event: KeymapEvent): boolean {
 	const shiftMatch = needsShift ? shiftKey : !shiftKey;
 	const altMatch = needsAlt ? altKey : !altKey;
 
-	return (
-		modMatch &&
-		ctrlMatch &&
-		metaMatch &&
-		shiftMatch &&
-		altMatch &&
-		event.key.toLowerCase() === key
-	);
+	return modMatch && ctrlMatch && metaMatch && shiftMatch && altMatch;
 }

@@ -8,6 +8,7 @@ import {
 	applyMergeBlocks,
 	applySplitBlock,
 	createEditor as createCoreEditor,
+	textStreamExtension,
 } from "../index";
 
 const noDefaultExtensionsPreset = {
@@ -20,6 +21,7 @@ function createEditor(options: Parameters<typeof createCoreEditor>[0] = {}) {
 	return createCoreEditor({
 		schema: createDefaultSchema(),
 		...options,
+		extensions: [textStreamExtension(), ...(options.extensions ?? [])],
 		preset: options.preset ?? noDefaultExtensionsPreset,
 	});
 }
@@ -58,6 +60,39 @@ type TestRawDocLike = {
 };
 
 describe("editor.openTextStream", () => {
+	it("ST10: without textStreamExtension, openTextStream emits text-stream-unavailable and drops every write", () => {
+		const editor = createCoreEditor({
+			schema: createDefaultSchema(),
+			preset: noDefaultExtensionsPreset,
+		});
+		const blockId = editor.firstBlock()!.id;
+		editor.apply(
+			[{ type: "splice-text", blockId, from: 0, to: 0, insert: "ab" }],
+			{ origin: "user" },
+		);
+		const commits: CommitEvent[] = [];
+		const diagnostics: { code: string; level: string }[] = [];
+		editor.on("commit", (event) => {
+			commits.push(event);
+		});
+		editor.on("diagnostic", (event) => {
+			diagnostics.push({ code: event.code, level: event.level });
+		});
+
+		const writer = editor.openTextStream({ blockId }, { origin: "ai" });
+		expect(diagnostics).toEqual([
+			{ code: "text-stream-unavailable", level: "warn" },
+		]);
+		expect(writer.position).toEqual({ blockId, offset: 2 });
+
+		writer.append("cd");
+		writer.flush();
+		writer.close();
+		expect(commits).toHaveLength(0);
+		expect(editor.getBlock(blockId)!.textContent()).toBe("ab");
+		editor.destroy();
+	});
+
 	it("ST1: each flush is one commit with source stream", () => {
 		const editor = createEditor();
 		const blockId = editor.firstBlock()!.id;

@@ -1,5 +1,5 @@
 import {
-	isMessageKey,
+	isCoreMessageKey,
 	type A11yMessageKey,
 	type Editor,
 	type EditorAnnouncer,
@@ -37,7 +37,7 @@ export function resolveA11yBlockTypeLabel(
 	type: string,
 ): string {
 	const key = `pen.schema.${type}.title`;
-	if (isMessageKey(key)) {
+	if (isCoreMessageKey(key)) {
 		const label = resolveEditorMessage(editor, key);
 		if (label.length > 0) {
 			return label;

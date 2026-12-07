@@ -8,6 +8,16 @@ import {
 import { isDomElement } from "../utils/domNodes";
 
 export function patchDOM(target: Node, source: Node): void {
+	// Nothing to keep (a block's first render): move the source's children
+	// in one insertion rather than one per node.
+	if (!target.hasChildNodes()) {
+		if (source.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+			target.appendChild(source);
+		} else {
+			while (source.firstChild) target.appendChild(source.firstChild);
+		}
+		return;
+	}
 	const targetNodes = Array.from(target.childNodes);
 	const sourceNodes = Array.from(source.childNodes);
 

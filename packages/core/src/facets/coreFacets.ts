@@ -126,12 +126,12 @@ export type CommandHandlerTable = {
 	readonly [commandName: string]: readonly CommandHandlerRegistration[];
 };
 
-export const keymapFacet = defineFacet<Keymap, readonly KeyBinding[]>({
+export const keymapFacet = /* @__PURE__ */ defineFacet<Keymap, readonly KeyBinding[]>({
 	name: "pen.keymap",
 	combine: (inputs) => inputs.flat(),
 });
 
-export const beforeApplyFacet = defineFacet<
+export const beforeApplyFacet = /* @__PURE__ */ defineFacet<
 	BeforeApplyHook,
 	readonly BeforeApplyHook[]
 >({
@@ -139,7 +139,7 @@ export const beforeApplyFacet = defineFacet<
 	combine: (inputs) => inputs,
 });
 
-export const decorationsFacet = defineFacet<
+export const decorationsFacet = /* @__PURE__ */ defineFacet<
 	DecorationSource,
 	readonly DecorationSource[]
 >({
@@ -147,12 +147,12 @@ export const decorationsFacet = defineFacet<
 	combine: (inputs) => inputs,
 });
 
-export const inputRulesFacet = defineFacet<InputRule, readonly InputRule[]>({
+export const inputRulesFacet = /* @__PURE__ */ defineFacet<InputRule, readonly InputRule[]>({
 	name: "pen.inputRules",
 	combine: (inputs) => inputs,
 });
 
-export const commandsFacet = defineFacet<
+export const commandsFacet = /* @__PURE__ */ defineFacet<
 	CommandHandlerRegistration,
 	CommandHandlerTable
 >({
@@ -172,12 +172,12 @@ export const commandsFacet = defineFacet<
 	},
 });
 
-export const ariaReadOnlyFacet = defineFacet<boolean, boolean>({
+export const ariaReadOnlyFacet = /* @__PURE__ */ defineFacet<boolean, boolean>({
 	name: "pen.ariaReadOnly",
 	combine: (inputs) => inputs.some((value) => value),
 });
 
-export const clipboardFacet = defineFacet<ClipboardHandler, ClipboardHandler>({
+export const clipboardFacet = /* @__PURE__ */ defineFacet<ClipboardHandler, ClipboardHandler>({
 	name: "pen.clipboard",
 	combine: mergeClipboardHandlers,
 });

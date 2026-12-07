@@ -17,6 +17,7 @@ import type {
 	SchemaRegistry,
 } from "@input/pen-types";
 import {
+	assignMapEntries,
 	crdtMapToPlainRecord,
 	getCellMap,
 	getMapProp,
@@ -29,6 +30,7 @@ import {
 	type CRDTUnknownMap,
 } from "../editor/crdtShapes";
 import { AppHandleImpl } from "./appHandleImpl";
+import { propDefaultsOf } from "./propDefaults";
 import {
 	arrayValues,
 	getChildrenArray,
@@ -91,18 +93,12 @@ class BlockHandleImpl implements TableBlockHandle {
 		const schema = this._registry.resolve(this.type);
 		const props: Record<string, unknown> = {};
 
-		if (schema?.propSchema) {
-			for (const [key, propDef] of Object.entries(schema.propSchema)) {
-				const defaultValue = (propDef as Record<string, unknown>)
-					.default;
-				if (defaultValue !== undefined) {
-					props[key] = defaultValue;
-				}
+		if (schema) {
+			for (const [key, defaultValue] of propDefaultsOf(schema)) {
+				props[key] = defaultValue;
 			}
 		}
-		for (const [key, value] of getMapEntries(getPropsMap(this.blockMap))) {
-			props[key] = value;
-		}
+		assignMapEntries(props, getPropsMap(this.blockMap));
 		return props;
 	}
 

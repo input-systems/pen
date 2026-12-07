@@ -13,7 +13,12 @@ import { DATA_ATTRS } from "../utils/dataAttributes";
 import { snapToLogicalOffset } from "./geometryMeasure";
 import type { Point } from "./types";
 import { getDistanceToRect } from "./types";
-import { isDomHTMLElement } from "../utils/domNodes";
+import {
+	listDomBlockChunks,
+	listDomBlockElements,
+	nearestBlockCandidates,
+	verticalDistance,
+} from "./blockChunks";
 
 export function measurePointAt(
 	root: HTMLElement,
@@ -91,7 +96,19 @@ function domToPoint(
 }
 
 function isInsideAnyBlock(root: HTMLElement, x: number, y: number): boolean {
-	for (const element of listDomBlockElements(root)) {
+	const chunks = listDomBlockChunks(root);
+	// A block's box lies inside its chunk's, so only chunks spanning `y` can
+	// hold a block that contains the point (SCALE6: no read inside the rest).
+	const elements = chunks
+		? chunks
+				.filter(
+					(chunk) =>
+						verticalDistance(chunk.getBoundingClientRect(), y) ===
+						0,
+				)
+				.flatMap(listDomBlockElements)
+		: listDomBlockElements(root);
+	for (const element of elements) {
 		const rect = element.getBoundingClientRect();
 		if (
 			x >= rect.left &&
@@ -110,7 +127,7 @@ function nearestBlockEdge(
 	x: number,
 	y: number,
 ): Point | null {
-	const blocks = listDomBlockElements(root)
+	const blocks = nearestBlockCandidates(root, y)
 		.map((el) => ({
 			el,
 			rect: el.getBoundingClientRect(),
@@ -160,12 +177,4 @@ export function listDomBlockIds(root: HTMLElement): readonly string[] {
 		const id = element.getAttribute(DATA_ATTRS.blockId);
 		return id ? [id] : [];
 	});
-}
-
-export function listDomBlockElements(root: HTMLElement): HTMLElement[] {
-	return Array.from(
-		root.querySelectorAll(`[${DATA_ATTRS.editorBlock}]`),
-	).filter(
-		isDomHTMLElement,
-	);
 }

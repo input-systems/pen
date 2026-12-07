@@ -34,6 +34,10 @@ test("empty document accepts a first keystroke and undoes it with Mod-Z", async 
 		) {
 			return null;
 		}
+		// Vanilla `mountEditor` renders a text block as one element (SCALE6):
+		// the block host is also the inline content. React and Vue keep a
+		// separate inline element inside the block host.
+		const oneElement = block === inline;
 		const placeholder = inline.querySelector("[data-pen-empty]");
 		const blockBox = block.getBoundingClientRect();
 		const inlineBox = inline.getBoundingClientRect();
@@ -41,6 +45,7 @@ test("empty document accepts a first keystroke and undoes it with Mod-Z", async 
 		const y = blockBox.top + blockBox.height / 2;
 		const hit = document.elementFromPoint(x, y);
 		return {
+			oneElement,
 			inlineWidth: inlineBox.width,
 			blockHeight: blockBox.height,
 			placeholderTag: placeholder?.tagName ?? null,
@@ -64,7 +69,14 @@ test("empty document accepts a first keystroke and undoes it with Mod-Z", async 
 	});
 
 	expect(before).not.toBeNull();
-	expect(before?.inlineWidth).toBe(0);
+	// With a separate inline element, the empty inline box is 0 wide, so a
+	// click on the block must land on the block host, not the inline. A
+	// one-element block is its own surface and fills the block's width.
+	if (before?.oneElement) {
+		expect(before.inlineWidth).toBeGreaterThan(0);
+	} else {
+		expect(before?.inlineWidth).toBe(0);
+	}
 	// The line box of an empty block lives on the EM2 placeholder, not on the
 	// inline element: with the cosmetic rule stripped the element falls back to
 	// `display: inline`, and an inline box holding only a `<br>` has an empty
@@ -74,7 +86,7 @@ test("empty document accepts a first keystroke and undoes it with Mod-Z", async 
 	expect(before?.placeholderTag).toBe("BR");
 	expect(before?.placeholderHeight).toBeGreaterThan(0);
 	expect(before?.blockHeight).toBeGreaterThan(0);
-	expect(before?.hitInline).toBe(false);
+	expect(before?.hitInline).toBe(before?.oneElement);
 	expect(before?.hitBlock).toBe(true);
 	expect(before?.inlineText.includes("x")).toBe(false);
 	expect(before?.activeSurface).toBe(false);

@@ -6,6 +6,7 @@
 import { DATA_ATTRS } from "../utils/dataAttributes";
 import { isDomHTMLElement } from "../utils/domNodes";
 import { isInlineAtomNode } from "./inlineAtomDom";
+import { nearestBlockCandidates } from "../geometry/blockChunks";
 import { getDistanceToRect } from "../geometry/types";
 import { approximateInlineOffsetFromPoint } from "./selectionBridgeOffsets";
 import {
@@ -74,12 +75,14 @@ export function getClosestBlockElementFromPoint(
 		return hitBlockEl;
 	}
 
-	const blockElements = root.querySelectorAll(`[${DATA_ATTRS.editorBlock}]`);
+	// SCALE6: no hit outside the viewport or in a gap between blocks. On a
+	// chunked root only the chunks nearest `clientY` are read (G4): a
+	// whole-root read measured every block, which a range extended below the
+	// viewport paid on every vertical caret step.
 	let closestBlockEl: HTMLElement | null = null;
 	let bestScore = Number.POSITIVE_INFINITY;
 
-	for (const blockElement of blockElements) {
-		if (!isDomHTMLElement(blockElement)) continue;
+	for (const blockElement of nearestBlockCandidates(root, clientY)) {
 		const rect = blockElement.getBoundingClientRect();
 		const { dx, dy } = getDistanceToRect(rect, clientX, clientY);
 		const score = dy * 1000 + dx;
@@ -194,8 +197,11 @@ function resolveDocumentEdgeSide(
 	blockEl: HTMLElement,
 	clientY: number,
 ): SelectionBoundary | null {
-	const blockElements = root.querySelectorAll(`[${DATA_ATTRS.editorBlock}]`);
 	const rect = blockEl.getBoundingClientRect();
+	// Only a point above or below its block can be past the document's edge;
+	// list the blocks only then (SCALE6).
+	if (clientY >= rect.top && clientY <= rect.bottom) return null;
+	const blockElements = root.querySelectorAll(`[${DATA_ATTRS.editorBlock}]`);
 	if (clientY < rect.top && blockElements[0] === blockEl) {
 		return "start";
 	}

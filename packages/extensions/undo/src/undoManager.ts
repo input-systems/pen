@@ -17,6 +17,10 @@ export class UndoManagerImpl implements UndoManager {
   private readonly _listeners = new Set<() => void>();
   private readonly _onListenerError?: (error: unknown) => void;
   private _idleTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the current capture group closes: the last tracked commit + the timeout. */
+  private _idleDeadline = 0;
+  /** When the armed timer fires; a shorter timeout re-arms it earlier. */
+  private _idleTimerFiresAt = 0;
   private _groupTimeout = 1000;
   private _lastCaptureExplicit = false;
   private _destroyed = false;
@@ -147,15 +151,38 @@ export class UndoManagerImpl implements UndoManager {
     };
   }
 
+  /**
+   * Push the capture group's close to `groupTimeout` after this commit. A
+   * running timer is not replaced: it fires at the old deadline, finds the
+   * group still active, and waits out the rest. Typing commits on every key,
+   * and clearing and re-arming a timer per keystroke cost more than the
+   * commit's own undo bookkeeping; the group still closes `groupTimeout`
+   * after the last tracked commit.
+   */
   resetIdleTimer(): void {
     if (this._destroyed || this._lastCaptureExplicit) {
       return;
     }
+    this._idleDeadline = Date.now() + this._groupTimeout;
+    if (this._idleTimer !== null && this._idleTimerFiresAt <= this._idleDeadline) {
+      return;
+    }
     this._clearIdleTimer();
+    this._armIdleTimer(this._groupTimeout);
+  }
+
+  private _armIdleTimer(delay: number): void {
+    this._idleTimerFiresAt = Date.now() + delay;
     this._idleTimer = setTimeout(() => {
+      this._idleTimer = null;
+      const remaining = this._idleDeadline - Date.now();
+      if (remaining > 0) {
+        this._armIdleTimer(remaining);
+        return;
+      }
       this._stopCapturingWithBoundary();
       this._notifyListeners();
-    }, this._groupTimeout);
+    }, delay);
   }
 
   _notifyListeners(): void {

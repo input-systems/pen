@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { useSuggestions } from "../../hooks/useSuggestions";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { cancelStreamingAIGenerationAfterResolution } from "../../utils/cancelStreamingAIGeneration";
@@ -58,7 +58,7 @@ export function AIChangeList(props: AIChangeListProps) {
 			? changeListItems
 			: (emptyState ?? (
 					<div>
-						{resolveEditorMessage(
+						{resolveUiMessage(
 							editor,
 							"pen.ai.review.noPendingChanges",
 						)}

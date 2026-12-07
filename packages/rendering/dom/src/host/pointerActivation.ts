@@ -293,18 +293,22 @@ function isEditorHostChrome(
 		target === root ||
 		target === blocksHost ||
 		target === blocksHost.parentElement ||
-		isOwnListGroup(target, root, blocksHost)
+		isOwnBlockWrapper(target, root, blocksHost)
 	);
 }
 
-/** An AX1 list group wrapper of this root is host chrome, like the blocks host (W6.R6). */
-function isOwnListGroup(
+/**
+ * An AX1 list group wrapper or a SCALE6 chunk wrapper of this root is host
+ * chrome, like the blocks host (W6.R6).
+ */
+function isOwnBlockWrapper(
 	target: Element,
 	root: HTMLElement,
 	blocksHost: HTMLElement,
 ): boolean {
 	return (
-		target.hasAttribute(DATA_ATTRS.listGroup) &&
+		(target.hasAttribute(DATA_ATTRS.listGroup) ||
+			target.hasAttribute(DATA_ATTRS.blockChunk)) &&
 		blocksHost.contains(target) &&
 		target.closest(`[${DATA_ATTRS.editorRoot}]`) === root
 	);

@@ -16,7 +16,7 @@ const ATOM_OFFSET = 8;
 async function forceWrap(page: Page): Promise<void> {
 	await page.evaluate((id) => {
 		const block = document.querySelector(`[data-pen-editor-block][data-block-id="${id}"]`);
-		const inline = block?.querySelector("[data-pen-inline-content]");
+		const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 		if (!(block instanceof HTMLElement) || !(inline instanceof HTMLElement)) {
 			throw new Error("g3: missing wrap block");
 		}
@@ -52,7 +52,7 @@ scenario(
 		await s.apply([insertMention(WRAP_ID, ATOM_OFFSET)]);
 		await forceWrap(page);
 		await page.evaluate(() => window.__penConformance.invalidateGeometry());
-		await page.locator(`[data-pen-editor-block][data-block-id="${WRAP_ID}"] [data-pen-inline-content]`).click();
+		await page.locator(`[data-pen-editor-block][data-block-id="${WRAP_ID}"][data-pen-inline-content], [data-pen-editor-block][data-block-id="${WRAP_ID}"] [data-pen-inline-content]`).click();
 		const lines: GeometryLineBox[] = await page.evaluate(
 			(id) => window.__penConformance.geometryLineBoxes(id),
 			WRAP_ID,

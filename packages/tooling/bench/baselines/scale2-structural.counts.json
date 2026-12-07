@@ -4,7 +4,7 @@
 	"points": {
 		"enter.100": {
 			"blockOrderReads": 3,
-			"blocksMapReads": 20,
+			"blocksMapReads": 21,
 			"blocksMapIterations": 0,
 			"textFullReads": 5,
 			"orderArrayReads": 0,
@@ -12,7 +12,7 @@
 		},
 		"remoteInsert.100": {
 			"blockOrderReads": 2,
-			"blocksMapReads": 3,
+			"blocksMapReads": 5,
 			"blocksMapIterations": 0,
 			"textFullReads": 1,
 			"orderArrayReads": 0,
@@ -20,7 +20,7 @@
 		},
 		"enter.1000": {
 			"blockOrderReads": 3,
-			"blocksMapReads": 20,
+			"blocksMapReads": 21,
 			"blocksMapIterations": 0,
 			"textFullReads": 5,
 			"orderArrayReads": 0,
@@ -28,7 +28,7 @@
 		},
 		"remoteInsert.1000": {
 			"blockOrderReads": 2,
-			"blocksMapReads": 3,
+			"blocksMapReads": 5,
 			"blocksMapIterations": 0,
 			"textFullReads": 1,
 			"orderArrayReads": 0,
@@ -36,7 +36,7 @@
 		},
 		"enter.5000": {
 			"blockOrderReads": 3,
-			"blocksMapReads": 20,
+			"blocksMapReads": 21,
 			"blocksMapIterations": 0,
 			"textFullReads": 5,
 			"orderArrayReads": 0,
@@ -44,7 +44,7 @@
 		},
 		"remoteInsert.5000": {
 			"blockOrderReads": 2,
-			"blocksMapReads": 3,
+			"blocksMapReads": 5,
 			"blocksMapIterations": 0,
 			"textFullReads": 1,
 			"orderArrayReads": 0,
@@ -75,6 +75,10 @@
 		{
 			"date": "2026-10-05",
 			"reason": "Phase 2b: the document index advances the root order by each commit's delta and reads each named block map once, and the unknown-type sweep runs after a load and for remote or undo blocks only"
+		},
+		{
+			"date": "2026-12-07",
+			"reason": "The normalize pass index reads block liveness from doc.blocks instead of a mirrored Set (SCALE4): one or two constant blocks-map reads per structural commit, independent of size."
 		}
 	]
 }

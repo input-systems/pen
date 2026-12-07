@@ -120,6 +120,7 @@
 - resolveDirectedCommand
 - resolveEditorA11yLabel
 - resolveEditorMessage
+- resolveEditorMessageWithFallback
 - resolveEditorSchema
 - resolveFieldEditorBehavior
 - resolveFieldEditorInputMode
@@ -152,6 +153,7 @@
 - summaryTouchedBlockIds
 - supportsInlineInputRules
 - supportsInlineMarks
+- textStreamExtension
 - toPseudoLocaleText
 - usesInlineTextSelection
 - wordRangeAt
@@ -234,6 +236,7 @@
 - tableCellNext
 - tableCellPrev
 - tableEscapeGrid
+- tableGrid
 - toggleMark
 - toolRuntimeFacet
 - undoManagerFacet
@@ -290,6 +293,7 @@
 - SuggestionMenuBoundary
 - SuggestionMenuTarget
 - SuggestionMenuTrigger
+- TableGridRuntime
 - ToggleMarkParam
 - TransitionBlock
 - TransitionSnapshot

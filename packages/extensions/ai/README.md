@@ -27,10 +27,11 @@ Most app integrations also pair it with a renderer such as `@input/pen-react`.
 ## Minimal Setup
 
 ```ts
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { aiExtension, getAIController } from "@input/pen-ai";
 
 const editor = createEditor({
+  preset: aiPreset(),
   extensions: [
     aiExtension({
       suggestMode: true,
@@ -84,7 +85,7 @@ import {
 | `suggestMode` | `false`       | Stage AI edits for review instead of applying them |
 | `author`      | `"assistant"` | Author label stored on AI-originated suggestions   |
 
-`aiExtension()` requires the `tools`, `delta-stream`, and `undo` extensions (`dependencies` on the extension record). `defaultPreset()` installs those three.
+`aiExtension()` requires the `tools`, `delta-stream`, and `undo` extensions (`dependencies` on the extension record). `aiPreset()` from `@input/pen` installs those three; `defaultPreset()` installs only `undo`, so `createEditor({ extensions: [aiExtension()] })` without `preset: aiPreset()` throws.
 
 ### Suggestions (`./suggestions`)
 
@@ -175,7 +176,7 @@ Paces how streamed text appears without buffering the document: appends land imm
 
 `autocompleteExtension` contributes the autocomplete controller facet (`aiAutocompleteControllerFacet` / `AI_AUTOCOMPLETE_CONTROLLER_SLOT`). It contributes no commands. Requires no other extensions. It shares the inline-completion controller with the package root when both are installed.
 
-`./skills` and `./tools` contribute no facets and no commands. `./stream` contributes `smoothStreamControllerFacet` when `smoothStreamExtension()` is installed (`getSmoothStreamController`). Tools depend on the tools tool runtime that `defaultPreset()` installs. `processStream` looks up that runtime when the stream contains tool parts, and works without it when those parts are absent.
+`./skills` and `./tools` contribute no facets and no commands. `./stream` contributes `smoothStreamControllerFacet` when `smoothStreamExtension()` is installed (`getSmoothStreamController`). Tools depend on the tool runtime that `aiPreset()` from `@input/pen` installs (`defaultPreset()` does not). `processStream` looks up that runtime when the stream contains tool parts, and works without it when those parts are absent.
 
 ## Documentation
 

@@ -12,7 +12,7 @@ import {
 	applySuggestedAIOperations,
 	getAIController,
 } from "@input/pen-ai";
-import { defaultPreset } from "@input/pen";
+import { aiPreset, defaultPreset } from "@input/pen";
 import { Pen } from "../primitives";
 import { defaultSchema } from "@input/pen-schema";
 
@@ -124,7 +124,7 @@ describe("@input/pen-react suggestion rendering", () => {
 					suggestionPresentation: "final-text",
 				}),
 			],
-			preset: defaultPreset({}),
+			preset: aiPreset({}),
 		});
 		const blockId = editor.firstBlock()!.id;
 		editor.apply(
@@ -200,7 +200,7 @@ describe("@input/pen-react suggestion rendering", () => {
 					suggestionPresentation: "final-text",
 				}),
 			],
-			preset: defaultPreset({}),
+			preset: aiPreset({}),
 		});
 		const blockId = editor.firstBlock()!.id;
 		editor.apply(
@@ -275,7 +275,7 @@ describe("@input/pen-react suggestion rendering", () => {
 					suggestionPresentation: "final-text",
 				}),
 			],
-			preset: defaultPreset({}),
+			preset: aiPreset({}),
 		});
 		const blockId = editor.firstBlock()!.id;
 		editor.apply(
@@ -351,7 +351,7 @@ describe("@input/pen-react suggestion rendering", () => {
 			schema: defaultSchema,
 			documentProfile: "flow",
 			extensions: [aiExtension({ author: "tester" })],
-			preset: defaultPreset({}),
+			preset: aiPreset({}),
 		});
 		const blockId = editor.firstBlock()!.id;
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { SearchOptions } from "@input/pen-search";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSearchContext } from "./root";
@@ -18,7 +18,7 @@ export function SearchCaseSensitive(props: SearchToggleProps) {
 			{...props}
 			option="caseSensitive"
 			dataOption="case-sensitive"
-			label={resolveEditorMessage(
+			label={resolveUiMessage(
 				editor,
 				"pen.search.toggle.caseSensitive",
 			)}
@@ -33,7 +33,7 @@ export function SearchRegExpToggle(props: SearchToggleProps) {
 			{...props}
 			option="regex"
 			dataOption="regex"
-			label={resolveEditorMessage(editor, "pen.search.toggle.regex")}
+			label={resolveUiMessage(editor, "pen.search.toggle.regex")}
 		/>
 	);
 }
@@ -45,7 +45,7 @@ export function SearchWholeWord(props: SearchToggleProps) {
 			{...props}
 			option="wholeWord"
 			dataOption="whole-word"
-			label={resolveEditorMessage(editor, "pen.search.toggle.wholeWord")}
+			label={resolveUiMessage(editor, "pen.search.toggle.wholeWord")}
 		/>
 	);
 }

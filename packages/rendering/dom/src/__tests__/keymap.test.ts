@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	matchesKey,
 	resolveKeymap,
 	type KeymapBinding,
 	type KeymapEvent,
@@ -314,5 +315,22 @@ describe("resolveKeymap", () => {
 				rtl,
 			),
 		).toBe("pen.deleteForward");
+	});
+});
+
+describe("matchesKey", () => {
+	it("K1: the key after the last '-' decides first, then the modifiers", () => {
+		expect(matchesKey("a", event("a"))).toBe(true);
+		expect(matchesKey("a", event("A"))).toBe(true);
+		expect(matchesKey("a", event("b"))).toBe(false);
+		expect(matchesKey("Ctrl-a", event("a"))).toBe(false);
+		expect(matchesKey("Ctrl-a", event("a", { ctrlKey: true }))).toBe(true);
+		expect(matchesKey("Ctrl-a", event("b", { ctrlKey: true }))).toBe(false);
+		expect(matchesKey("Shift-Alt-ArrowLeft", event("ArrowLeft", { shiftKey: true, altKey: true }))).toBe(true);
+		expect(matchesKey("Shift-Alt-ArrowLeft", event("ArrowLeft", { altKey: true }))).toBe(false);
+		// An extra modifier the pattern does not name rejects the match.
+		expect(matchesKey("ArrowLeft", event("ArrowLeft", { metaKey: true }))).toBe(false);
+		// "Ctrl--" names an empty key after the last "-"; it never matches "-".
+		expect(matchesKey("Ctrl--", event("-", { ctrlKey: true }))).toBe(false);
 	});
 });

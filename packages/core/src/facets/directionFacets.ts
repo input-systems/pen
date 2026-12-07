@@ -8,7 +8,7 @@ export type BlockDirectionResolver = (
 	editor: Editor,
 ) => BlockDirection | null | undefined;
 
-export const blockDirectionFacet = defineFacet<
+export const blockDirectionFacet = /* @__PURE__ */ defineFacet<
 	BlockDirectionResolver,
 	readonly BlockDirectionResolver[]
 >({
@@ -16,7 +16,7 @@ export const blockDirectionFacet = defineFacet<
 	combine: (inputs) => inputs,
 });
 
-export const defaultDirectionFacet = defineFacet<
+export const defaultDirectionFacet = /* @__PURE__ */ defineFacet<
 	BlockDirection,
 	BlockDirection
 >({

@@ -115,7 +115,7 @@ scenario(
 		await expect(page.locator(SECOND_EDITOR)).toContainText("Secondabcd");
 		await expect(
 			page
-				.locator(`[data-block-id="${BLOCK_ID}"] [data-pen-inline-content]`)
+				.locator(`[data-block-id="${BLOCK_ID}"][data-pen-inline-content], [data-block-id="${BLOCK_ID}"] [data-pen-inline-content]`)
 				.first(),
 		).toHaveText("XHello world");
 	},

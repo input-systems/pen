@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor, TableColumnSchema } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
 import { useIsomorphicLayoutEffect } from "../hooks/useIsomorphicLayoutEffect";
@@ -312,7 +312,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 		<div
 			ref={menuRef}
 			role="menu"
-			aria-label={resolveEditorMessage(
+			aria-label={resolveUiMessage(
 				editor,
 				"pen.table.columnMenu.label",
 				{
@@ -340,7 +340,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 			</div>
 			<div className="pen-col-menu-divider" />
 			<div className="pen-col-menu-section">
-				{resolveEditorMessage(editor, "pen.table.columnMenu.type")}
+				{resolveUiMessage(editor, "pen.table.columnMenu.type")}
 			</div>
 			{typeItems}
 			<div className="pen-col-menu-divider" />
@@ -353,7 +353,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 				onFocus={handleRovingFocus}
 				onClick={handleInsertLeft}
 			>
-				{resolveEditorMessage(
+				{resolveUiMessage(
 					editor,
 					"pen.table.columnMenu.insertLeft",
 				)}
@@ -370,7 +370,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 				onFocus={handleRovingFocus}
 				onClick={handleInsertRight}
 			>
-				{resolveEditorMessage(
+				{resolveUiMessage(
 					editor,
 					"pen.table.columnMenu.insertRight",
 				)}
@@ -390,7 +390,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 						onFocus={handleRovingFocus}
 						onClick={handleDelete}
 					>
-						{resolveEditorMessage(
+						{resolveUiMessage(
 							editor,
 							"pen.table.columnMenu.delete",
 						)}
@@ -404,22 +404,22 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 function columnTypeLabel(editor: Editor, type: MenuColumnType): string {
 	switch (type) {
 		case "text":
-			return resolveEditorMessage(editor, "pen.table.columnType.text");
+			return resolveUiMessage(editor, "pen.table.columnType.text");
 		case "number":
-			return resolveEditorMessage(editor, "pen.table.columnType.number");
+			return resolveUiMessage(editor, "pen.table.columnType.number");
 		case "select":
-			return resolveEditorMessage(editor, "pen.table.columnType.select");
+			return resolveUiMessage(editor, "pen.table.columnType.select");
 		case "checkbox":
-			return resolveEditorMessage(
+			return resolveUiMessage(
 				editor,
 				"pen.table.columnType.checkbox",
 			);
 		case "date":
-			return resolveEditorMessage(editor, "pen.table.columnType.date");
+			return resolveUiMessage(editor, "pen.table.columnType.date");
 		case "url":
-			return resolveEditorMessage(editor, "pen.table.columnType.url");
+			return resolveUiMessage(editor, "pen.table.columnType.url");
 		case "email":
-			return resolveEditorMessage(editor, "pen.table.columnType.email");
+			return resolveUiMessage(editor, "pen.table.columnType.email");
 		default: {
 			const exhaustive: never = type;
 			return exhaustive;

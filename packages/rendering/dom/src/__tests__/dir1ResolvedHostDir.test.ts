@@ -164,7 +164,10 @@ describe("DOM host DIR1 resolved host dir", () => {
 		setBlockText(editor, blockId, "مرحبا");
 		const root = mount(editor);
 		const host = getBlockHost(root, blockId);
-		const inline = host.querySelector(`[${DATA_ATTRS.inlineContent}]`);
+		// A text block is its own inline content host (SCALE6).
+		const inline = host.hasAttribute(DATA_ATTRS.inlineContent)
+			? host
+			: host.querySelector(`[${DATA_ATTRS.inlineContent}]`);
 
 		expect(host.style.unicodeBidi).toBe("isolate");
 		if (!(inline instanceof HTMLElement)) {

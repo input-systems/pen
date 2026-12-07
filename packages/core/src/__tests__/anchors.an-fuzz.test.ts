@@ -16,7 +16,7 @@ import {
 	deriveContentMoves,
 	repairAnchor,
 } from "../index";
-import { createEditor as createCoreEditor } from "../index";
+import { createEditor as createCoreEditor, textStreamExtension } from "../index";
 import { createDefaultSchema } from "./fixtures/testSchema";
 
 const NIGHTLY = Boolean(process.env.PEN_FUZZ_NIGHTLY);
@@ -168,6 +168,7 @@ const SOURCES: readonly CommitEventSource[] = [
 function createEditor(): Editor {
 	return createCoreEditor({
 		schema: createDefaultSchema(),
+		extensions: [textStreamExtension()],
 		preset: noDefaultExtensionsPreset,
 	});
 }

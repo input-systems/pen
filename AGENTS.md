@@ -26,7 +26,7 @@ The monorepo is layered; dependencies point strictly downward:
 
 ## Core Principles
 
-- `DocumentOp[]` is the mutation currency; `editor.apply(ops, { origin })` is the only durable write path. Never write `Y.Text`/`Y.Map` directly or call `adapter.transact` outside core. Streaming goes through `editor.openTextStream` / `TextStreamWriter` (`@input/pen-ai/stream`).
+- `DocumentOp[]` is the mutation currency; `editor.apply(ops, { origin })` is the only durable write path. Never write `Y.Text`/`Y.Map` directly or call `adapter.transact` outside core. Streaming goes through `editor.openTextStream` / `TextStreamWriter`, whose writer `textStreamExtension()` installs (`@input/pen-core`, re-exported from `@input/pen-ai/stream`; `spec/rules/pipeline.md` ST10).
 - Set operation origins intentionally (`user`, `ai`, `collaborator`, `input-rule`, structured origins with `groupId`/`requestId`); undo, suggestions, and diagnostics depend on them.
 - Keep Pen headless: core and extensions must work without a DOM (`createHeadlessEditor`). Only `@input/pen-dom` may touch browser globals.
 - Prefer non-fatal behavior in runtime paths: drop invalid input with a `diagnostic` event rather than throwing from hooks, observers, or extension code.

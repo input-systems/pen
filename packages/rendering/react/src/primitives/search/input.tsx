@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
 import { useSearchContext } from "./root";
 
@@ -14,7 +14,7 @@ export interface SearchInputProps
 export function SearchInput(props: SearchInputProps) {
 	const { state, controller, editor } = useSearchContext();
 	const {
-		placeholder = resolveEditorMessage(
+		placeholder = resolveUiMessage(
 			editor,
 			"pen.search.input.placeholder",
 		),
@@ -26,7 +26,7 @@ export function SearchInput(props: SearchInputProps) {
 		type: "text",
 		role: "searchbox",
 		placeholder,
-		"aria-label": resolveEditorMessage(editor, "pen.search.input.label"),
+		"aria-label": resolveUiMessage(editor, "pen.search.input.label"),
 		value: state.query,
 		onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
 			controller?.setQuery(event.target.value);

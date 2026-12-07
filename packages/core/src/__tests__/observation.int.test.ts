@@ -24,7 +24,7 @@ import {
 	createCommandHarness,
 	liveRegistry,
 } from "../commands/__tests__/fixture";
-import { createHeadlessEditor } from "../index";
+import { createHeadlessEditor, textStreamExtension } from "../index";
 
 function insertAt(blockId: string, offset: number, text: string): DocumentOp {
 	return {
@@ -359,9 +359,10 @@ describe("observation — command intent (INT)", () => {
 	});
 
 	it("INT2: a stream flush carries no intent unless the caller supplied one verbatim", () => {
-		const editor = createCommandEditor([
-			{ id: "p", type: "paragraph", text: "" },
-		]);
+		const editor = createCommandEditor(
+			[{ id: "p", type: "paragraph", text: "" }],
+			[textStreamExtension()],
+		);
 		const commits: CommitEvent[] = [];
 		editor.on("commit", (event) => {
 			commits.push(event);

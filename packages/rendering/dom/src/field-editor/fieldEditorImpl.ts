@@ -563,9 +563,10 @@ export class FieldEditorImpl implements FieldEditorSession {
 		if (!root) return false;
 
 		const blockEl = queryBlockElement(root, this._focusBlockId);
-		const inlineEl = blockEl?.querySelector(
-			"[data-pen-inline-content]",
-		) as HTMLElement | null;
+		// A text block without a children host is its own inline content host.
+		const inlineEl = blockEl?.hasAttribute("data-pen-inline-content")
+			? blockEl
+			: (blockEl?.querySelector("[data-pen-inline-content]") as HTMLElement | null);
 
 		if (!inlineEl) return false;
 
@@ -1557,6 +1558,21 @@ export class FieldEditorImpl implements FieldEditorSession {
 		}
 		if (this._mode === "expanded") {
 			const expandedHost = this._findExpandedHost();
+			// SCALE6: a range that grows or shrinks across blocks keeps the
+			// expanded host it is already editing. Re-attaching released and
+			// re-set `contenteditable` on the blocks host and focused it again:
+			// two style recalculations of every element in the document per
+			// block crossed. The record still reaches the host through the
+			// caller's `updateSelection` (S1: one writer).
+			if (
+				expandedHost &&
+				this._attachedElement === expandedHost &&
+				this._backendLifecycle.hasBackend(
+					ExpandedContentEditableBackend,
+				)
+			) {
+				return;
+			}
 			this._attachedElement = null;
 			if (expandedHost) {
 				this.attachElement(expandedHost, attachOptions);

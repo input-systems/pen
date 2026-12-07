@@ -57,8 +57,8 @@ export const strikethrough: InlineSchema = {
 
 export const highlight: InlineSchema = {
   type: "highlight",
-  propSchema: resolveProps({
-    color: prop.string().default("yellow").describe("Highlight color"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    color: /* @__PURE__ */ prop.string().default("yellow").describe("Highlight color"),
   }),
   kind: "mark",
   expand: "after",
@@ -73,8 +73,8 @@ export const highlight: InlineSchema = {
 
 export const textColor: InlineSchema = {
   type: "textColor",
-  propSchema: resolveProps({
-    color: prop.string().default("").describe("CSS color value"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    color: /* @__PURE__ */ prop.string().default("").describe("CSS color value"),
   }),
   kind: "mark",
   expand: "after",
@@ -89,8 +89,8 @@ export const textColor: InlineSchema = {
 
 export const backgroundColor: InlineSchema = {
   type: "backgroundColor",
-  propSchema: resolveProps({
-    color: prop.string().default("").describe("CSS background-color value"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    color: /* @__PURE__ */ prop.string().default("").describe("CSS background-color value"),
   }),
   kind: "mark",
   expand: "after",
@@ -105,9 +105,9 @@ export const backgroundColor: InlineSchema = {
 
 export const link: InlineSchema = {
   type: "link",
-  propSchema: resolveProps({
-    href: prop.string().default("").describe("Link URL"),
-    title: prop.string().optional().describe("Link title attribute"),
+  propSchema: /* @__PURE__ */ resolveProps({
+    href: /* @__PURE__ */ prop.string().default("").describe("Link URL"),
+    title: /* @__PURE__ */ prop.string().optional().describe("Link title attribute"),
   }),
   kind: "mark",
   expand: "none",

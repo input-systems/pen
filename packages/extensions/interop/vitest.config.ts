@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // CH9 (spec/rules/reliability.md): explicit suite timeout. This config
@@ -15,6 +16,15 @@ import { defineConfig } from "vitest/config";
 // run. The CH9 half-budget rule still holds by an order of magnitude: the
 // slowest case idle is 1042ms against a 15s half-budget.
 export default defineConfig({
+  resolve: {
+    // Tests run the headless backend from source rather than the built
+    // `#html-parse` target in dist.
+    alias: {
+      "#html-parse": fileURLToPath(
+        new URL("./src/html/import/parse/node.ts", import.meta.url),
+      ),
+    },
+  },
   test: {
     include: ["src/**/*.test.ts"],
     projects: ["."],

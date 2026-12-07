@@ -1,3 +1,4 @@
+import { textStreamExtension } from "@input/pen-core";
 import {
 	createPeerHarness,
 	generateMixedBlockSpecs,
@@ -58,7 +59,11 @@ afterEach(() => {
 function fork(count: number, blocks = generateMixedBlockSpecs(ROOT_COUNT)): TestEditor[] {
 	harness = createPeerHarness(count, {
 		blocks,
-		extensionsFor: () => [undoExtension(), searchExtension()],
+		extensionsFor: () => [
+			undoExtension(),
+			searchExtension(),
+			textStreamExtension(),
+		],
 	});
 	return harness.peers.map((peer) => {
 		const editor = peer.editor;

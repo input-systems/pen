@@ -46,7 +46,7 @@ async function assertRtlBlock(page: Page, id: string, text: string, mixed: boole
 						return "missing-block";
 					}
 					const content =
-						block.querySelector("[data-pen-inline-content]")?.textContent ??
+						(block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"))?.textContent ??
 						"";
 					if (!content.includes(text)) {
 						return `text:${content}`;

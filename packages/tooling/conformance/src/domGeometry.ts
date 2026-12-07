@@ -36,9 +36,9 @@ export async function getInlineOffsetPoint(
 				throw new Error(`Missing block element for ${targetBlockId}`);
 			}
 
-			const inlineElement = blockElement.querySelector(
-				"[data-pen-inline-content]",
-			);
+			const inlineElement = blockElement.matches("[data-pen-inline-content]")
+				? blockElement
+				: blockElement.querySelector("[data-pen-inline-content]");
 			if (!(inlineElement instanceof HTMLElement)) {
 				throw new Error(`Missing inline element for ${targetBlockId}`);
 			}

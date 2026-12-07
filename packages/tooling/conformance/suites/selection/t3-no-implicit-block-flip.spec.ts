@@ -92,7 +92,7 @@ async function dragFirstToLast(page: Page): Promise<void> {
 
 async function shiftClickLast(page: Page): Promise<void> {
 	const last = page.locator(
-		`[data-block-id="${LAST_ID}"] [data-pen-inline-content]`,
+		`[data-block-id="${LAST_ID}"][data-pen-inline-content], [data-block-id="${LAST_ID}"] [data-pen-inline-content]`,
 	);
 	await last.scrollIntoViewIfNeeded();
 	await last.click({ modifiers: ["Shift"] });

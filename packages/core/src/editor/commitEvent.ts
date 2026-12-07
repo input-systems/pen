@@ -76,6 +76,7 @@ function cloneRecordState(
 				blockId: state.blockId,
 				anchor: { ...state.anchor },
 				head: { ...state.head },
+				...(state.text ? { text: { ...state.text } } : {}),
 			};
 		default: {
 			const _exhaustive: never = state;

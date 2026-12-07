@@ -5,7 +5,10 @@ import * as Y from "yjs";
 import { runMigrations } from "../migrations/runMigrations";
 import type { DocumentMigration } from "../migrations/types";
 import { createDefaultSchema } from "./fixtures/testSchema";
-import { createEditor as createCoreEditor } from "../index";
+import {
+	createEditor as createCoreEditor,
+	textStreamExtension,
+} from "../index";
 
 /**
  * Origin-shape contract at the core end of core → yjs → undo.
@@ -27,6 +30,7 @@ function createEditor(options: Parameters<typeof createCoreEditor>[0] = {}) {
 	return createCoreEditor({
 		schema: createDefaultSchema(),
 		...options,
+		extensions: [textStreamExtension(), ...(options.extensions ?? [])],
 		preset: options.preset ?? noDefaultExtensionsPreset,
 	});
 }

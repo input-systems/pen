@@ -49,8 +49,6 @@ export class NormalizePassIndex {
 	readonly childrenByParent: Map<string, string[]>;
 	/** The parents whose `children` list each id, sorted, so every peer resolves the same one. */
 	readonly parentsByChild: Map<string, string[]>;
-	/** Ids with a `doc.blocks` entry. */
-	readonly liveIds: Set<string>;
 	/** Listed ids with no `doc.blocks` entry: deleted (dangling) or not yet arrived (COL4). */
 	readonly unstoredListed: Set<string>;
 	/** Ids `blockOrder` lists more than once (COL4). */
@@ -62,25 +60,31 @@ export class NormalizePassIndex {
 	 */
 	private positions: PositionedList | null = null;
 
-	private constructor(rootIds: string[]) {
+	/**
+	 * @param blocks `doc.blocks`, read for whether an id is stored: every
+	 * write it reflects reaches the index through `blockChanged`, so the
+	 * index keeps no copy of its keys (SCALE4).
+	 */
+	private constructor(
+		rootIds: string[],
+		private readonly blocks: PenDocument["blocks"],
+	) {
 		this.rootIds = rootIds;
 		this.rootCount = new Map();
 		this.childrenByParent = new Map();
 		this.parentsByChild = new Map();
-		this.liveIds = new Set();
 		this.unstoredListed = new Set();
 	}
 
 	static build(doc: PenDocument): NormalizePassIndex {
 		const order = doc.blockOrder as unknown as CRDTUnknownArray<string>;
-		const index = new NormalizePassIndex(readIds(order));
+		const index = new NormalizePassIndex(readIds(order), doc.blocks);
 		for (const id of index.rootIds) {
 			const count = (index.rootCount.get(id) ?? 0) + 1;
 			index.rootCount.set(id, count);
 			if (count === 2) index.repeatedRoots += 1;
 		}
 		for (const [id, rawBlockMap] of doc.blocks.entries()) {
-			index.liveIds.add(id);
 			if (!isCRDTMap(rawBlockMap)) continue;
 			const children = getArrayProp<string>(rawBlockMap, "children");
 			if (children) index.childrenByParent.set(id, readIds(children));
@@ -198,8 +202,6 @@ export class NormalizePassIndex {
 	 * array was written. O(its children).
 	 */
 	blockChanged(blockId: string, rawBlockMap: unknown): void {
-		if (rawBlockMap === undefined) this.liveIds.delete(blockId);
-		else this.liveIds.add(blockId);
 		const array = isCRDTMap(rawBlockMap)
 			? getArrayProp<string>(rawBlockMap, "children")
 			: null;
@@ -273,7 +275,7 @@ export class NormalizePassIndex {
 	private settle(blockId: string): void {
 		const listed =
 			this.rootCount.has(blockId) || this.parentsByChild.has(blockId);
-		if (listed && !this.liveIds.has(blockId)) {
+		if (listed && !this.blocks.has(blockId)) {
 			this.unstoredListed.add(blockId);
 		} else {
 			this.unstoredListed.delete(blockId);

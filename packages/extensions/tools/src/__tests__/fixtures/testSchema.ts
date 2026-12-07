@@ -1,3 +1,4 @@
+import { tableGrid } from "@input/pen-core";
 import type {
 	AppSchema,
 	BlockDisplay,
@@ -18,6 +19,7 @@ function block(
 		authoring?: BlockSchema["authoring"];
 		display?: BlockSchema["display"];
 		serialize?: BlockSchema["serialize"];
+		grid?: BlockSchema["grid"];
 	} = {},
 ): BlockSchema<string, Record<string, PropSchema>, ContentType> {
 	return {
@@ -28,6 +30,7 @@ function block(
 		serialize: config.serialize ?? {},
 		authoring: config.authoring,
 		display: config.display,
+		...(config.grid ? { grid: config.grid } : {}),
 	};
 }
 
@@ -92,6 +95,8 @@ const table = block("table", {
 		},
 	},
 	content: "table",
+	// API9: grid ops and cell writes resolve through the block's grid runtime.
+	grid: tableGrid,
 	fieldEditor: "table",
 	authoring: {
 		flowCapability: "flow-delegated",

@@ -57,3 +57,25 @@ export function oversizedCountDocument(count = 10_001): Record<string, unknown> 
 	}));
 	return { version: 1, blocks };
 }
+
+const CLOBBER_PAYLOAD = `<img src=x onerror="${XSS_PROBE}"><a href="javascript:${XSS_PROBE}">clobber-link</a><svg><script>${XSS_PROBE}</script></svg><iframe srcdoc="<script>${XSS_PROBE}</script>"></iframe>`;
+
+/**
+ * SEC3 browser walk: DOM clobbering (a `<form>` exposes named controls as
+ * properties that shadow the DOM API; two controls with one name make
+ * `form.childNodes` a `RadioNodeList` of just those controls) and the `is`
+ * attribute the serializer re-emits.
+ */
+export const SEC3_WALK_HOSTILE_HTML: readonly string[] = [
+	...["object", "output", "fieldset", "select", "textarea", "button"].map(
+		(listed) =>
+			`<p>before</p><form><${listed} name="childNodes"></${listed}><${listed} name="childNodes"></${listed}>${CLOBBER_PAYLOAD}</form><p>after</p>`,
+	),
+	`<form><object id="childNodes"></object><object name="childNodes"></object>${CLOBBER_PAYLOAD}</form>`,
+	`<form><input name="localName"><p>local-name</p>${CLOBBER_PAYLOAD}</form>`,
+	`<form><input name="nodeType"><input name="remove">${CLOBBER_PAYLOAD}</form>`,
+	`<form><input name="namespaceURI"><input name="attributes">${CLOBBER_PAYLOAD}</form>`,
+	`<style>.c{font-weight:bold}</style><form class="c"><input name="getAttribute"><input name="setAttribute">${CLOBBER_PAYLOAD}</form><p class="c">styled</p>`,
+	// The serializer re-emits a removed `is` from the element's is value.
+	`<b is="x-hostile">customized built-in</b><p is="x-hostile" onclick="${XSS_PROBE}">p</p>`,
+];

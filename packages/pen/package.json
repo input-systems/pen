@@ -21,6 +21,7 @@
     ".": {
       "import": {
         "types": "./dist/index.d.ts",
+        "production": "./dist/prod/index.mjs",
         "default": "./dist/index.mjs"
       },
       "require": {
@@ -43,7 +44,7 @@
   },
   "sideEffects": false,
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.prod.config.ts",
     "dev": "tsup --watch --no-clean",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

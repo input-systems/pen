@@ -46,7 +46,7 @@ async function clickLine(
 	fromLeft: number,
 ): Promise<void> {
 	const box = await page
-		.locator(`[data-block-id="${blockId}"] [data-pen-inline-content]`)
+		.locator(`[data-block-id="${blockId}"][data-pen-inline-content], [data-block-id="${blockId}"] [data-pen-inline-content]`)
 		.boundingBox();
 	if (!box) {
 		throw new Error(`no inline surface for ${blockId}`);

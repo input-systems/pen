@@ -6,8 +6,9 @@ export function GettingStartedPage() {
 				Start with <code>@input/pen</code> and a host binding. The
 				starter&apos;s <code>createEditor()</code> applies{" "}
 				<code>defaultPreset()</code> when no <code>preset</code> is
-				passed: the default schema, bold/italic shortcuts, undo,
-				document tools, and <code>delta-stream</code>.{" "}
+				passed: the default schema, bold/italic shortcuts, undo, and
+				the HTML clipboard. <code>aiPreset()</code> adds document
+				tools and <code>delta-stream</code>.{" "}
 				<code>@input/pen-core</code> is the assembly point when you
 				compose everything yourself: core&apos;s{" "}
 				<code>createEditor()</code> installs no schema and no extension,

@@ -5,9 +5,9 @@ import {
 import { directionProp } from "../directionProp";
 import { escapeHtml } from "../escapeHtml";
 
-export const codeBlock = defineBlock("codeBlock", {
+export const codeBlock = /* @__PURE__ */ defineBlock("codeBlock", {
   props: {
-    language: prop
+    language: /* @__PURE__ */ prop
       .string()
       .optional()
       .describe("Programming language for syntax highlighting"),

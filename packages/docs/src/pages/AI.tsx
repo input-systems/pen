@@ -41,7 +41,7 @@ export function AIPage() {
 			</p>
 			<pre>
 				<code>{`import { aiEgressFacet, defineExtension } from "@input/pen-core";
-import { createEditor } from "@input/pen";
+import { aiPreset, createEditor } from "@input/pen";
 import { aiExtension } from "@input/pen-ai";
 import type { AIRequestFilter } from "@input/pen-types";
 
@@ -74,6 +74,7 @@ const refuse: AIRequestFilter = (context) =>
   context.feature === "autocomplete" ? null : context;
 
 const editor = createEditor({
+  preset: aiPreset(),
   extensions: [
     defineExtension({
       name: "host-ai-egress",
@@ -378,19 +379,21 @@ const denied: AIToolCallDenied = {
 			<p>
 				<code>@input/pen-ai</code> installs the AI extension. It depends
 				on <code>tools</code>, <code>delta-stream</code>, and{" "}
-				<code>undo</code>. <code>defaultPreset()</code> registers those.
-				A bare{" "}
+				<code>undo</code>. <code>aiPreset()</code> from{" "}
+				<code>@input/pen</code> registers those; <code>defaultPreset()</code>{" "}
+				registers only <code>undo</code>, so{" "}
 				<code>{`createEditor({ extensions: [aiExtension()] })`}</code>{" "}
-				throws. Pair the extension with a renderer when you want review
+				without <code>{`preset: aiPreset()`}</code> throws. Pair the extension with a renderer when you want review
 				chrome. React exposes AI surfaces on the{" "}
 				<code>@input/pen-react/ai</code> and{" "}
 				<code>@input/pen-react/ai-suggestions</code> subpaths.
 			</p>
 			<pre>
-				<code>{`import { createEditor } from "@input/pen";
+				<code>{`import { aiPreset, createEditor } from "@input/pen";
 import { aiExtension, getAIController } from "@input/pen-ai";
 
 const editor = createEditor({
+  preset: aiPreset(),
   extensions: [
     aiExtension({
       suggestMode: true,
@@ -405,7 +408,9 @@ const ai = getAIController(editor);`}</code>
 				Suggest mode sends AI-authored edits through the suggestion and
 				review path instead of replacing document text immediately.
 				Streaming writes go through <code>editor.openTextStream</code> /{" "}
-				<code>@input/pen-ai/stream</code>, not direct Yjs text writes.
+				<code>@input/pen-ai/stream</code>, not direct Yjs text writes.{" "}
+				<code>aiPreset()</code> installs the writer; on another preset, add{" "}
+				<code>textStreamExtension()</code>.
 				Install <code>@input/pen-ai</code>; suggestions, autocomplete,
 				tools, skills, and stream are subpath entries.
 			</p>

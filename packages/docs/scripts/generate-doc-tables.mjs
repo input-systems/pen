@@ -53,7 +53,8 @@ const SEARCH_HELPER_RE =
 
 const LIFECYCLE_HELPER_RE = /_emitLifecycleDiagnostic\s*\(\s*["']([^"']+)["']/g;
 
-const CLIPBOARD_HELPER_RE = /clipboardFallback\s*\(\s*["']([^"']+)["']/g;
+const CLIPBOARD_HELPER_RE =
+	/clipboardFallback\s*\(\s*(?:\{\s*code\s*:\s*)?["']([^"']+)["']/g;
 
 // runBeforeApplyHook takes a label bag whose `code` carries no `level` beside
 // it; the helper emits at "error" for both the throw and non-array branches.
@@ -347,15 +348,21 @@ function collectMessageRows() {
 		}
 	}
 
-	const catalogStart = source.indexOf(
-		"export const DEFAULT_MESSAGE_CATALOG",
-	);
-	if (catalogStart === -1) {
-		throw new Error("DEFAULT_MESSAGE_CATALOG not found");
+	// LOC1: the English defaults are split into the core keys every editor
+	// carries and the UI keys the rendering packages carry; the table lists both.
+	const catalogEntries = [];
+	for (const name of ["CORE_MESSAGE_CATALOG", "UI_MESSAGE_CATALOG"]) {
+		const catalogStart = source.indexOf(`export const ${name}`);
+		if (catalogStart === -1) {
+			throw new Error(`${name} not found`);
+		}
+		const catalogBrace = source.indexOf(
+			"{",
+			source.indexOf("} = {", catalogStart) + 2,
+		);
+		const catalogObject = extractBalanced(source, catalogBrace);
+		catalogEntries.push(...parseObjectEntries(catalogObject));
 	}
-	const catalogBrace = source.indexOf("{", catalogStart);
-	const catalogObject = extractBalanced(source, catalogBrace);
-	const catalogEntries = parseObjectEntries(catalogObject);
 
 	const rows = [];
 	for (const entry of catalogEntries) {

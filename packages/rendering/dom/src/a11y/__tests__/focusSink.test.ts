@@ -65,6 +65,25 @@ describe("createFocusSink (AX1)", () => {
 		expect(sink.element.hasAttribute("aria-label")).toBe(false);
 	});
 
+	it("AX1: hide() on a hidden sink writes nothing, and repairs a host's stray attributes", async () => {
+		const sink = makeSink();
+		const records: MutationRecord[] = [];
+		const observer = new MutationObserver((list) => records.push(...list));
+		observer.observe(sink.element, { attributes: true });
+		sink.hide();
+		sink.hide();
+		await Promise.resolve();
+		expect(records).toHaveLength(0);
+
+		sink.element.setAttribute("role", "group");
+		sink.element.removeAttribute("aria-hidden");
+		sink.hide();
+		expect(sink.element.getAttribute("aria-hidden")).toBe("true");
+		expect(sink.element.hasAttribute("role")).toBe(false);
+		expect(sink.element.tabIndex).toBe(-1);
+		observer.disconnect();
+	});
+
 	it("AX1: block reveal is the accessible selection surface, not overlay chrome", () => {
 		const sink = makeSink();
 

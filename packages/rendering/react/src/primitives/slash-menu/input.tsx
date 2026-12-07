@@ -1,5 +1,5 @@
 import React from "react";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import { DEFAULT_MESSAGE_CATALOG } from "@input/pen-types";
 import { getSlashMenuOptionId, useSlashMenuContext } from "./root";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
@@ -14,7 +14,7 @@ export function SlashMenuInput(props: SlashMenuInputProps) {
 		useSlashMenuContext();
 	const {
 		placeholder = editor
-			? resolveEditorMessage(editor, "pen.slash.input.placeholder")
+			? resolveUiMessage(editor, "pen.slash.input.placeholder")
 			: DEFAULT_MESSAGE_CATALOG["pen.slash.input.placeholder"],
 		...rest
 	} = props;

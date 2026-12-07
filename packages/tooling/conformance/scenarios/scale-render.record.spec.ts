@@ -155,7 +155,7 @@ async function measureMount(
 async function measureFixture(page: Page, surface: ScaleRenderSurface, fixture: ScaleRenderCountFixture): Promise<ScaleRenderCounts> {
 	const counts: ScaleRenderCounts = { mount: await measureMount(page, fixture) };
 	const { paragraph } = mixedFixtureTargets(SCALE_RENDER_ROOT_COUNTS[fixture]);
-	await page.locator(`[data-block-id="${paragraph}"] [data-pen-inline-content]`).first().click();
+	await page.locator(`[data-block-id="${paragraph}"][data-pen-inline-content], [data-block-id="${paragraph}"] [data-pen-inline-content]`).first().click();
 	for (const [action, script] of Object.entries(actionScripts(fixture))) {
 		// The first WARMUP repetitions are discarded: one-time costs (first input
 		// after focus, lazy caches, a first remote insert that settles the

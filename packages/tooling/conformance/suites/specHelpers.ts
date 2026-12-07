@@ -68,7 +68,7 @@ export async function blockInlineText(
 ): Promise<string> {
 	return page.evaluate((id) => {
 		const block = document.querySelector(`[data-block-id="${id}"]`);
-		const inline = block?.querySelector("[data-pen-inline-content]");
+		const inline = (block?.matches("[data-pen-inline-content]") ? block : block?.querySelector("[data-pen-inline-content]"));
 		return inline?.textContent ?? "";
 	}, blockId);
 }

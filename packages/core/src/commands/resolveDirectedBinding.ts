@@ -9,7 +9,7 @@ import type { DefaultKeymapBinding } from "./defaultKeymap";
  * K1 / M2: remap a matched keymap binding for the focus block's resolved
  * direction. Command handlers stay logical; only the dispatched command
  * changes. Intended once per keystroke on the matched binding — direction
- * comes from the DIR1 fingerprint cache, not a geometry measure.
+ * comes from the DIR1 revision-keyed cache, not a geometry measure.
  */
 export function resolveDirectedBinding(
 	editor: Editor,

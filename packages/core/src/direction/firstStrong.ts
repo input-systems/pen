@@ -52,6 +52,13 @@ function isArabicIndicDigit(cp: number): boolean {
 
 /** First-strong classes only: L, R, AL. */
 function strongType(cp: number): "L" | "R" | "AL" | null {
+	// ASCII: letters are L and nothing else is strong; skips building a
+	// string for the Unicode letter test on the common case.
+	if (cp < 0x80) {
+		return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a)
+			? "L"
+			: null;
+	}
 	if (cp === LRM) {
 		return "L";
 	}

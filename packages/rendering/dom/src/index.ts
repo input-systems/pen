@@ -75,7 +75,10 @@ export {
 	bindEditorDocumentKeyDown,
 	handleEditorDocumentKeyDown,
 } from "./utils/documentShortcuts";
-export type { BindEditorDocumentKeyDownOptions } from "./utils/documentShortcuts";
+export type {
+	BindEditorDocumentKeyDownOptions,
+	CellSelectionKeyDownHandler,
+} from "./utils/documentShortcuts";
 export { handleEscapeSelectionTransition } from "./utils/escapeSelection";
 export { handleTableCellSelectionKeyDown } from "./utils/tableCellNavigation";
 export {
@@ -196,3 +199,4 @@ export {
 	EDITOR_CHROME_CUSTOM_PROPERTIES,
 	PEN_EDITOR_CHROME_STYLESHEET,
 } from "./styles/editorChrome";
+export { resolveUiMessage } from "./i18n/resolveUiMessage";

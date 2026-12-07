@@ -1,6 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
-import { resolveEditorMessage } from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
 import type { Editor } from "@input/pen-types";
 import { useIsomorphicLayoutEffect } from "../../hooks/useIsomorphicLayoutEffect";
 import { renderAsChild, type AsChildProps } from "../../utils/asChild";
@@ -135,7 +135,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 	const groupTitle = popover.activeGroup?.title ?? suggestion.title;
 	const groupCountLabel =
 		popover.groupCount > 1
-			? resolveEditorMessage(editor, "pen.ai.suggestion.count", {
+			? resolveUiMessage(editor, "pen.ai.suggestion.count", {
 					current: popover.activeGroupIndex + 1,
 					count: popover.groupCount,
 				})
@@ -234,7 +234,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 									onMouseDown={preventEditorBlur}
 									onClick={popover.goToPreviousGroup}
 									disabled={popover.activeGroupIndex <= 0}
-									aria-label={resolveEditorMessage(
+									aria-label={resolveUiMessage(
 										editor,
 										"pen.ai.suggestion.groupPrevious",
 									)}
@@ -252,7 +252,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 										popover.activeGroupIndex >=
 										popover.groupCount - 1
 									}
-									aria-label={resolveEditorMessage(
+									aria-label={resolveUiMessage(
 										editor,
 										"pen.ai.suggestion.groupNext",
 									)}
@@ -287,7 +287,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 									color: "#2563eb",
 								}}
 							>
-								{resolveEditorMessage(
+								{resolveUiMessage(
 									editor,
 									"pen.ai.suggestion.heading",
 								)}
@@ -331,7 +331,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 								color: "#94a3b8",
 							}}
 						>
-							{resolveEditorMessage(
+							{resolveUiMessage(
 								editor,
 								"pen.ai.suggestion.applyHint",
 							)}
@@ -363,7 +363,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 								}}
 								style={SECONDARY_BUTTON_STYLE}
 							>
-								{resolveEditorMessage(
+								{resolveUiMessage(
 									editor,
 									"pen.ai.suggestion.dismiss",
 								)}
@@ -394,7 +394,7 @@ export function AISuggestionsPopover(props: AISuggestionsPopoverProps) {
 								}}
 								style={PRIMARY_BUTTON_STYLE}
 							>
-								{resolveEditorMessage(
+								{resolveUiMessage(
 									editor,
 									"pen.ai.suggestion.apply",
 								)}
@@ -461,27 +461,27 @@ function preventEditorBlur(event: React.MouseEvent<HTMLElement>) {
 function formatSuggestionKindLabel(editor: Editor, kind: string): string {
 	switch (kind) {
 		case "spelling":
-			return resolveEditorMessage(
+			return resolveUiMessage(
 				editor,
 				"pen.ai.suggestion.kind.spelling",
 			);
 		case "grammar":
-			return resolveEditorMessage(
+			return resolveUiMessage(
 				editor,
 				"pen.ai.suggestion.kind.grammar",
 			);
 		case "clarity":
-			return resolveEditorMessage(
+			return resolveUiMessage(
 				editor,
 				"pen.ai.suggestion.kind.clarity",
 			);
 		case "rephrase":
-			return resolveEditorMessage(
+			return resolveUiMessage(
 				editor,
 				"pen.ai.suggestion.kind.rephrase",
 			);
 		default:
-			return resolveEditorMessage(editor, "pen.ai.suggestion.kind.other");
+			return resolveUiMessage(editor, "pen.ai.suggestion.kind.other");
 	}
 }
 

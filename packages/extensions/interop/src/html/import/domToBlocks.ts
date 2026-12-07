@@ -1,6 +1,6 @@
 import type { DOMNode } from "./domAdapter";
 import { containsBreak, parseInlineContent, parseInlineLines } from "./inlineParser";
-import { parseSafeStyleDeclarations } from "./sanitize";
+import { parseSafeStyleDeclarations } from "./sanitizePolicy";
 import type {
   BlockImportMatch,
   HTMLImportElement,

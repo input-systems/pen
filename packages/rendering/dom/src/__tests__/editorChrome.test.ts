@@ -65,6 +65,18 @@ describe("HOST6: editor chrome stylesheet", () => {
 		expect(PEN_EDITOR_CHROME_STYLESHEET).toMatch(/min-height:\s*1em/);
 	});
 
+	it("SCALE6: the blocks host carries an editing host's line breaking at zero specificity", () => {
+		// Making the blocks host (expanded) or a field (contenteditable
+		// backend) editable must not change an inherited layout property, or
+		// every cross-block selection relays out the whole document.
+		expect(PEN_EDITOR_CHROME_STYLESHEET).toMatch(
+			/:where\(\[data-pen-editor-blocks-host\]\)\s*\{[^}]*overflow-wrap:\s*break-word/,
+		);
+		expect(PEN_EDITOR_CHROME_STYLESHEET).toMatch(
+			/:where\(\[data-pen-editor-blocks-host\]\)\s*\{[^}]*-webkit-line-break:\s*after-white-space/,
+		);
+	});
+
 	it("OV2: positions the root at zero specificity so a host rule wins", () => {
 		expect(PEN_EDITOR_CHROME_STYLESHEET).toMatch(
 			/:where\(\[data-pen-editor-root\]\)\s*\{[^}]*position:\s*relative/,

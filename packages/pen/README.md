@@ -1,6 +1,6 @@
 # `@input/pen`
 
-`@input/pen` is the batteries-included starter package: `defaultPreset()` is an `EditorPreset` that assembles the default schema and five headless extensions, and this package's `createEditor` / `createHeadlessEditor` are core's constructors with one difference — an omitted `preset` defaults to `defaultPreset()`, so a quickstart is one import and `createEditor()`. It does not render a surface or ship CSS.
+`@input/pen` is the batteries-included starter package: `defaultPreset()` is an `EditorPreset` that assembles the default schema and three headless editing extensions, `aiPreset()` adds Pen's two agent batteries on top, and this package's `createEditor` / `createHeadlessEditor` are core's constructors with one difference — an omitted `preset` defaults to `defaultPreset()`, so a quickstart is one import and `createEditor()`. It does not render a surface or ship CSS.
 
 ## What it assembles
 
@@ -8,11 +8,11 @@
 
 | Extension name        | Package                   | Option          |
 | --------------------- | ------------------------- | --------------- |
-| `tools`               | `@input/pen-tools`        | `tools`         |
-| `delta-stream`        | `@input/pen-ai/stream`    | `deltaStream`   |
 | `undo`                | `@input/pen-undo`         | `undo`          |
 | `rich-text-shortcuts` | `@input/pen-shortcuts`    | `shortcuts`     |
 | `html-clipboard`      | `@input/pen-interop/html` | `htmlClipboard` |
+
+`aiPreset()` resolves to the same stack with the agent batteries first: `tools` (`@input/pen-tools`, option `tools`) and `delta-stream` (`@input/pen-ai/stream`, option `deltaStream`), both on by default, plus the opt-in `ai-smooth-stream` (`smoothStream`). `defaultPreset()` imports none of them, so a bundle that never references `aiPreset` ships no tools, stream, Markdown, or HTML-ingest code. `defaultPreset({ tools: false, deltaStream: false })` is still accepted and changes nothing.
 
 `resolve()` also returns `schema: createDefaultSchema()` from `@input/pen-schema` — that package's default block and inline set, with unknown-block passthrough. This preset does not pass options into the factory (`createDefaultSchema()` takes none) and does not extend the registry. This package's `createEditor()` therefore installs the default blocks; core's `createEditor()` with no schema and no preset does not.
 
@@ -40,15 +40,13 @@ import { createEditor } from "@input/pen";
 const editor = createEditor();
 ```
 
-Each assembled feature can be turned off by passing the preset explicitly. `deltaStream` and `shortcuts` also accept the option objects from those packages:
+Each assembled feature can be turned off by passing the preset explicitly. `shortcuts` also accepts the option object from its package:
 
 ```ts
 import { createEditor, defaultPreset } from "@input/pen";
 
 const editor = createEditor({
   preset: defaultPreset({
-    tools: false,
-    deltaStream: false,
     undo: false,
     shortcuts: {
       onToggleLink: (editor) => {
@@ -63,14 +61,19 @@ const editor = createEditor({
 
 | Option          | Default   | Effect                                                                                                  |
 | --------------- | --------- | ------------------------------------------------------------------------------------------------------- |
-| `tools`         | on        | `false` omits `toolsExtension()`                                                                        |
-| `deltaStream`   | on        | `false` omits `deltaStreamExtension()`; an object is passed through as `DeltaStreamOptions`             |
 | `undo`          | on        | `false` omits `undoExtension()`                                                                         |
 | `shortcuts`     | on (`{}`) | `false` omits `richTextShortcutsExtension()`; an object is passed through as `RichTextShortcutsOptions` |
 | `htmlClipboard` | on        | `false` omits `htmlClipboardExtension()`                                                                |
-| `smoothStream`  | off       | `true` installs `smoothStreamExtension()`; an object is passed through as `SmoothStreamOptions`         |
 
-The public exports are `defaultPreset`, `DefaultPresetOptions`, the preset-defaulting `createEditor` and `createHeadlessEditor`, and the re-exported types `CreateEditorOptions` and `Editor`.
+`defaultPreset()` still accepts `tools: false` and `deltaStream: false` (deprecated; they change nothing). `aiPreset()` takes the options above plus three of its own:
+
+| Option         | Default | Effect                                                                                          |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `tools`        | on      | `false` omits `toolsExtension()`                                                                |
+| `deltaStream`  | on      | `false` omits `deltaStreamExtension()`; an object is passed through as `DeltaStreamOptions`     |
+| `smoothStream` | off     | `true` installs `smoothStreamExtension()`; an object is passed through as `SmoothStreamOptions` |
+
+The public exports are `defaultPreset`, `DefaultPresetOptions`, `aiPreset`, `AiPresetOptions`, the preset-defaulting `createEditor` and `createHeadlessEditor`, and the re-exported types `CreateEditorOptions` and `Editor`.
 
 ## HOST1 — client boundary
 

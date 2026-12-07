@@ -1,3 +1,4 @@
+import { textStreamExtension } from "@input/pen-core";
 import type { Editor, Extension } from "@input/pen-types";
 import { StreamingTargetImpl } from "./streamingTarget";
 import type { DocumentOp, GenerationZone } from "@input/pen-types";
@@ -15,6 +16,9 @@ export function deltaStreamExtension(options?: DeltaStreamOptions): Extension {
 	return {
 		name: "delta-stream",
 		version: "0.0.0",
+		// The streaming target writes through `editor.openTextStream`, so the
+		// delta stream carries the text stream instead of requiring it.
+		facets: textStreamExtension().facets,
 
 		activateClient: async (ctx) => {
 			editor = ctx.editor;

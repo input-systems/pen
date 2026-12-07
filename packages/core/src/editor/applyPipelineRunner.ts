@@ -4,6 +4,7 @@ import type {
 	CRDTEvent,
 	InsertBlockOp,
 	SetPropsOp,
+	SpliceTextOp,
 	StructuralOriginTag,
 } from "@input/pen-types";
 import type { DiagnosticEvent } from "@input/pen-types";
@@ -16,6 +17,8 @@ import type {
 import { validateOpProps } from "./validateOpProps";
 import { blockExists, opBlockId } from "./applySharedHelpers";
 import {
+	RootPlacementRun,
+	SkippedDefaultProps,
 	insertBlock,
 	deleteBlock,
 	moveBlock,
@@ -23,7 +26,9 @@ import {
 	tagStructuralOrigin,
 } from "./applyBlockOps";
 import {
+	formatsWithinSplice,
 	spliceText,
+	spliceTextWithFormats,
 	formatText,
 	setMeta,
 	tableOp,
@@ -308,6 +313,7 @@ export function transformOpsThroughHooks(
 			}) => entry.hook,
 		);
 	for (const hook of beforeApplyHooks) {
+		if (skipsOrigin(pipeline, hook, origin)) continue;
 		const next = runBeforeApplyHook(
 			pipeline,
 			hook,
@@ -349,6 +355,22 @@ export function transformOpsThroughHooks(
 	return transformedOps;
 }
 
+/**
+ * Whether the hook was registered with `skipOrigins` naming this apply's
+ * string origin: it is not called, so its copy of the ops is not made.
+ */
+function skipsOrigin(
+	pipeline: ApplyPipelineInternal,
+	hook: (ops: DocumentOp[], options: { origin?: OpOrigin }) => DocumentOp[],
+	origin: OpOrigin,
+): boolean {
+	if (typeof origin !== "string") return false;
+	for (const entry of pipeline._beforeApplyHooks) {
+		if (entry.hook === hook && entry.skipOrigins?.has(origin)) return true;
+	}
+	return false;
+}
+
 // a cycle maps to the same cycle in the copy so validate still rejects it
 // (OPB1) instead of the copy recursing until the stack overflows
 function snapshotPlain(
@@ -364,24 +386,34 @@ function snapshotPlain(
 	if (Array.isArray(value)) {
 		const next: unknown[] = new Array(value.length);
 		seen.set(value, next);
-		value.forEach((item, index) => {
-			next[index] = snapshotPlain(item, seen);
-		});
+		for (let index = 0; index < value.length; index += 1) {
+			next[index] = snapshotPlain(value[index], seen);
+		}
 		return next;
 	}
 	const prototype = Object.getPrototypeOf(value);
 	if (prototype !== Object.prototype && prototype !== null) {
 		return snapshotInstance(value);
 	}
-	const next: Record<string | symbol, unknown> = Object.create(prototype);
+	const next: Record<string | symbol, unknown> =
+		prototype === null ? Object.create(null) : {};
 	seen.set(value, next);
 	for (const key of Object.keys(value as object)) {
-		Object.defineProperty(next, key, {
-			value: snapshotPlain((value as Record<string, unknown>)[key], seen),
-			enumerable: true,
-			configurable: true,
-			writable: true,
-		});
+		const item = snapshotPlain((value as Record<string, unknown>)[key], seen);
+		// A plain store is several times cheaper than defineProperty, which an
+		// import's tens of thousands of ops pay per hook. A key Object.prototype
+		// holds (`__proto__`, or an accessor someone added) would run its setter
+		// instead of becoming an own key, so it keeps the define.
+		if (prototype !== null && key in Object.prototype) {
+			Object.defineProperty(next, key, {
+				value: item,
+				enumerable: true,
+				configurable: true,
+				writable: true,
+			});
+		} else {
+			next[key] = item;
+		}
 	}
 	snapshotSymbolKeys(value, next, seen);
 	return next;
@@ -417,7 +449,12 @@ function snapshotInstance(value: object): unknown {
 }
 
 function snapshotOps(ops: readonly DocumentOp[]): DocumentOp[] {
-	return ops.map((op) => snapshotPlain(op) as DocumentOp);
+	// One identity map, emptied per op: each op is still copied on its own.
+	const seen = new Map<object, unknown>();
+	return ops.map((op) => {
+		seen.clear();
+		return snapshotPlain(op, seen) as DocumentOp;
+	});
 }
 
 function runBeforeApplyHook(
@@ -523,6 +560,12 @@ function hasValidCell(cell: unknown): boolean {
 	);
 }
 
+/**
+ * Why an op is malformed, or null when it is well formed. Production
+ * artifacts return the diagnostic code instead of the prose (CH5).
+ *
+ * @diagnosticProse PEN_APPLY_004
+ */
 function malformedOpMessage(op: DocumentOp): string | null {
 	const shape: unknown = op;
 	if (!isRecord(shape) || typeof shape.type !== "string") {
@@ -703,6 +746,31 @@ function emitMalformedOpDiagnostic(
 	});
 }
 
+/**
+ * Writes the deferred root inserts outside any op's try, so a failure is
+ * reported as the run's, never blamed on the op that happened to follow it,
+ * and never escapes `apply` (runtime paths are non-fatal).
+ */
+function flushRootRun(
+	pipeline: ApplyPipelineInternal,
+	rootRun: RootPlacementRun,
+): void {
+	const count = rootRun.pendingCount;
+	try {
+		rootRun.flush();
+	} catch (error) {
+		emitPipelineDiagnostic(pipeline, {
+			code: MALFORMED_OP_CODE,
+			level: "warn",
+			source: "apply",
+			message: `apply: could not place ${count} inserted root block(s) in the block order`,
+			remediation:
+				"Report this with the ops passed to apply: a valid insert-block run failed to write.",
+			error,
+		});
+	}
+}
+
 function executeOps(
 	pipeline: ApplyPipelineInternal,
 	ops: DocumentOp[],
@@ -814,14 +882,33 @@ function executeOps(
 				if (structural) {
 					tagStructuralOrigin(pipeline, structural);
 				}
-				for (const op of validatedOps) {
+				const rootRun = new RootPlacementRun(pipeline);
+				const skippedDefaults = new SkippedDefaultProps();
+				for (let index = 0; index < validatedOps.length; index += 1) {
+					const op = validatedOps[index]!;
+					if (rootRun.flushesBefore(op)) flushRootRun(pipeline, rootRun);
 					try {
-						const affected = executeSingleOp(pipeline, op);
+						const formats = formatsWithinSplice(validatedOps, index);
+						if (
+							formats.length > 0 &&
+							spliceTextWithFormats(pipeline, op as SpliceTextOp, formats)
+						) {
+							affectedBlocks.push((op as SpliceTextOp).blockId);
+							index += formats.length;
+							continue;
+						}
+						const affected = executeSingleOp(
+							pipeline,
+							op,
+							rootRun,
+							skippedDefaults,
+						);
 						affectedBlocks.push(...affected);
 					} catch (err) {
 						emitMalformedOpDiagnostic(pipeline, op, err);
 					}
 				}
+				flushRootRun(pipeline, rootRun);
 
 				for (const blockId of affectedBlocks) {
 					pipeline._engine.markDirty(blockId);
@@ -958,8 +1045,9 @@ function emitApplyBoundary(
 }
 
 function validateOp(pipeline: ApplyPipelineInternal, op: DocumentOp): boolean {
-	const rejectedKeys = [...new Set(rejectedOwnPropKeys(op))];
-	if (rejectedKeys.length > 0) {
+	const found = rejectedOwnPropKeys(op);
+	if (found.length > 0) {
+		const rejectedKeys = [...new Set(found)];
 		emitPipelineDiagnostic(pipeline, {
 			code: "PEN_APPLY_009",
 			level: "warn",
@@ -1042,16 +1130,18 @@ function validateOp(pipeline: ApplyPipelineInternal, op: DocumentOp): boolean {
 function executeSingleOp(
 	pipeline: ApplyPipelineInternal,
 	op: DocumentOp,
+	rootRun: RootPlacementRun,
+	skippedDefaults: SkippedDefaultProps,
 ): string[] {
 	switch (op.type) {
 		case "insert-block":
-			return insertBlock(pipeline, op);
+			return insertBlock(pipeline, op, rootRun, skippedDefaults);
 		case "delete-block":
 			return deleteBlock(pipeline, op);
 		case "move-block":
 			return moveBlock(pipeline, op);
 		case "set-props":
-			return setProps(pipeline, op);
+			return setProps(pipeline, op, skippedDefaults);
 		case "splice-text":
 			return spliceText(pipeline, op);
 		case "format-text":

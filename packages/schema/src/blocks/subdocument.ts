@@ -4,10 +4,10 @@ import {
 } from "@input/pen-core";
 import { escapeHtml } from "../escapeHtml";
 
-export const subdocument = defineBlock("subdocument", {
+export const subdocument = /* @__PURE__ */ defineBlock("subdocument", {
   props: {
-    title: prop.string().default("Subdocument").describe("Nested document title"),
-    subdocumentGuid: prop
+    title: /* @__PURE__ */ prop.string().default("Subdocument").describe("Nested document title"),
+    subdocumentGuid: /* @__PURE__ */ prop
       .string()
       .optional()
       .describe("Stable Yjs guid for the nested subdocument"),

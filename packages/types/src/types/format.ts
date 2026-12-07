@@ -8,7 +8,7 @@ export const MIGRATION_LEDGER_METADATA_KEY = "penMigrations";
  * Metadata keys Pen writes. Hosts may use any other key; Pen never inspects
  * those and preserves them verbatim (DUR1, DUR4).
  */
-export const RESERVED_METADATA_KEYS = Object.freeze([
+export const RESERVED_METADATA_KEYS = /* @__PURE__ */ Object.freeze([
 	PEN_FORMAT_METADATA_KEY,
 	DOCUMENT_PROFILE_METADATA_KEY,
 	MIGRATION_LEDGER_METADATA_KEY,
@@ -32,8 +32,9 @@ export interface PenFormatStamp {
  * Absent stamps are v1-by-absence, not corrupt. `writer` is `"unknown"` until
  * a v2 session writes the real stamp.
  */
-export const IMPLICIT_V1_FORMAT_STAMP: PenFormatStamp = Object.freeze({
-	format: 1,
-	minReader: 1,
-	writer: "unknown",
-});
+export const IMPLICIT_V1_FORMAT_STAMP: PenFormatStamp =
+	/* @__PURE__ */ Object.freeze({
+		format: 1,
+		minReader: 1,
+		writer: "unknown",
+	});

@@ -34,9 +34,36 @@ const EDITOR_CHROME_STYLE_ID = "pen-editor-chrome";
  * The root rule positions the root as the overlay layer's containing block
  * (OV2) at zero specificity, so any host rule wins. Without the sheet the
  * overlay sets the same value inline on a static root.
+ *
+ * SCALE6: the chunk rule makes each chunk of top-level blocks its own paint
+ * layer, so a keystroke pre-paints and repaints its chunk rather than the
+ * document's one layer. Zero specificity, like the root rule: any host rule
+ * wins. No z-index, so no stacking context: a block's popovers still stack
+ * against the page.
+ *
+ * SCALE6: the blocks-host rule gives the document the line breaking a
+ * browser gives an editing host (`overflow-wrap: break-word`,
+ * `-webkit-line-break: after-white-space`), so making the blocks host the
+ * expanded editing host, or a field the contenteditable backend's host,
+ * changes no inherited layout property. Without it, every cross-block
+ * selection relaid out the whole document on the way in and again on the way
+ * out, and text could rewrap the moment it became editable. Zero specificity:
+ * any host rule wins.
+ *
+ * The sheet carries no CSS comments: it ships as text in every bundle, so its
+ * commentary lives here.
  */
 export const PEN_EDITOR_CHROME_STYLESHEET = `
 :where([${DATA_ATTRS.editorRoot}]) {
+	position: relative;
+}
+
+:where([${DATA_ATTRS.editorBlocksHost}]) {
+	overflow-wrap: break-word;
+	-webkit-line-break: after-white-space;
+}
+
+:where([${DATA_ATTRS.blockChunk}]) {
 	position: relative;
 }
 

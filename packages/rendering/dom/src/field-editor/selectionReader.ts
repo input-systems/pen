@@ -301,11 +301,16 @@ export function readBackProjection(
 	const actual = readNormalizedDomProposal(root, editor);
 	const active = target.ownerDocument.activeElement;
 	return {
-		equivalent: isLogicallyEquivalent(
-			actual,
-			expected,
-			buildLazyNormalPositionSnapshot(editor),
-		),
+		// A read-back that lands on the record's own points is equivalent
+		// without snapping: the normal-position snapshot is built only for a
+		// read that differs (every typed key reads back its own caret).
+		equivalent:
+			sameTextPoints(actual, expected) ||
+			isLogicallyEquivalent(
+				actual,
+				expected,
+				buildLazyNormalPositionSnapshot(editor),
+			),
 		focusOnTarget:
 			isDomNode(active) &&
 			(active === target || target.contains(active)),
@@ -929,6 +934,21 @@ const NATIVE_RANGE_KEEPING_ORIGINS: ReadonlySet<SelectionOrigin> = new Set([
 	"pointer",
 	"mapped",
 ]);
+
+/** Both text selections with the same anchor and focus points. */
+function sameTextPoints(
+	left: ReaderSelection,
+	right: ReaderSelection,
+): boolean {
+	return (
+		left?.type === "text" &&
+		right?.type === "text" &&
+		left.anchor.blockId === right.anchor.blockId &&
+		left.anchor.offset === right.anchor.offset &&
+		left.focus.blockId === right.focus.blockId &&
+		left.focus.offset === right.focus.offset
+	);
+}
 
 function toReaderSelection(state: SelectionRecordState): ReaderSelection {
 	if (state === null) {

@@ -1,3 +1,4 @@
+export { textStreamExtension } from "@input/pen-core";
 export { deltaStreamExtension } from "./deltaStreamExtension";
 export type { DeltaStreamOptions } from "./deltaStreamExtension";
 export { processStream } from "./processStream";

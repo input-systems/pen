@@ -20,8 +20,11 @@ import {
  *
  * Theme by setting the `--pen-ai-review-*` custom properties on any ancestor.
  * Do not re-implement these rule blocks: that is the drift RS4 exists to stop.
+ *
+ * Built in a pure IIFE: the interpolated vocabulary reads would otherwise
+ * keep the sheet in every bundle that imports `@input/pen-dom`, used or not.
  */
-export const PEN_REVIEW_STYLESHEET = `
+export const PEN_REVIEW_STYLESHEET: string = /* @__PURE__ */ (() => `
 .${REVIEW_SURFACE_CLASSES.suggestionInsert} {
 	color: var(${REVIEW_SURFACE_CUSTOM_PROPERTIES.insertColor}, #6d28d9);
 	background: var(${REVIEW_SURFACE_CUSTOM_PROPERTIES.insertBackground}, color-mix(in srgb, #7c3aed 12%, transparent));
@@ -72,4 +75,4 @@ export const PEN_REVIEW_STYLESHEET = `
 	text-decoration: line-through;
 	text-decoration-color: var(${REVIEW_SURFACE_CUSTOM_PROPERTIES.deleteColor}, #6b7280);
 }
-`;
+`)();

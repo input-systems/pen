@@ -9,6 +9,7 @@ import type {
 import {
 	createEditor as createBareEditor,
 	createHeadlessEditor as createBareHeadlessEditor,
+	textStreamExtension,
 } from "@input/pen-core";
 import { toolsExtension } from "@input/pen-tools";
 import { createDefaultSchema } from "@input/pen-schema";
@@ -53,24 +54,62 @@ export function createHeadlessEditor(
 	});
 }
 
-/** Switches for the extensions {@link defaultPreset} assembles. Each battery defaults on unless set to `false`; `smoothStream` is opt-in. */
+/** Switches for the editing extensions {@link defaultPreset} assembles. Each defaults on unless set to `false`. */
 export interface DefaultPresetOptions {
-	tools?: boolean;
-	deltaStream?: boolean | DeltaStreamOptions;
-	/** Opt-in paced paint of streamed text. Default off. */
-	smoothStream?: boolean | SmoothStreamOptions;
+	/**
+	 * @deprecated The document tools moved to {@link aiPreset}; `defaultPreset()`
+	 * no longer installs them. `false` is still accepted and changes nothing.
+	 */
+	tools?: false;
+	/**
+	 * @deprecated The delta stream moved to {@link aiPreset}; `defaultPreset()`
+	 * no longer installs it. `false` is still accepted and changes nothing.
+	 */
+	deltaStream?: false;
 	undo?: boolean;
 	shortcuts?: boolean | RichTextShortcutsOptions;
 	htmlClipboard?: boolean;
 }
 
-/** The batteries-included preset: the default schema plus document tools, delta stream, undo, rich-text shortcuts, and HTML clipboard. */
+/** Switches for {@link aiPreset}: the editing switches plus the AI batteries. `tools` and `deltaStream` default on; `smoothStream` is opt-in. */
+export interface AiPresetOptions
+	extends Omit<DefaultPresetOptions, "tools" | "deltaStream"> {
+	tools?: boolean;
+	deltaStream?: boolean | DeltaStreamOptions;
+	/** Opt-in paced paint of streamed text. Default off. */
+	smoothStream?: boolean | SmoothStreamOptions;
+}
+
+/**
+ * The editing preset: the default schema plus undo, rich-text shortcuts, and
+ * HTML clipboard. It imports no AI module, so a bundle that does not use
+ * {@link aiPreset} does not ship the document tools, the delta stream, or the
+ * text stream behind `editor.openTextStream` (add `textStreamExtension()` from
+ * `@input/pen-core` to stream without the AI batteries).
+ */
 export function defaultPreset(
 	options: DefaultPresetOptions = {},
 ): EditorPreset {
 	return {
 		resolve() {
-			const extensions: Extension[] = [];
+			return {
+				schema: createDefaultSchema(),
+				extensions: editingExtensions(options),
+			};
+		},
+	};
+}
+
+/**
+ * {@link defaultPreset} plus Pen's agent batteries: the text stream behind
+ * `editor.openTextStream`, document tools (`@input/pen-tools`), and the delta
+ * stream (`@input/pen-ai/stream`) that `aiExtension()` and streaming preview
+ * depend on.
+ */
+export function aiPreset(options: AiPresetOptions = {}): EditorPreset {
+	return {
+		resolve() {
+			const extensions: Extension[] = [textStreamExtension()];
 
 			if (options.tools !== false) {
 				extensions.push(toolsExtension());
@@ -92,18 +131,7 @@ export function defaultPreset(
 				);
 			}
 
-			if (options.undo !== false) {
-				extensions.push(undoExtension());
-			}
-
-			const shortcutsOptions = resolveShortcutsOptions(options.shortcuts);
-			if (shortcutsOptions) {
-				extensions.push(richTextShortcutsExtension(shortcutsOptions));
-			}
-
-			if (options.htmlClipboard !== false) {
-				extensions.push(htmlClipboardExtension());
-			}
+			extensions.push(...editingExtensions(options));
 
 			return {
 				schema: createDefaultSchema(),
@@ -113,8 +141,29 @@ export function defaultPreset(
 	};
 }
 
+function editingExtensions(
+	options: Pick<DefaultPresetOptions, "undo" | "shortcuts" | "htmlClipboard">,
+): Extension[] {
+	const extensions: Extension[] = [];
+
+	if (options.undo !== false) {
+		extensions.push(undoExtension());
+	}
+
+	const shortcutsOptions = resolveShortcutsOptions(options.shortcuts);
+	if (shortcutsOptions) {
+		extensions.push(richTextShortcutsExtension(shortcutsOptions));
+	}
+
+	if (options.htmlClipboard !== false) {
+		extensions.push(htmlClipboardExtension());
+	}
+
+	return extensions;
+}
+
 function resolveDeltaStreamOptions(
-	deltaStream: DefaultPresetOptions["deltaStream"],
+	deltaStream: AiPresetOptions["deltaStream"],
 ): DeltaStreamOptions | undefined {
 	if (deltaStream === false || deltaStream == null || deltaStream === true) {
 		return undefined;
@@ -124,7 +173,7 @@ function resolveDeltaStreamOptions(
 }
 
 function resolveSmoothStreamOptions(
-	smoothStream: DefaultPresetOptions["smoothStream"],
+	smoothStream: AiPresetOptions["smoothStream"],
 ): SmoothStreamOptions | undefined {
 	if (
 		smoothStream === false ||

@@ -20,6 +20,7 @@ import type { Facet, FacetOutput } from "./facets";
 import type {
 	DocumentOp,
 	OpOrigin,
+	OpOriginType,
 	ApplyOptions,
 	StructuredOpOrigin,
 } from "./ops";
@@ -190,10 +191,13 @@ export interface SchemaEngine {
 // ── Diagnostic Events ───────────────────────────────────────
 
 export interface DiagnosticEvent {
+	/** Stable identifier. Branch on this, not on `message`. */
 	code: string;
 	level: "warn" | "error" | "info";
 	source: string;
+	/** Human-readable description. Production artifacts (API7) carry `code` here instead (CH5). */
 	message: string;
+	/** How to fix it. Omitted by production artifacts (API7, CH5). */
 	remediation?: string;
 	op?: DocumentOp;
 	extension?: string;
@@ -338,6 +342,7 @@ export interface InlineCompletionController {
 
 // ── Editor Interface ────────────────────────────────────────
 
+/** Buffered writer `editor.openTextStream` returns; each flush is one `source: "stream"` commit (ST1). */
 export interface TextStreamWriter {
 	append(text: string, marks?: Record<string, unknown>): void;
 	splice(from: number, to: number, text: string): void;
@@ -347,6 +352,15 @@ export interface TextStreamWriter {
 	abort(): void;
 }
 
+/** Options for `onBeforeApply`: run order, and origins whose applies skip the hook. */
+export interface BeforeApplyHookOptions {
+	/** Lower runs first; default 500. */
+	priority?: number;
+	/** String origins whose applies skip this hook entirely, ops uncopied. */
+	skipOrigins?: readonly OpOriginType[];
+}
+
+/** Options for `editor.openTextStream`: the stream's origin, flush cadence, and whether normalization waits for `close()` (ST3). */
 export interface OpenTextStreamOptions {
 	origin: OpOrigin;
 	flushIntervalMs?: number;
@@ -355,15 +369,27 @@ export interface OpenTextStreamOptions {
 
 export interface Editor {
 	apply(ops: DocumentOp[], options?: ApplyOptions): void;
+	/**
+	 * Opens a streaming writer at the end of the target block (ST1–ST4). The
+	 * writer comes from `textStreamExtension()`, which `aiPreset()` and
+	 * `deltaStreamExtension()` include; without it this emits
+	 * `text-stream-unavailable` and returns a writer that drops every write
+	 * (ST10).
+	 */
 	openTextStream(
 		target: { blockId: string },
 		options: OpenTextStreamOptions,
 	): TextStreamWriter;
 	loadDocument(doc: CRDTDocument): void;
 
+	/**
+	 * Registers a hook that may rewrite every apply's ops (OPB1). `skipOrigins`
+	 * names string origins the hook ignores: for an apply with one of them the
+	 * pipeline neither calls the hook nor copies the ops for it.
+	 */
 	onBeforeApply(
 		hook: (ops: DocumentOp[], options: ApplyOptions) => DocumentOp[],
-		options?: { priority?: number },
+		options?: BeforeApplyHookOptions,
 	): Unsubscribe;
 	facet<F extends Facet<unknown, unknown>>(facet: F): FacetOutput<F>;
 	whenReady(): Promise<void>;

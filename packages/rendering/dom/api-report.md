@@ -48,6 +48,7 @@
 - resolveEditorUrl
 - resolveRegionRect
 - resolveShiftClickInlineAtomSelection
+- resolveUiMessage
 - restoreFocusReturn
 - selectInlineAtomRangeFromShiftClick
 - shouldHandleEditorKeyboardEvent
@@ -128,6 +129,7 @@
 - AttachRemoteCaretsOptions
 - BindEditorDocumentKeyDownOptions
 - BlockTextAlignment
+- CellSelectionKeyDownHandler
 - ContentGestureRegionGesture
 - ContentGestureState
 - EditorRootFocusHandlers

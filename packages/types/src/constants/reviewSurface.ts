@@ -15,7 +15,7 @@
  * through `--pen-ai-review-*` custom properties rather than adding a second
  * insert/delete taxonomy on the same span.
  */
-export const REVIEW_SURFACE_CLASSES = Object.freeze({
+export const REVIEW_SURFACE_CLASSES = /* @__PURE__ */ Object.freeze({
 	/** Inserted text in a proposed edit. */
 	suggestionInsert: "pen-suggestion-insert",
 	/** Deleted text in a proposed edit, including in-flight originals. */
@@ -35,20 +35,21 @@ export const REVIEW_SURFACE_CLASSES = Object.freeze({
  * the vocabulary stays a closed set a host can style exhaustively and the
  * contract layer stays free of runtime (API3).
  */
-export const REVIEW_SURFACE_BLOCK_SUGGESTION_CLASSES = Object.freeze({
-	"insert-block": "pen-block-suggestion-insert-block",
-	"delete-block": "pen-block-suggestion-delete-block",
-	"move-block": "pen-block-suggestion-move-block",
-	"convert-block": "pen-block-suggestion-convert-block",
-	"split-block": "pen-block-suggestion-split-block",
-	"format-text": "pen-block-suggestion-format-text",
-} as const);
+export const REVIEW_SURFACE_BLOCK_SUGGESTION_CLASSES =
+	/* @__PURE__ */ Object.freeze({
+		"insert-block": "pen-block-suggestion-insert-block",
+		"delete-block": "pen-block-suggestion-delete-block",
+		"move-block": "pen-block-suggestion-move-block",
+		"convert-block": "pen-block-suggestion-convert-block",
+		"split-block": "pen-block-suggestion-split-block",
+		"format-text": "pen-block-suggestion-format-text",
+	} as const);
 
 /**
  * The custom properties that theme the review surface. Hosts set these; they
  * do not re-implement the rule blocks the exported sheet already carries.
  */
-export const REVIEW_SURFACE_CUSTOM_PROPERTIES = Object.freeze({
+export const REVIEW_SURFACE_CUSTOM_PROPERTIES = /* @__PURE__ */ Object.freeze({
 	insertColor: "--pen-ai-review-insert-color",
 	insertBackground: "--pen-ai-review-insert-background",
 	deleteColor: "--pen-ai-review-delete-color",

@@ -14,13 +14,13 @@ const MARKDOWN_CALLOUT_TYPE_MAP: Record<string, string> = {
   error: "error",
 };
 
-export const callout = defineBlock("callout", {
+export const callout = /* @__PURE__ */ defineBlock("callout", {
   props: {
-    severity: prop
+    severity: /* @__PURE__ */ prop
       .enum(["info", "warning", "error"])
       .default("info")
       .describe("Callout severity"),
-    parentId: prop.string().optional().describe("Container parent block"),
+    parentId: /* @__PURE__ */ prop.string().optional().describe("Container parent block"),
     direction: directionProp,
   },
   content: "inline",

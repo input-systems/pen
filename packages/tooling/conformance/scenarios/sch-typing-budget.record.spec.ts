@@ -644,7 +644,7 @@ scenario(
 
 		await page
 			.locator(
-				`[data-block-id="${lastBlockId}"] [data-pen-inline-content]`,
+				`[data-block-id="${lastBlockId}"][data-pen-inline-content], [data-block-id="${lastBlockId}"] [data-pen-inline-content]`,
 			)
 			.click();
 

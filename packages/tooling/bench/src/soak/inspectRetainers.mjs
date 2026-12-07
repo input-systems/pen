@@ -11,6 +11,7 @@ import { Session } from "node:inspector/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { textStreamExtension } from "@input/pen-core";
 import {
 	createTestEditor,
 	createTwoPeerHarness,
@@ -63,6 +64,7 @@ function paragraphBlocks(count, label) {
 async function createEditor(blockCount, label) {
 	const editor = createTestEditor({
 		blocks: paragraphBlocks(blockCount, label),
+		extensions: [textStreamExtension()],
 	});
 	await editor.whenReady();
 	return editor;

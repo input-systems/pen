@@ -126,6 +126,18 @@ function snapshotTextDelta(delta: readonly YTextDeltaOp[]): YTextDelta {
 	}));
 }
 
+/**
+ * `snapshotTextDelta`'s shape for a delta `Y.Text.toDelta` has just built:
+ * its ops and attribute records are already fresh, so they are kept and
+ * only given the same keys instead of being copied a second time.
+ */
+function ownTextDelta(delta: YTextDeltaOp[]): YTextDelta {
+	for (const op of delta) {
+		if (!op.attributes) op.attributes = undefined;
+	}
+	return delta;
+}
+
 function snapshotArrayDelta(delta: readonly YArrayDeltaOp[]): YArrayDelta {
 	return delta.map((op) => ({
 		...op,
@@ -368,7 +380,7 @@ function addArrivedBlockContent(
 		const content = block?.get("content");
 		if (!(content instanceof Y.Text) || content.length === 0) continue;
 		textDeltas.set(blockId, [
-			snapshotTextDelta(content.toDelta() as YTextDeltaOp[]),
+			ownTextDelta(content.toDelta() as YTextDeltaOp[]),
 		]);
 	}
 	return absent;

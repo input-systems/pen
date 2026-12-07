@@ -10,6 +10,8 @@ import type {
 	CRDTMap,
 	CRDTArray,
 	StructuralOriginTag,
+	BlockSchema,
+	GridContentRuntime,
 } from "@input/pen-types";
 import type { SchemaEngineImpl } from "../schema/normalize";
 import {
@@ -22,7 +24,8 @@ import {
 } from "./applyPipelineContext";
 import type { EventEmitter } from "./events";
 import type { SelectionAuthorityImpl } from "./selection";
-import { TableGridExecutor } from "./tableGridExecutor";
+import { resolveGridExecutor } from "./gridRuntime";
+import type { TableGridExecutor } from "./tableGridExecutor";
 import { applyInternal, transformOpsThroughHooks } from "./applyPipelineRunner";
 import type { PipelinePhase } from "./pipelinePhases";
 
@@ -31,7 +34,7 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 	_crdtDoc: CRDTDocument;
 	readonly _adapter: CRDTAdapter;
 	readonly _registry: SchemaRegistry;
-	readonly _tableGrid: TableGridExecutor;
+	readonly _grids = new Map<GridContentRuntime, TableGridExecutor>();
 	_engine: SchemaEngineImpl;
 	readonly _emitter: EventEmitter;
 	readonly _selection: SelectionAuthorityImpl;
@@ -63,6 +66,7 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 			options: { origin?: OpOrigin },
 		) => DocumentOp[];
 		priority: number;
+		skipOrigins?: ReadonlySet<string>;
 	}> = [];
 	_finalBeforeApplyHook:
 		| ((ops: DocumentOp[], options: { origin?: OpOrigin }) => DocumentOp[])
@@ -78,6 +82,13 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 	_recordPhase: ((phase: PipelinePhase) => void) | null = null;
 	_captureSelectionBefore: (() => void) | null = null;
 	_commitDiagnostics: DiagnosticEvent[] = [];
+
+	/** API9: the grid executor the block definition names, or null. */
+	_gridFor(
+		schema: Pick<BlockSchema, "grid"> | null | undefined,
+	): TableGridExecutor | null {
+		return resolveGridExecutor(this._grids, this._adapter, schema);
+	}
 
 	get suppressObserver(): boolean {
 		return this._suppressObserver;
@@ -121,7 +132,6 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 		this._crdtDoc = crdtDoc;
 		this._adapter = adapter;
 		this._registry = registry;
-		this._tableGrid = new TableGridExecutor(adapter);
 		this._engine = engine;
 		this._emitter = emitter;
 		this._selection = selection;
@@ -148,6 +158,7 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 			options: { origin?: OpOrigin },
 		) => DocumentOp[];
 		priority: number;
+		skipOrigins?: ReadonlySet<string>;
 	}> {
 		return this._beforeApplyHooks;
 	}
@@ -158,8 +169,12 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 			options: { origin?: OpOrigin },
 		) => DocumentOp[],
 		priority: number,
+		skipOrigins?: readonly string[],
 	): () => void {
-		const entry = { hook, priority };
+		const entry =
+			skipOrigins && skipOrigins.length > 0
+				? { hook, priority, skipOrigins: new Set(skipOrigins) }
+				: { hook, priority };
 		this._beforeApplyHooks.push(entry);
 		this._beforeApplyHooks.sort((a, b) => a.priority - b.priority);
 		return () => {

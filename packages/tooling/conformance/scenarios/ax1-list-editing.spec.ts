@@ -17,7 +17,11 @@ type Item = { id: string; level: string; pos: string; size: string };
 async function groups(page: Page): Promise<Item[][]> {
 	return page.evaluate(() => {
 		const host = document.querySelector("[data-pen-editor-blocks-host]")!;
-		return [...host.children]
+		// `mountEditor` renders the root list inside `[data-pen-block-chunk]` wrappers (SCALE6).
+		const topLevel = [...host.children].flatMap((child) =>
+			child.hasAttribute("data-pen-block-chunk") ? [...child.children] : [child],
+		);
+		return topLevel
 			.filter((child) => child.hasAttribute("data-pen-list-group"))
 			.map((group) => {
 				if (group.getAttribute("role") !== "list") throw new Error("group without role=list");
@@ -210,7 +214,7 @@ scenario(
 	async (s, page) => {
 		await s.load("semantics");
 		const between = page.locator(`[data-block-id="${SEMANTICS_IDS.between}"] [data-pen-inline-content]`);
-		const target = page.locator('[data-block-id="sem-b3"] [data-pen-inline-content]');
+		const target = page.locator('[data-block-id="sem-b3"][data-pen-inline-content], [data-block-id="sem-b3"] [data-pen-inline-content]');
 		await between.click();
 		await target.click({ modifiers: ["Shift"] });
 		// The standing check after this step compares authority with the DOM (S2).

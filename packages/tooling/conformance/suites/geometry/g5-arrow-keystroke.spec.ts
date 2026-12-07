@@ -20,7 +20,7 @@ async function forceWrap(page: Page): Promise<void> {
 			return;
 		}
 		block.style.maxWidth = "40px";
-		const inline = block.querySelector("[data-pen-inline-content]");
+		const inline = (block.matches("[data-pen-inline-content]") ? block : block.querySelector("[data-pen-inline-content]"));
 		if (!(inline instanceof HTMLElement)) {
 			return;
 		}

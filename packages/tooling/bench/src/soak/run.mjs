@@ -6,6 +6,7 @@
  * assertion is post teardown-and-recreate vs the baseline sample.
  */
 import { appendFile } from "node:fs/promises";
+import { textStreamExtension } from "@input/pen-core";
 import {
 	createTestEditor,
 	createTwoPeerHarness,
@@ -99,6 +100,7 @@ function paragraphBlocks(count, label) {
 async function createEditor(blockCount, label) {
 	const editor = createTestEditor({
 		blocks: paragraphBlocks(blockCount, label),
+		extensions: [textStreamExtension()],
 	});
 	await editor.whenReady();
 	return editor;

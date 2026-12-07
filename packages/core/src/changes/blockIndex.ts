@@ -148,10 +148,10 @@ export function createBlockIndex(initial: BlockIndexSnapshot): BlockIndex {
 			return advanced;
 		},
 		listedMoreThanOnce(blockId) {
-			return (listingsOf().count.get(blockId) ?? 0) > 1;
+			return listingsOf().multi.has(blockId);
 		},
 		rootIndexOf(blockId) {
-			if (listingsOf().multiListed > 0) return current.roots.indexOf(blockId);
+			if (listingsOf().multi.size > 0) return current.roots.indexOf(blockId);
 			rootPositions ??= PositionedList.of(current.roots as string[]);
 			return rootPositions
 				? rootPositions.indexOf(blockId)
@@ -167,25 +167,37 @@ export function createBlockIndex(initial: BlockIndexSnapshot): BlockIndex {
 	};
 }
 
+/**
+ * The ids listed in more than one entry across the root order and every
+ * stored `children` array, with their entry counts. An id listed once is one
+ * `parentById` holds (each listing sets it), so the index keeps no per-id
+ * count for the common case (SCALE4). The incremental advance refuses while
+ * any id is listed twice.
+ */
 interface Listings {
-	/** Entries naming each id across the root order and every stored `children` array. */
-	readonly count: Map<string, number>;
-	/** Ids with more than one entry; the incremental advance refuses while any exists. */
-	multiListed: number;
+	readonly multi: ReadonlyMap<string, number>;
 }
 
 function countListings(snapshot: BlockIndexSnapshot): Listings {
-	const count = new Map<string, number>();
-	let multiListed = 0;
+	let entries = 0;
+	for (const children of snapshot.childrenByParentId.values()) {
+		entries += children.length;
+	}
+	// Each entry sets its id's parent, so as many entries as parents means
+	// every id is listed once, and nothing needs counting.
+	if (entries === snapshot.parentById.size) return NO_MULTI_LISTINGS;
+	const seen = new Set<string>();
+	const multi = new Map<string, number>();
 	for (const children of snapshot.childrenByParentId.values()) {
 		for (const childId of children) {
-			const next = (count.get(childId) ?? 0) + 1;
-			count.set(childId, next);
-			if (next === 2) multiListed += 1;
+			if (!seen.has(childId)) seen.add(childId);
+			else multi.set(childId, (multi.get(childId) ?? 1) + 1);
 		}
 	}
-	return { count, multiListed };
+	return { multi };
 }
+
+const NO_MULTI_LISTINGS: Listings = { multi: new Map() };
 
 type Entry = readonly [childId: string, parentId: string | null];
 
@@ -300,7 +312,7 @@ function advanceStructure(
 	named: ReadonlySet<string>,
 	rootPositions: PositionedList | null,
 ): boolean {
-	if (listings.multiListed > 0) return false;
+	if (listings.multi.size > 0) return false;
 	const removed: Entry[] = [];
 	const added: Entry[] = [];
 
@@ -335,7 +347,7 @@ function advanceStructure(
 		const next = pre
 			? applyArrayDelta(pre, arrayDelta, parentId, removed, added)
 			: null;
-		if (next) index.childrenByParentId.set(parentId, next);
+		if (next) setChildren(index, parentId, next);
 		else reread.set(parentId, new Set(["children"]));
 	}
 
@@ -357,7 +369,7 @@ function advanceStructure(
 			index.lengthById.set(blockId, readLength(block));
 		}
 		const children = readStringArray(block.get("children"));
-		index.childrenByParentId.set(blockId, children);
+		setChildren(index, blockId, children);
 		for (const childId of children) added.push([childId, blockId]);
 	}
 
@@ -365,17 +377,13 @@ function advanceStructure(
 	// block twice.
 	for (const [childId, parentId] of removed) {
 		settle.add(childId);
-		const count = listings.count.get(childId) ?? 0;
-		if (count !== 1 || index.parentById.get(childId) !== parentId) {
-			return false;
-		}
-		listings.count.delete(childId);
+		// No id is listed twice here, so a listed id is one with a parent.
+		if (index.parentById.get(childId) !== parentId) return false;
 		index.parentById.delete(childId);
 	}
 	for (const [childId, parentId] of added) {
 		settle.add(childId);
-		if (listings.count.has(childId)) return false;
-		listings.count.set(childId, 1);
+		if (index.parentById.has(childId)) return false;
 		index.parentById.set(childId, parentId);
 	}
 
@@ -383,7 +391,7 @@ function advanceStructure(
 	// nor stored leaves the index.
 	for (const blockId of settle) {
 		if (index.typeById.has(blockId)) continue;
-		if (listings.count.has(blockId)) index.lengthById.set(blockId, 0);
+		if (index.parentById.has(blockId)) index.lengthById.set(blockId, 0);
 		else index.lengthById.delete(blockId);
 	}
 	for (const blockId of named) {
@@ -392,6 +400,16 @@ function advanceStructure(
 		if (block) index.lengthById.set(blockId, readLength(block));
 	}
 	return true;
+}
+
+/** A block's children in the index; a block without any holds no entry. */
+function setChildren(
+	index: OwnedBlockIndexSnapshot,
+	blockId: string,
+	children: readonly string[],
+): void {
+	if (children.length > 0) index.childrenByParentId.set(blockId, children);
+	else index.childrenByParentId.delete(blockId);
 }
 
 function lengthAfterSplices(

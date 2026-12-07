@@ -11,25 +11,13 @@ import type {
 } from "@input/pen-types";
 
 import { deriveContentMoves, repairAnchor } from "./anchorRepair";
+import { createRejectedTextStreamWriter } from "./rejectedTextStreamWriter";
 import { createTextStreamWriter, resolveStreamOrigin } from "./textStream";
 
 export interface OpenTextStreamHost {
 	runBeforeApplyHooks(ops: DocumentOp[], origin: OpOrigin): DocumentOp[];
 	deferBlock(blockId: string): void;
 	undeferBlock(blockId: string): void;
-}
-
-function createRejectedWriter(point: Point): TextStreamWriter {
-	return {
-		get position() {
-			return point;
-		},
-		append() {},
-		splice() {},
-		flush() {},
-		close() {},
-		abort() {},
-	};
 }
 
 function blockWriteHead(editor: Editor, blockId: string): Point {
@@ -60,7 +48,9 @@ export function openEditorTextStream(
 	};
 	const afterHooks = host.runBeforeApplyHooks([streamOpen], origin);
 	if (!afterHooks.some((op) => op.type === "stream-open")) {
-		return createRejectedWriter(blockWriteHead(editor, target.blockId));
+		return createRejectedTextStreamWriter(
+			blockWriteHead(editor, target.blockId),
+		);
 	}
 
 	editor.undoManager.stopCapturing();
@@ -77,7 +67,7 @@ export function openEditorTextStream(
 			host.undeferBlock(target.blockId);
 		}
 		editor.undoManager.stopCapturing();
-		return createRejectedWriter(writeHead);
+		return createRejectedTextStreamWriter(writeHead);
 	}
 	let mintPoint: Point | null = writeHead;
 	let blockGone = false;

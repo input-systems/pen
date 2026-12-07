@@ -63,6 +63,29 @@ describe("SelectionAuthority AS1–AS5", () => {
 		editor.destroy();
 	});
 
+	it("AS1: a collapsed caret holds one assoc +1 anchor for both endpoints, and typing keeps it mapped", () => {
+		const editor = createEditor();
+		const id = editor.firstBlock()!.id;
+		editor.apply([
+			{ type: "splice-text", blockId: id, from: 0, to: 0, insert: "hello" },
+		]);
+		editor.selectText(id, 2, 2);
+		const auth = authorityOf(editor) as unknown as {
+			_fromAnchor: { assoc: number; provenance: string } | null;
+			_toAnchor: { assoc: number; provenance: string } | null;
+		};
+		expect(auth._fromAnchor).toMatchObject({ assoc: 1, provenance: "local" });
+		expect(auth._toAnchor).toBe(auth._fromAnchor);
+		editor.apply([
+			{ type: "splice-text", blockId: id, from: 0, to: 0, insert: "ab" },
+		]);
+		expect(editor.selection).toMatchObject({
+			anchor: { blockId: id, offset: 4 },
+			focus: { blockId: id, offset: 4 },
+		});
+		editor.destroy();
+	});
+
 	it("AS2: a split repairs the held tail anchor onto the destination", () => {
 		const editor = createEditor();
 		const source = editor.firstBlock()!.id;
