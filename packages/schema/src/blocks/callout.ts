@@ -4,6 +4,7 @@ import {
 	prop,
 } from "@input/pen-core";
 import { directionProp } from "../directionProp";
+import { quoteMarkdown } from "../quoteMarkdown";
 
 const CALLOUT_TYPE_PATTERN =
   /\bcallout[- ]?(info|warning|error)\b/i;
@@ -34,13 +35,13 @@ export const callout = /* @__PURE__ */ defineBlock("callout", {
   },
   serialize: {
     toMarkdown: (block) => {
-      const prefix =
+      const label =
         block.props.severity === "warning"
-          ? "> **Warning:**"
+          ? "**Warning:**"
           : block.props.severity === "error"
-            ? "> **Error:**"
-            : "> **Note:**";
-      return `${prefix} ${block.content ?? ""}`;
+            ? "**Error:**"
+            : "**Note:**";
+      return quoteMarkdown(`${label} ${block.content ?? ""}`);
     },
     fromMarkdown: (node) => {
       if (node.type !== "blockquote" || !node.children?.length) return null;

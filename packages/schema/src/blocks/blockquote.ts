@@ -3,6 +3,7 @@ import {
 	prop,
 } from "@input/pen-core";
 import { directionProp } from "../directionProp";
+import { quoteMarkdown } from "../quoteMarkdown";
 import {
   textAlignmentProp,
   textAlignmentStyle,
@@ -24,7 +25,7 @@ export const blockquote = /* @__PURE__ */ defineBlock("blockquote", {
     aliases: ["quote", "blockquote", "pullquote"],
   },
   serialize: {
-    toMarkdown: (block) => `> ${block.content ?? ""}`,
+    toMarkdown: (block) => quoteMarkdown(block.content ?? ""),
     toHTML: (block) => {
       // SEC5: alignment is serialized from a closed enum; content is serialized inline HTML.
       return `<blockquote${textAlignmentStyle(block.props.textAlignment)}>${block.content ?? ""}</blockquote>`;

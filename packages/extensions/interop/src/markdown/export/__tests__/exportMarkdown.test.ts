@@ -93,6 +93,19 @@ describe("@input/pen-interop/markdown", () => {
     editor.destroy();
   });
 
+  it.each([
+    ["blockquote", {}, "> one\n> two\n> three"],
+    ["callout", { severity: "info" }, "> **Note:** one\n> two\n> three"],
+  ])("exports every line of a %s with its quote marker", (blockType, props, expected) => {
+    const editor = editorWithBlocks([
+      { type: "insert-block", blockId: "b1", blockType, props, position: "last" },
+      { type: "splice-text", blockId: "b1", from: 0, to: 0, insert: "one\ntwo\nthree" },
+    ]);
+
+    expect(markdownExporter.export(editor)).toContain(expected);
+    editor.destroy();
+  });
+
   it("exports multiple blocks separated by double newlines", () => {
     const editor = editorWithBlocks([
       {
