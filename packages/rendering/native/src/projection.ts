@@ -107,7 +107,7 @@ export function getProjection(editor: Editor) {
 			hiddenBefore:
 				editor.documentState.preorderIndexOf(block.id) - blocks.size,
 			parentId: editor.documentState.parentOf(block.id),
-			hasChildren: block.children.length > 0,
+			hasChildren: editor.documentState.childrenOf(block.id).length > 0,
 		});
 	}
 	return { text, runs, blocks, links };

@@ -2,6 +2,10 @@
 
 Render a Pen editor in a native text view. The root entry maps text, selection, formatting and collaborator updates. The React Native entry connects it to a UIKit editor through Expo on iOS 16.4 or newer.
 
+## Benchmark
+
+After building the package, run `node benchmark.mjs` from this directory. The script measures 50 selection changes, single-character inserts and remote Yjs updates after 10 warmups at each document size. It includes snapshot serialization. UIKit layout, the Expo bridge and network latency are outside this measurement.
+
 ## Install
 
 ```sh
