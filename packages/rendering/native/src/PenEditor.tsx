@@ -80,6 +80,17 @@ export function PenEditor({
 }: PenEditorProps) {
 	const view = useRef<ViewMethods>(null);
 	const focusOnMount = useRef(autoFocus);
+	const focused = useRef(false);
+	useLayoutEffect(() => {
+		editor.internals.emit("focusWithinChange", false);
+		return () => {
+			// UIKit can remove a focused view without sending a blur (COL7).
+			if (focused.current)
+				editor.internals.emit("focusWithinChange", false);
+			focused.current = false;
+		};
+	}, [editor]);
+
 	const latestCanEdit = useRef(canEdit);
 	useLayoutEffect(() => {
 		latestCanEdit.current = canEdit;
@@ -132,10 +143,12 @@ export function PenEditor({
 					surface.rendered(nativeEvent.revision)
 				}
 				onPenFocus={() => {
+					focused.current = true;
 					editor.internals.emit("focusWithinChange", true);
 					onFocus?.();
 				}}
 				onPenBlur={() => {
+					focused.current = false;
 					editor.internals.emit("focusWithinChange", false);
 					onBlur?.();
 				}}

@@ -33,7 +33,7 @@ Project a Pen editor into one native text view. The editor owns the document, se
 - Empty blocks style their terminating newline. A final empty block has no newline, so the view uses its typing attributes at the caret.
 - Native list indentation uses Core's normalized depth (AX1), floored and capped at 10 by the projection. Headings use levels 1 through 6. An undecodable snapshot disables iOS editing and fails flush until a valid replacement frame is displayed.
 - The view displays marked text locally. It defers incoming frames until composition commits or is cancelled. A remounted view resumes from the surface's last acknowledged input sequence. The host awaits `flush()` before taking a final snapshot.
-- Undo and redo share the native input sequence with edits and selections. UIKit posts its completion notifications once the matching Pen snapshot is visible. Collaborator cursors come from the multiplayer controller facet when the extension is installed. Providers, persistence, lifecycle and the formatting toolbar belong to the host (COL5).
+- Undo and redo share the native input sequence with edits and selections. UIKit posts its completion notifications once the matching Pen snapshot is visible. Collaborator cursors come from the multiplayer controller facet when the extension is installed. The React Native binding reports focus on mount, focus changes and focused detach (COL7). Providers, persistence, lifecycle and the formatting toolbar belong to the host (COL5).
 
 ## Verification
 
