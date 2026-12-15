@@ -12,9 +12,61 @@ import {
 	splitBlock,
 	toggleMark,
 } from "..";
-import { caretOf, createCommandEditor, createCommandHarness } from "./fixture";
+import {
+	caretOf,
+	createCommandEditor,
+	createCommandHarness,
+	insertMention,
+} from "./fixture";
 
 describe("text commands", () => {
+	it("N1, D7: counts inline atoms when toggling marks on the following text", () => {
+		const editor = createCommandEditor([
+			{ id: "a", type: "paragraph", text: "hello" },
+		]);
+		const registry = createCommandHarness(editor);
+		insertMention(editor, "a", 0);
+		editor.selectText("a", 1, 2);
+		registry.dispatch(toggleMark, { mark: "bold" });
+		expect(editor.getBlock("a")?.inlineDeltas()[1]).toEqual({
+			insert: "h",
+			attributes: { bold: true },
+		});
+		registry.dispatch(toggleMark, { mark: "bold" });
+		expect(editor.getBlock("a")?.inlineDeltas().slice(1)).toEqual([
+			{ insert: "hello" },
+		]);
+		editor.destroy();
+	});
+
+	it("N1, D7: inherits marks at the caret on both sides of an inline atom", () => {
+		const editor = createCommandEditor([
+			{ id: "a", type: "paragraph", text: "Ahello" },
+		]);
+		const registry = createCommandHarness(editor);
+		insertMention(editor, "a", 1);
+		editor.selectText("a", 0, 1);
+		registry.dispatch(toggleMark, { mark: "italic" });
+		editor.selectText("a", 2, 3);
+		registry.dispatch(toggleMark, { mark: "bold" });
+		editor.selectText("a", 3, 3);
+		registry.dispatch(insertText, { text: "B" });
+		editor.selectText("a", 2, 2);
+		registry.dispatch(insertText, { text: "C" });
+		editor.selectText("a", 1, 1);
+		registry.dispatch(insertText, { text: "D" });
+		expect(editor.getBlock("a")?.inlineDeltas()).toEqual([
+			{ insert: "AD", attributes: { italic: true } },
+			expect.objectContaining({
+				insert: expect.objectContaining({ type: "mention" }),
+			}),
+			{ insert: "C" },
+			{ insert: "hB", attributes: { bold: true } },
+			{ insert: "ello" },
+		]);
+		editor.destroy();
+	});
+
 	it("F2: backspace at an emoji deletes the whole grapheme", () => {
 		const editor = createCommandEditor([
 			{ id: "a", type: "paragraph", text: "hi👋z" },

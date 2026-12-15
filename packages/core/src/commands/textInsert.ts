@@ -175,8 +175,9 @@ function hasMarkInRange(
 	}
 	let offset = 0;
 	let covered = false;
-	for (const delta of block.textDeltas()) {
-		const length = delta.insert.length;
+	for (const delta of block.inlineDeltas()) {
+		const length =
+			typeof delta.insert === "string" ? delta.insert.length : 1;
 		const segStart = offset;
 		const segEnd = offset + length;
 		offset = segEnd;
