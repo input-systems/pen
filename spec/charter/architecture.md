@@ -15,7 +15,8 @@ Pen is a headless, extension-first editor engine. The document model, mutation p
 - Schema packages define block and inline surfaces.
 - Extension packages add optional runtime behavior such as AI, search, undo, multiplayer, input rules, and interchange (`@input/pen-interop`).
 - `@input/pen-dom` owns the framework-neutral browser editing engine, including field-editor sessions, DOM selection bridging, clipboard flows, text-entry target detection, and shared document-keyboard behavior.
-- Rendering packages bind the headless runtime and DOM editing engine to framework-native component, hook, or composable systems.
+- `@input/pen-native` maps native text ranges to Pen commands. Its React Native binding connects the native surface to a UIKit text view.
+- React and Vue bind the browser engine to their components, hooks, and composables.
 - Tooling and app packages support development, testing, docs, and examples.
 
 ## Rules

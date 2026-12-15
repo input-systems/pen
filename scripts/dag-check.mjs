@@ -5,6 +5,7 @@
  * Target install DAG (arrow means "depends on"):
  *   types ← yjs ← core ← {extensions, shared, schema, transport}
  *   core ← dom ← {react, vue}
+ *   core ← native (includes the React Native entry point)
  *   the starter package ← everything it assembles
  *
  * Inverted edges fail unless listed in scripts/dag-allowlist.json with a reason.
@@ -46,6 +47,7 @@ const LAYER_RANK = {
 	core: 2,
 	feature: 3,
 	dom: 4,
+	native: 4,
 	binding: 5,
 	preset: 6,
 };
@@ -91,8 +93,8 @@ export function layerForPackageDir(relPosix) {
 		return "ignore";
 	}
 	if (slot === "rendering") {
-		if (name === "dom") {
-			return "dom";
+		if (name === "dom" || name === "native") {
+			return name;
 		}
 		if (name === "react" || name === "vue") {
 			return "binding";
