@@ -24,7 +24,7 @@
 	border: 1.5px solid rgba(255, 255, 255, 0.15);
 	border-radius: var(--radius-md);
 	background: #000;
-	color: var(--palette-b80);
+	color: #e3e4e7;
 	font-size: var(--font-size-md);
 	font-weight: 600;
 	text-decoration: none;
@@ -33,7 +33,7 @@
 }
 
 .built-by:hover {
-	color: var(--palette-b100);
+	color: #fafafa;
 	border-color: rgba(255, 255, 255, 0.2);
 }
 
