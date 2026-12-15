@@ -360,8 +360,9 @@ export function createNativeSurface(
 			const attached = detach;
 			const reviewed = lastRendered;
 			let seq: number | undefined;
-			// the frame acknowledging seq and whether it held remote commits the view had not rendered
-			let frame: { revision: number; unseen: boolean } | undefined;
+			let acknowledged: number | undefined;
+			// the view may skip the acknowledgment and draw a later frame containing a peer's edit
+			let firstUnseen: number | undefined;
 			return new Promise<boolean>((resolve, reject) => {
 				const check = () => {
 					let error: string | undefined;
@@ -373,8 +374,9 @@ export function createNativeSurface(
 					else if (!canEdit()) error = "Pen editor is read-only";
 					else if (seq === undefined || seq > ack) return;
 					else {
-						frame ??= { revision, unseen: lastRemote > reviewed };
-						if (lastRendered < frame.revision) return;
+						acknowledged ??= revision;
+						if (lastRemote > reviewed) firstUnseen ??= lastRemote;
+						if (lastRendered < acknowledged) return;
 					}
 					finish(error && new Error(error));
 				};
@@ -382,7 +384,11 @@ export function createNativeSurface(
 					clearTimeout(timeout);
 					waiters.delete(check);
 					if (error) reject(error);
-					else resolve(Boolean(frame?.unseen));
+					else
+						resolve(
+							firstUnseen !== undefined &&
+								firstUnseen <= lastRendered,
+						);
 				};
 				const timeout = setTimeout(() => {
 					finish(

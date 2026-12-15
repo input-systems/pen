@@ -175,6 +175,38 @@ describe("native flush", () => {
 		);
 	});
 
+	it.each([
+		{ drawn: "acknowledgment", unseen: false },
+		{ drawn: "first remote edit", unseen: true },
+		{ drawn: "latest remote edit", unseen: true },
+	] as const)(
+		"C3: a flush reports edits through the drawn $drawn",
+		async ({ drawn, unseen }) => {
+			const phone = await open();
+			phone.edit(0, 0, "Friday");
+			phone.render();
+			const web = await phone.peer();
+			phone.edit(6, 6, "!");
+			const local = phone.native();
+			const pending = phone.surface.flush(local.ack);
+			// let flush observe the acknowledgment before the view draws it
+			await Promise.resolve();
+			web.edit(0, 0, "On ");
+			phone.merge(web.doc);
+			const first = phone.native();
+			web.edit(0, 0, "Due ");
+			phone.merge(web.doc);
+
+			const frames = {
+				acknowledgment: local,
+				"first remote edit": first,
+				"latest remote edit": phone.native(),
+			};
+			phone.surface.rendered(frames[drawn].revision);
+			await expect(pending).resolves.toBe(unseen);
+		},
+	);
+
 	it("C3: detaching a surface cancels a flush and ignores late native edits", async () => {
 		const { editor, edit, native } = await open();
 		edit(0, 0, "Original");
