@@ -273,8 +273,9 @@ export function marksAtOffset(
 	schema: SchemaRegistry,
 ): Record<string, unknown> {
 	let current = 0;
-	for (const delta of block.textDeltas()) {
-		const length = delta.insert.length;
+	for (const delta of block.inlineDeltas()) {
+		const length =
+			typeof delta.insert === "string" ? delta.insert.length : 1;
 		const start = current;
 		const end = current + length;
 		current = end;

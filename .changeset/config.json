@@ -17,6 +17,7 @@
       "@input/pen-interop",
       "@input/pen-markdown",
       "@input/pen-multiplayer",
+      "@input/pen-native",
       "@input/pen",
       "@input/pen-react",
       "@input/pen-schema",

@@ -39,6 +39,7 @@ const CLOSED_NO_MERGE = [
 	"@input/pen-autoformat",
 	"@input/pen-markdown",
 	"@input/pen-multiplayer",
+	"@input/pen-native",
 	"@input/pen",
 	"@input/pen-react",
 	"@input/pen-schema",

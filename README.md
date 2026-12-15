@@ -16,7 +16,7 @@
 
 ## Why Pen
 
-**You own the UI.** Toolbars, slash menus, and AI panels are your markup over Pen's state. The editor field itself adopts a small chrome stylesheet by default so `createEditor()` plus `<PenEditor />` is a usable field; pass `chrome={false}` to stay unstyled. Start with one component, or compose the `Pen.*` primitives and keep every pixel.
+**You own the UI.** Toolbars, slash menus, and AI panels are your markup over Pen's state. On the web, the editor field adopts a small chrome stylesheet by default so `createEditor()` plus `<PenEditor />` is a usable field; pass `chrome={false}` to stay unstyled. Start with one component, or compose the `Pen.*` primitives and keep every pixel.
 
 **One write path.** A keystroke, a paste, an AI rewrite, and a remote peer all become `DocumentOp[]` and go through `editor.apply(ops, { origin })`. There is no second way to change a document, so undo, review, and history read one stream instead of guessing.
 
@@ -34,7 +34,7 @@ The [playground](https://pen-playground.input.so/) is a complete Pen app you can
 
 ## Quick Start
 
-Every host follows the same two steps: build an editor, then mount it. `createEditor()` from `@input/pen` comes with the batteries preset applied; the default schema, undo, formatting shortcuts, document tools, and the streaming writer. The React and Vue hooks own the editor's lifetime themselves, so they take the preset as an option instead.
+Create an editor, then mount it. On the web, `createEditor()` from `@input/pen` includes the default schema, undo, formatting shortcuts, and HTML clipboard support. Use `aiPreset()` for document tools and streaming. The React and Vue hooks own the editor's lifetime and take the preset as an option. On iOS, follow the [Expo starter](#react-native-on-ios).
 
 ### React
 
@@ -106,11 +106,15 @@ mountEditor(editor, root);
 
 `createEditor` from `@input/pen` applies `defaultPreset()` whenever you pass no `preset` of your own; explicit `preset`, `schema`, and `extensions` options pass through unchanged. The bare constructor — no schema, no extensions, `editor.undoManager` an inert stub, and Mod-Z doing nothing, silently — is `@input/pen-core`'s `createEditor`. Reach for that one when you compose every extension yourself.
 
-**Peer dependencies.** `react` and `react-dom`, or `vue`, are peers of the binding you install. `yjs` is a peer of `@input/pen-yjs`, which `@input/pen-core` depends on, so every Pen install needs it, since the document model is a Yjs document. `y-protocols` is needed only for collaboration: it is a peer of `@input/pen-multiplayer` and of the `@input/pen-yjs/awareness` subpath, and a non-collaborative install never loads it. `yjs` is a peer rather than a dependency so that exactly one copy is resolved; the adapter asserts that at document creation and fails loudly if a second copy is present. Package managers that auto-install peers will add them for you, but naming them explicitly is what pins the versions you get.
+**Peer dependencies.** Web bindings use `react` and `react-dom`, or `vue`. The iOS React Native binding uses `react`, `react-native` and `expo`. `yjs` is a peer of `@input/pen-yjs`, which `@input/pen-core` depends on, so every Pen install needs it, since the document model is a Yjs document. `y-protocols` is needed only for collaboration: it is a peer of `@input/pen-multiplayer` and of the `@input/pen-yjs/awareness` subpath, and a non-collaborative install never loads it. `yjs` is a peer rather than a dependency so that exactly one copy is resolved; the adapter asserts that at document creation and fails loudly if a second copy is present. Package managers that auto-install peers will add them for you, but naming them explicitly is what pins the versions you get.
 
 **Direct imports.** Sections below import `@input/pen-types` and `@input/pen-shortcuts` on top of a feature package each. Both arrive transitively with the starter, so the code resolves without them in your manifest, but list whatever you import directly, because a phantom dependency breaks as soon as the tree shifts underneath it.
 
 **Styling.** `PenEditor` and `mountEditor` adopt editor-field chrome by default (full-width empty field, painted placeholders, a `:focus-visible` ring). Pass `chrome={false}` for the HOST6 unstyled path: clicks still land and the first keystroke works with no CSS at all. Design tokens live in the `STYLING.md` that ships inside `@input/pen-react`.
+
+### React Native on iOS
+
+[`@input/pen-native`](packages/rendering/native/README.md) — rich text via Expo. Bring your own toolbar, storage and sync.
 
 ## The Document Model
 
@@ -297,9 +301,9 @@ This is the path for server-side generation, agent workflows, migrations, and te
 
 ## Packages
 
-Install `@input/pen` and a renderer (`createEditor()` from the starter applies the batteries preset, and `@input/pen-core` plus the default schema arrive with it), then add the rest when you need them. Everything below ships as public npm packages released from this repository, so none of it needs a credential to install, and every published package commits an `api-report.md` next to its source as the signatures of record.
+For the web, install `@input/pen` and a renderer. On iOS, start with `@input/pen-core` and `@input/pen-native`. Releases publish to public npm. Each package keeps an `api-report.md` next to its source. A checkout can include new packages ahead of their first release.
 
-This table is the whole published set. The last three rows are companions: they arrive as dependencies of the packages above them, and installed on their own they give you helpers with no editor. Name a companion in your manifest when you import from it directly, alongside the preset or core rather than instead of it; each companion's README says the same in its first sentence.
+This table lists the packages in this checkout. The last three rows are companions: they arrive as dependencies of the packages above them, and installed on their own they give you helpers with no editor. Name a companion in your manifest when you import from it directly, alongside the preset or core rather than instead of it; each companion's README says the same in its first sentence.
 
 | Package                  | What it does                                                                  |
 | ------------------------ | ----------------------------------------------------------------------------- |
@@ -310,6 +314,7 @@ This table is the whole published set. The last three rows are companions: they 
 | `@input/pen-react`       | React primitives, hooks, and renderers: the documented renderer surface       |
 | `@input/pen-vue`         | Vue bindings over the shared DOM engine                                       |
 | `@input/pen-dom`         | Framework-free DOM field-editor engine                                        |
+| `@input/pen-native`      | Native text editing, UIKit view for iOS and Expo binding for React Native     |
 | `@input/pen-ai`          | AI sessions, suggestions, autocomplete, tools, and streaming                  |
 | `@input/pen-multiplayer` | Presence, remote cursors, and remote selections                               |
 | `@input/pen-interop`     | HTML, Markdown, JSON, and XML import and export                               |

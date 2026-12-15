@@ -6,26 +6,27 @@ export function HomePage() {
 				Pen is a headless, extension-first, block-native rich text
 				editor SDK. The core runtime owns document state, selection,
 				normalization, and mutation through <code>editor.apply</code>.
-				Renderer packages bind that runtime to React, Vue, or the DOM.
+				Renderer packages bind that runtime to React, Vue, the DOM,
+				or a native iOS text view through Expo.
 			</p>
 			<p>
-				It is licensed under the MIT License. License and distribution
-				are stated in the repository root README. Packages are not on
-				the public registry: there has never been a release train, a git
-				tag, or a <code>CHANGELOG.md</code>.{" "}
-				<code>pnpm add @input/pen-*</code> 404s today.
+				Pen is MIT licensed. Find published versions on{" "}
+				<a href="https://www.npmjs.com/package/@input/pen">npm</a>{" "}
+				and release notes on{" "}
+				<a href="https://github.com/input-systems/pen/releases">GitHub</a>.
 			</p>
 
 			<h2>Getting started</h2>
 			<p>
-				Start with <code>@input/pen</code> and a host
-				binding. Mount snippets for React, Vue, and vanilla live on{" "}
+				Find examples for React, React Native on iOS, Vue, and the
+				vanilla DOM in{" "}
 				<a href="#/getting-started">Getting started</a>. Minimal apps
 				live in this repository at <code>examples/react</code>,{" "}
 				<code>examples/vue</code>, and <code>examples/vanilla</code>.
 			</p>
 			<p>
-				<code>PenEditor</code> adopts editor-field chrome by default.
+				On the web, <code>PenEditor</code> adopts editor-field chrome
+				by default.
 				Pass <code>chrome={"{false}"}</code> for the unstyled path.
 				Tokens live in the <code>STYLING.md</code> that ships
 				inside <code>@input/pen-react</code>.
@@ -58,7 +59,7 @@ export function HomePage() {
 			<ul>
 				<li>
 					<a href="#/getting-started">Getting started</a> — React,
-					Vue, and vanilla mount paths
+					React Native on iOS, Vue, and vanilla mount paths
 				</li>
 				<li>
 					<a href="#/core-concepts">Core concepts</a> — blocks, ops,{" "}

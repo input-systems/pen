@@ -283,6 +283,7 @@ export {
 export {
 	convertBlockOps,
 	isContainerBlockType,
+	marksAtOffset,
 	shouldRenderContainerChildren,
 } from "./commands/commandBlockContext";
 export { isContainerBlock } from "./schema/contentType";

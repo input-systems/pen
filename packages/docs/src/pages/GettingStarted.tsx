@@ -3,8 +3,8 @@ export function GettingStartedPage() {
 		<>
 			<h1>Getting started</h1>
 			<p>
-				Start with <code>@input/pen</code> and a host binding. The
-				starter&apos;s <code>createEditor()</code> applies{" "}
+				On the web, start with <code>@input/pen</code> and a host
+				binding. The starter&apos;s <code>createEditor()</code> applies{" "}
 				<code>defaultPreset()</code> when no <code>preset</code> is
 				passed: the default schema, bold/italic shortcuts, undo, and
 				the HTML clipboard. <code>aiPreset()</code> adds document
@@ -26,17 +26,16 @@ export function GettingStartedPage() {
 				<code>extensions</code> list yourself.
 			</p>
 			<p>
-				Packages are not on the public registry. There has never been a
-				release train, a git tag, or a <code>CHANGELOG.md</code>.{" "}
-				<code>pnpm add @input/pen-*</code> 404s today. Minimal apps live
-				in this repository at <code>examples/react</code>,{" "}
+				Minimal web apps live in this repository at{" "}
+				<code>examples/react</code>,{" "}
 				<code>examples/vue</code>, and <code>examples/vanilla</code>.
 				Each is a workspace member. Each README lists the packages and
 				peer dependencies for that host.
 			</p>
 			<p>
-				<code>PenEditor</code> and <code>mountEditor</code> adopt
-				editor-field chrome by default so an empty field is usable.
+				On the web, <code>PenEditor</code> and <code>mountEditor</code>
+				{" "}adopt editor-field chrome by default so an empty field is
+				usable.
 				Pass <code>chrome={"{false}"}</code> for the unstyled path.
 				Tokens live in the <code>STYLING.md</code> that ships inside{" "}
 				<code>@input/pen-react</code>. Vue documents what it applies in
@@ -94,6 +93,70 @@ export function App() {
   return <PenEditor editor={editor} />;
 }`}</code>
 			</pre>
+
+			<h2>React Native on iOS</h2>
+			<p>
+				<a href="https://github.com/input-systems/pen/tree/main/packages/rendering/native#install">
+					@input/pen-native setup
+				</a>{" "}
+				· Expo SDK 58 development build · React 19 · React Native 0.88
+			</p>
+			<pre>
+				<code>{`import { createHeadlessEditor } from "@input/pen-core";
+import { PenEditor } from "@input/pen-native/react-native";
+import { createDefaultSchema } from "@input/pen-schema";
+import type { Editor } from "@input/pen-types";
+import { undoExtension } from "@input/pen-undo";
+import { useEffect, useState } from "react";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1 }}>
+        <Note />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+function Note() {
+  const [editor, setEditor] = useState<Editor>();
+
+  useEffect(() => {
+    const note = createHeadlessEditor({
+      schema: createDefaultSchema(),
+      documentProfile: "structured",
+      extensions: [undoExtension()],
+    });
+    let active = true;
+    void note.whenReady().then(() => {
+      if (active) setEditor(note);
+    });
+    return () => {
+      active = false;
+      void note.destroy();
+    };
+  }, []);
+
+  if (!editor) return null;
+  return (
+    <PenEditor
+      editor={editor}
+      accessibilityLabel="Note"
+      placeholder="Write a note…"
+      style={{ height: 240 }}
+    />
+  );
+}`}</code>
+			</pre>
+			<p>
+				Use a separate editor for each document. Key the component by
+				document ID to remount it when switching notes. Before saving,
+				await <code>flush()</code> on the editor view ref. If it returns{" "}
+				<code>true</code>, let the user review the newly visible remote
+				edit. If it rejects, keep the note open.
+			</p>
 
 			<h2>Vue</h2>
 			<p>

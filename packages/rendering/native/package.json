@@ -1,0 +1,111 @@
+{
+  "name": "@input/pen-native",
+  "version": "0.6.0",
+  "description": "Pen for iOS · UIKit and Expo",
+  "license": "MIT",
+  "homepage": "https://github.com/input-systems/pen#readme",
+  "bugs": {
+    "url": "https://github.com/input-systems/pen/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/input-systems/pen.git",
+    "directory": "packages/rendering/native"
+  },
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./react-native": {
+      "import": {
+        "types": "./dist/react-native.d.ts",
+        "default": "./dist/react-native.mjs"
+      },
+      "require": {
+        "types": "./dist/react-native.d.cts",
+        "default": "./dist/react-native.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "ios/Package.swift",
+    "ios/PenApple",
+    "ios/Tests",
+    "ios/PenEditorModule.swift",
+    "ios/PenEditor.podspec",
+    "expo-module.config.json",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch --no-clean",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "rm -rf dist *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@input/pen-types": "workspace:^"
+  },
+  "peerDependencies": {
+    "@input/pen-core": "workspace:^",
+    "expo": "^58.0.0",
+    "react": "^19.0.0",
+    "react-native": "^0.88.0"
+  },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@input/pen-core": "workspace:*",
+    "@input/pen-multiplayer": "workspace:*",
+    "@input/pen-schema": "workspace:*",
+    "@input/pen-undo": "workspace:*",
+    "@input/pen-yjs": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "expo": "~58.1.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "tsup": "^9.0.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.32"
+  }
+}

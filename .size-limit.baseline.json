@@ -86,6 +86,13 @@
       "note": "Re-recorded baseline 2026-10-04 (O1, O2, O3, O4, OV3, AX1, AX3, AX6, S1, S2, FE6; W35.R1-R18, W6.R5, W6.R9, W6.R11, W3.R17, W3.R18, W3.R26). Cumulative over the closure since the 2026-10-03 record: the overlay paint plan, local and remote caret contributors and atom-side activation (72a5179a, ca541fcc, ff4235a1), focus return (b40f7792), list groups and the notifier list slice (2bbf2402), the D5 substitute states and sink routing (b9abd705), the native-range window (13f5b551) and CellSelection.text projection (cbcf34e5), net of the deleted selection authority, coordinators and echo restores (e56d8ac0) and the field-editor cleanup (11180b11). 603987 -> 670848. Byte total reproduced across two rebuilds. Previously: Re-recorded baseline 2026-10-03 (API7, SF6; W8.R6). Budgeted as the whole shipped ESM closure, not dist/index.mjs: the package is code-split into 40 .mjs files, so a change landing in a shared chunk never moved the old budget. This is a measurement change with no code movement. dist/index.mjs baseline 99033 (live 100503) \u2192 closure 603987. Byte total reproduced across two rebuilds. Previously: re-recorded 2026-09-22, AX1 keyboard focus and tab navigation, 89969 \u2192 99033."
     },
     {
+      "name": "@input/pen-native",
+      "path": "packages/rendering/native/dist/*.mjs",
+      "baselineBytes": 26936,
+      "limitBytes": 26936,
+      "note": "First baseline for the native surface and React Native binding (SF3, SF6). 19980 -> 21133: the 19980 figure predates the reviewed surface, whose sources weigh 21283 B in the same build. Re-recorded baseline 2026-12-15 (C2, I6, C3): 21107 -> 25120 for stale input mapped through paragraph splits, joins and moves, multiline paste as one commit, and a flush deadline covering the native call that reports unseen remote changes. Re-recorded baseline 2026-12-15 (AX1, C2, SF6): 25120 -> 26936 for document colors and alignment, host typography and tracking equal-text paragraph moves."
+    },
+    {
       "name": "@input/pen-interop",
       "path": "packages/extensions/interop/dist/*.mjs",
       "baselineBytes": 118975,

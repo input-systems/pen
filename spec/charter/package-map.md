@@ -12,7 +12,7 @@ Directory groups are repo navigation only; published names never carry them (SF7
 - `packages/core`: headless editor authority
 - `packages/schema`: default schema surface
 - `packages/pen`: the batteries-included starter package
-- `packages/rendering`: renderer bindings and shared DOM engine
+- `packages/rendering`: browser and native rendering engines and their bindings
 - `packages/extensions`: optional runtime features
 - `packages/crdt`: CRDT adapters
 - `packages/transport`: transports (`./direct`, `./sse`)
@@ -37,6 +37,7 @@ Directory groups are repo navigation only; published names never carry them (SF7
 - `@input/pen-undo` -> `packages/extensions/undo.md`
 - `@input/pen` -> `packages/pen.md`
 - `@input/pen-dom` -> `packages/rendering/dom.md`
+- `@input/pen-native` -> `packages/rendering/native.md`
 - `@input/pen-react` -> `packages/rendering/react.md`
 - `@input/pen-vue` -> `packages/rendering/vue.md`
 - `@input/pen-schema` -> `packages/schema.md`

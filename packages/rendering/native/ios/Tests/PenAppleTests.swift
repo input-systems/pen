@@ -1,0 +1,445 @@
+import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
+import Testing
+@testable import PenApple
+
+@Test func editsUseUTF16WithoutSplittingSurrogatePairs() {
+    let samples = ["", "aaaa", "a\n", "👍🏽", "👍🏻", "🙂", "🚀", "🧪", "\u{1F400}", "\u{1F800}", "😀\n😀",
+                   "😀a😀", "こんにちは", "é", "e\u{301}", "🇳🇱", "ab😀c", "\u{fffc}"]
+    for original in samples {
+        for updated in samples {
+            let edit = PenEdit.difference(from: original, to: updated)
+            if let edit {
+                let result = (original as NSString).replacingCharacters(in: edit.range, with: edit.text)
+                #expect(result.utf16.elementsEqual(updated.utf16))
+            } else {
+                #expect(original.utf16.elementsEqual(updated.utf16))
+            }
+        }
+    }
+}
+
+@Test func repeatedTextPreservesTheEditedRange() throws {
+    let inserted = PenEdit(range: NSRange(location: 1, length: 0), text: "a")
+    let edit = try #require(PenEdit.difference(from: "aaaa", to: "aaaaa", proposed: inserted))
+    #expect(edit.range == inserted.range)
+}
+
+@Test func autocorrectionCanReplaceTheProposedEdit() throws {
+    let space = PenEdit(range: NSRange(location: 3, length: 0), text: " ")
+    let edit = try #require(PenEdit.difference(from: "teh", to: "the ", proposed: space))
+    #expect(edit.range == NSRange(location: 1, length: 2))
+    #expect(edit.text == "he ")
+}
+
+private let frame = """
+    {
+      "text":"Hi 🌍","runs":[{"start":0,"end":5,"block":"paragraph","bold":true,"italic":false,
+      "underline":false,"strikethrough":false}],
+      "start":3,"end":5,"ack":0,"revision":7,"canUndo":true,"canRedo":false,
+      "cursors":[{"start":0,"end":2,"color":"#3166CF"}]
+    }
+    """
+
+private func snapshot() throws -> PenSnapshot {
+    try JSONDecoder().decode(PenSnapshot.self, from: Data(frame.utf8))
+}
+
+@Test func snapshotsDecodeTheSurfaceFrame() throws {
+    let state = try snapshot()
+    #expect(state.runs.first?.end == state.text.utf16.count)
+    #expect(state.runs.first?.bold == true)
+    #expect(state.runs.first?.link == nil)
+    #expect(state.cursors.first?.end == 2)
+}
+
+#if canImport(UIKit)
+private func state(_ text: String = "", revision: Int = 1, ack: Int = 0, selection: NSRange = NSRange()) -> PenSnapshot {
+    PenSnapshot(
+        text: text, runs: [], start: selection.location, end: NSMaxRange(selection), ack: ack,
+        revision: revision, canUndo: true, canRedo: true, cursors: []
+    )
+}
+
+private typealias Input = [String: Any]
+
+private extension Input {
+    var name: String { self["text"] as? String ?? self["history"] as? String ?? "selection" }
+}
+
+@MainActor @Test func inputsMatchTheSurfaceEvents() throws {
+    let view = PenTextView()
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    view.apply(state("Hi", revision: 9, selection: NSRange(location: 2, length: 0)))
+    view.textViewDidBeginEditing(view)
+    view.insertText("🌍")
+    view.flush()
+    try #require(view.undoManager).undo()
+    #expect(inputs.map { $0 as NSDictionary } == [
+        ["seq": 1, "revision": 9, "start": 2, "end": 2],
+        ["seq": 2, "revision": 9, "start": 2, "end": 2, "text": "🌍", "selectionStart": 4, "selectionEnd": 4],
+        ["seq": 3, "revision": 9, "history": "undo"]
+    ])
+}
+
+@MainActor @Test func anUndecodableFrameBlocksEditingUntilAValidFrameIsRendered() {
+    let view = PenTextView()
+    view.apply(state("old", revision: 3))
+    let style = #""bold":false,"italic":false,"underline":false,"strikethrough":false"#
+    let snapshot = """
+        {
+          "text":"One\\nTwo","runs":[{"start":0,"end":3,"block":"paragraph",\(style)},
+          {"start":4,"end":7,"block":"bulletListItem","indent":0.5,\(style)}],
+          "start":0,"end":0,"ack":0,"revision":4,"canUndo":false,"canRedo":false,"cursors":[]
+        }
+        """
+    view.apply(json: snapshot)
+    #expect(view.text == "old")
+    #expect(view.snapshotError != nil)
+    #expect(!view.isEditable)
+    view.apply(state("obsolete", revision: 2))
+    #expect(view.snapshotError != nil)
+    view.apply(json: snapshot.replacingOccurrences(of: "0.5", with: "0"))
+    #expect(view.snapshotError == nil)
+    #expect(view.isEditable)
+    #expect(view.text == "One\nTwo")
+}
+
+@MainActor @Test func emptyBlocksStyleTheirNewlinesAndTheFinalCaret() throws {
+    let view = PenTextView()
+    let flags = #""bold":false,"italic":false,"underline":false,"strikethrough":false"#
+    let json = """
+        {
+          "text":"A\\n\\n\\n","runs":[
+            {"start":0,"end":1,"block":"paragraph",\(flags)},
+            {"start":2,"end":2,"block":"bulletListItem","indent":1,\(flags)},
+            {"start":3,"end":3,"block":"paragraph","textAlignment":"right",\(flags)},
+            {"start":4,"end":4,"block":"paragraph","textAlignment":"center",\(flags)}],
+          "start":4,"end":4,"ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[],
+          "textStyle":{"listIndent":20,"paragraphSpacing":8}
+        }
+        """
+    view.apply(json: json)
+    try #require(view.text == "A\n\n\n")
+    let list = view.textStorage.attribute(.paragraphStyle, at: 2, effectiveRange: nil) as? NSParagraphStyle
+    let paragraph = view.textStorage.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? NSParagraphStyle
+    #expect(list?.firstLineHeadIndent == 40)
+    #expect(list?.headIndent == 40)
+    #expect(paragraph?.paragraphSpacing == 8)
+    #expect(paragraph?.alignment == .right)
+    #expect((view.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
+}
+
+@MainActor @Test func documentStylesOverrideHostDefaultsAndClearOnTheNextFrame() throws {
+    let view = PenTextView()
+    let styled = frame.replacingOccurrences(of: #""block":"paragraph""#, with:
+        ##""block":"paragraph","textAlignment":"center","textColor":"#cc3434ff","backgroundColor":"#ffee66""##)
+    view.apply(json: styled)
+    let storage = view.textStorage
+    let attrs = storage.attributes(at: 0, effectiveRange: nil)
+    #expect(attrs[.foregroundColor] as? UIColor == UIColor(penHex: "#cc3434"))
+    #expect(attrs[.backgroundColor] as? UIColor == UIColor(penHex: "#fe6"))
+    #expect((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
+    let themed = frame.replacingOccurrences(of: #""ack":0"#, with:
+        ##""ack":0,"textStyle":{"fontSize":25,"color":"#125","paragraphSpacing":8,"lineSpacing":3}"##)
+    view.apply(json: themed)
+    let updated = storage.attributes(at: 0, effectiveRange: nil)
+    #expect(updated[.backgroundColor] == nil)
+    #expect(updated[.foregroundColor] as? UIColor == UIColor(penHex: "#112255"))
+    #expect((updated[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacing == 8)
+    #expect((updated[.paragraphStyle] as? NSParagraphStyle)?.lineSpacing == 3)
+    let font = try #require(updated[.font] as? UIFont)
+    #expect(font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
+    view.apply(json: frame)
+    #expect(storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == .label)
+    #expect(view.selectedRange == NSRange(location: 3, length: 2))
+}
+
+private let listFrame = frame.replacingOccurrences(of: "paragraph", with: "bulletListItem")
+
+@MainActor private func marker(in view: PenTextView) throws -> CATextLayer {
+    view.layoutIfNeeded()
+    let decorations = try #require(view.layer.sublayers?.compactMap { $0 as? PenDecorations }.first)
+    return try #require(decorations.sublayers?.first as? CATextLayer)
+}
+
+@MainActor @Test("AX1: typography and markers follow the view's traits without a new snapshot")
+@available(iOS 17.0, *)
+func textAndMarkersFollowTraits() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.traitOverrides.preferredContentSizeCategory = .large
+    view.traitOverrides.userInterfaceStyle = .light
+    view.updateTraitsIfNeeded()
+    view.placeholder = "Write"
+    var rendered = [Int]()
+    view.onRendered = { rendered.append($0) }
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    let hint = try #require(view.subviews.compactMap { $0 as? UILabel }.first { $0.text == "Write" })
+
+    view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+    view.updateTraitsIfNeeded()
+    let larger = try marker(in: view)
+    let font = try #require(view.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+    #expect(larger.fontSize > original.fontSize)
+    #expect(font.pointSize == larger.fontSize)
+    #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+    #expect(hint.font.pointSize == larger.fontSize)
+
+    view.traitOverrides.userInterfaceStyle = .dark
+    view.updateTraitsIfNeeded()
+    let dark = try marker(in: view)
+    #expect(dark.foregroundColor != original.foregroundColor)
+    #expect(dark.foregroundColor == UIColor.secondaryLabel.resolvedColor(with: view.traitCollection).cgColor)
+    #expect(view.selectedRange == NSRange(location: 3, length: 2))
+    #expect(view.flush() == 0)
+    #expect(rendered == [7])
+}
+
+@MainActor @Test("C2: a size change leaves marked text and pending input alone until acknowledgment")
+@available(iOS 17.0, *)
+func textSizeChangesDuringComposition() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.traitOverrides.preferredContentSizeCategory = .large
+    view.updateTraitsIfNeeded()
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    view.setMarkedText("日本", selectedRange: NSRange(location: 2, length: 0))
+    view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+    view.updateTraitsIfNeeded()
+    let composing = try marker(in: view)
+    #expect(view.markedTextRange != nil)
+    #expect(composing === original)
+    #expect(view.flush() == 1)
+    let pending = try marker(in: view)
+    #expect(pending === original)
+    #expect(view.text == "Hi 日本")
+
+    let accepted = listFrame.replacingOccurrences(of: "🌍", with: "日本")
+        .replacingOccurrences(of: #""ack":0"#, with: #""ack":1"#)
+    view.apply(json: accepted)
+    let updated = try marker(in: view)
+    #expect(updated.fontSize > original.fontSize)
+    #expect(view.flush() == 1)
+}
+
+@MainActor @Test func selectionChangesKeepMarkerLayersUntilPeerCursorsMove() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    let selected = listFrame.replacingOccurrences(of: #""start":3"#, with: #""start":1"#)
+    view.apply(json: selected)
+    let unchanged = try marker(in: view)
+    #expect(view.selectedRange.location == 1)
+    #expect(unchanged === original)
+    view.apply(json: selected.replacingOccurrences(of: #""end":2"#, with: #""end":1"#))
+    let changed = try marker(in: view)
+    #expect(changed !== unchanged)
+}
+
+@MainActor @Test func staleSnapshotsCannotOverwriteLocalInput() throws {
+    let view = PenTextView()
+    let state = try snapshot()
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    view.apply(state)
+    #expect(view.selectedRange == NSRange(location: 3, length: 2))
+    let font = try #require(view.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+    #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+    view.insertText("Pen")
+    #expect(view.flush() > 0)
+    view.apply(state)
+    #expect(view.text == "Hi Pen")
+    #expect(inputs.map(\.name) == ["Pen"])
+}
+
+@MainActor @Test(arguments: [
+    ("に", "日本"), ("ni", "你好"), ("ㅎ", "한글"), ("ال", "العربية"), ("e", "e\u{301}cole"), ("न", "नमस्ते")
+])
+func markedTextDefersRemoteEditsUntilFlush(_ composing: String, _ candidate: String) throws {
+    let view = PenTextView()
+    var inputs = [Input]()
+    var rendered = [Int]()
+    view.onInput = { inputs.append($0) }
+    view.onRendered = { rendered.append($0) }
+    view.apply(state("Hi 🌍", selection: NSRange(location: 3, length: 2)))
+    view.setMarkedText(composing, selectedRange: NSRange(location: composing.utf16.count, length: 0))
+    try #require(view.markedTextRange != nil)
+    view.apply(state("Web Hi 🌍", revision: 2, selection: NSRange(location: 7, length: 2)))
+    #expect(view.text == "Hi " + composing)
+    #expect(inputs.isEmpty)
+    #expect(rendered == [1])
+    view.setMarkedText(candidate, selectedRange: NSRange(location: candidate.utf16.count, length: 0))
+    let sequence = view.flush()
+    #expect(view.markedTextRange == nil)
+    #expect(sequence == 1)
+    let edit = try #require(inputs.first)
+    #expect(edit["start"] as? Int == 3)
+    #expect(edit["end"] as? Int == 5)
+    #expect((edit["text"] as? String)?.utf16.elementsEqual(candidate.utf16) == true)
+    #expect(edit["revision"] as? Int == 1)
+    #expect(view.text == "Hi " + candidate)
+    let caret = NSRange(location: 7 + candidate.utf16.count, length: 0)
+    view.apply(state("Web Hi " + candidate, revision: 3, ack: sequence, selection: caret))
+    #expect(view.text == "Web Hi " + candidate)
+    #expect(view.selectedRange == caret)
+    #expect(rendered == [1, 3])
+    #expect(view.flush() == sequence)
+    #expect(inputs.count == 1)
+}
+
+@MainActor @Test func undoAndRedoRequestPenHistory() throws {
+    let view = PenTextView()
+    view.apply(state("Original"))
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    let history = try #require(view.undoManager)
+    #expect(history.canUndo)
+    #expect(history.canRedo)
+    history.undo()
+    history.redo()
+    #expect(inputs.map(\.name) == ["undo", "redo"])
+    #expect(view.text == "Original")
+}
+
+@MainActor @Test func undoCommitsMarkedTextBeforeRequestingHistory() throws {
+    let view = PenTextView()
+    view.apply(try snapshot())
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    let history = try #require(view.undoManager)
+    history.redo()
+    #expect(inputs.isEmpty)
+    view.setMarkedText("日", selectedRange: NSRange(location: 1, length: 0))
+    history.undo()
+    #expect(view.markedTextRange == nil)
+    #expect(inputs.map(\.name) == ["日", "undo"])
+}
+
+@MainActor @Test func cancelledCompositionRestoresOnlyTheLatestRemoteState() throws {
+    let view = PenTextView()
+    view.apply(state())
+    view.setMarkedText("あ", selectedRange: NSRange(location: 1, length: 0))
+    try #require(view.markedTextRange != nil)
+    view.apply(state("newer", revision: 3))
+    view.apply(state("older", revision: 2))
+    view.setMarkedText("", selectedRange: NSRange())
+    #expect(view.flush() == 0)
+    #expect(view.text == "newer")
+}
+
+@MainActor @Test("C2: cancelling marked text cannot recover from a malformed frame with older content")
+func cancelledCompositionKeepsSnapshotError() throws {
+    let view = PenTextView()
+    view.apply(state())
+    view.setMarkedText("あ", selectedRange: NSRange(location: 1, length: 0))
+    try #require(view.markedTextRange != nil)
+    view.apply(state("deferred", revision: 3))
+    view.apply(json: "{")
+    view.setMarkedText("", selectedRange: NSRange())
+    view.flush()
+    #expect(view.snapshotError != nil)
+    #expect(!view.isEditable)
+    view.apply(state("older", revision: 2, ack: view.flush()))
+    #expect(view.snapshotError != nil)
+    view.apply(state("recovered", revision: 4, ack: view.flush()))
+    #expect(view.text == "recovered")
+    #expect(view.snapshotError == nil)
+    #expect(view.isEditable)
+}
+
+@MainActor @Test func reattachedSurfaceContinuesTheCommittedSequence() {
+    let view = PenTextView()
+    view.apply(state("text", revision: 14, ack: 9))
+    view.insertText("new ")
+    #expect(view.flush() == 10)
+    view.apply(state("outdated", revision: 15, ack: 9))
+    #expect(view.text == "new text")
+}
+
+@MainActor @Test func remoteSelectionIsProjectedWithoutBecomingALocalEdit() {
+    let view = PenTextView()
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    view.apply(state("ship Friday", selection: NSRange(location: 5, length: 6)))
+    let shifted = NSRange(location: 9, length: 6)
+    view.apply(state("now ship Friday", revision: 2, selection: shifted))
+    #expect(view.selectedRange == shifted)
+    #expect(view.flush() == 0)
+    #expect(inputs.isEmpty)
+}
+
+@MainActor @Test("A5: A remote prefix shifts the caret and preserves native text annotations")
+func remotePrefixPreservesNativeAttributes() {
+    let view = PenTextView()
+    view.apply(state("ship teh", selection: NSRange(location: 8, length: 0)))
+    let annotation = NSAttributedString.Key("PenAppleTests.Transient")
+    view.textStorage.addAttribute(annotation, value: "candidate", range: NSRange(location: 5, length: 3))
+    view.apply(state("now ship teh", revision: 2, selection: NSRange(location: 12, length: 0)))
+    #expect(view.selectedRange == NSRange(location: 12, length: 0))
+    #expect(view.textStorage.attribute(annotation, at: 9, effectiveRange: nil) as? String == "candidate")
+    #expect(view.flush() == 0)
+}
+
+@MainActor @Test("Native history: UIKit sees new history only after Pen acknowledges the command")
+func historyAvailabilityFollowsTheAcceptedSnapshot() throws {
+    let view = PenTextView()
+    let initial = try snapshot()
+    view.apply(initial)
+    let history = try #require(view.undoManager)
+    var request: Input?
+    view.onInput = { request = $0 }
+    let changes = HistoryObserver()
+    NotificationCenter.default.addObserver(changes, selector: #selector(HistoryObserver.didUndo),
+                                          name: .NSUndoManagerDidUndoChange, object: history)
+    defer { NotificationCenter.default.removeObserver(changes) }
+    history.undo()
+    let seq = try #require(request?["seq"] as? Int)
+    #expect(request?.name == "undo")
+    #expect(request?["revision"] as? Int == initial.revision)
+    #expect(seq == 1)
+    #expect(view.flush() == seq)
+    view.apply(initial)
+    #expect(changes.canRedo.isEmpty)
+    let result = PenSnapshot(
+        text: initial.text, runs: initial.runs, start: initial.start, end: initial.end,
+        ack: seq, revision: initial.revision + 1, canUndo: false, canRedo: true, cursors: initial.cursors
+    )
+    view.apply(result)
+    view.apply(result)
+    #expect(changes.canRedo == [true])
+    #expect(!history.canUndo)
+    #expect(history.canRedo)
+    #expect(view.text == initial.text)
+}
+
+@MainActor private final class HistoryObserver: NSObject {
+    var canRedo = [Bool]()
+    @objc func didUndo(_ event: Notification) {
+        if let history = event.object as? UndoManager { canRedo.append(history.canRedo) }
+    }
+}
+
+@MainActor @Test func correctionsPublishTheCommittedTextAndSelection() throws {
+    let view = PenTextView()
+    var inputs = [Input]()
+    view.onInput = { inputs.append($0) }
+    view.apply(state("teh", selection: NSRange(location: 3, length: 0)))
+    let proposed = NSRange(location: 3, length: 0)
+    _ = view.textView(view, shouldChangeTextIn: proposed, replacementText: " ")
+    view.textStorage.replaceCharacters(in: NSRange(location: 0, length: 3), with: "the ")
+    view.selectedRange = NSRange(location: 4, length: 0)
+    view.textViewDidChange(view)
+    view.flush()
+    let input = try #require(inputs.first)
+    let start = try #require(input["start"] as? Int), end = try #require(input["end"] as? Int)
+    let range = NSRange(location: start, length: end - start)
+    #expect(("teh" as NSString).replacingCharacters(in: range, with: input.name) == "the ")
+    #expect(input["selectionStart"] as? Int == 4)
+    #expect(input["selectionEnd"] as? Int == 4)
+    #expect(inputs.count == 1)
+}
+#endif

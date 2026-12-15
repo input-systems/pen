@@ -95,6 +95,7 @@
 - isPseudoLocaleText
 - keyBindingPriorityToPrecedence
 - mapOffsetThroughSplices
+- marksAtOffset
 - mergeDecorationSets
 - mergeSchemas
 - nextGraphemeBoundary
