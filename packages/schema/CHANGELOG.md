@@ -1,5 +1,17 @@
 # @input/pen-schema
 
+## 0.6.1
+
+### Patch Changes
+
+- 36d8242: Markdown export of `blockquote` and `callout` now puts `> ` before every line, so text after a line break stays in the quote.
+
+  Breaking: no
+
+- Updated dependencies [32ca84c]
+  - @input/pen-core@0.6.1
+  - @input/pen-types@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes
