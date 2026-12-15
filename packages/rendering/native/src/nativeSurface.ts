@@ -66,6 +66,8 @@ export function createNativeSurface(
 	editor: Editor,
 	canEdit: () => boolean = () => true,
 ) {
+	// ranges, history and collaborators belong to the mounted document
+	const scope = editor.documentScope;
 	const registry = getCommandRegistry(editor);
 	if (!registry) throw new Error("Missing Pen command registry");
 	const dispatch = registry.dispatch.bind(registry);
@@ -76,12 +78,14 @@ export function createNativeSurface(
 	const waiters = new Set<() => void>();
 	let detach: (() => void) | null = null;
 	let typing: TypingMarks = {};
-	// the last published frame, last processed input, last rendered, first corrected and last remote frames
+	// track rendered and corrected frames separately from the input sequence
 	let revision = 0;
 	let ack = 0;
 	let lastRendered = -1;
 	let lastRejected = -1;
 	let lastRemote = -1;
+	// an ambiguous edit makes later offsets unreliable until the correction is visible
+	let unmappedUntil = -1;
 	let projection = getProjection(editor);
 	let snapshot = getSnapshot();
 	// the input being applied publishes one frame, together with its acknowledgment
@@ -112,6 +116,7 @@ export function createNativeSurface(
 
 	function publish() {
 		if (receiving) return;
+		if (editor.documentScope !== scope) return settle();
 		revision++;
 		snapshot = getSnapshot(snapshot.format);
 		for (const listener of listeners) listener();
@@ -125,6 +130,7 @@ export function createNativeSurface(
 	function refresh(summary?: ChangeSummary) {
 		// a native replacement is already on screen, and replace records any correction itself
 		if (receiving && "text" in receiving) return;
+		if (editor.documentScope !== scope) return settle();
 		const next = getProjection(editor);
 		changes.record(revision + 1, projection, next, summary);
 		projection = next;
@@ -137,6 +143,7 @@ export function createNativeSurface(
 			refresh(event.summary);
 		});
 		const offSelection = editor.onSelectionChange(({ origin }) => {
+			if (editor.documentScope !== scope) return settle();
 			// typing and remote edits carry the caret, a new selection starts a new typing group
 			if (
 				origin === "pointer" ||
@@ -169,7 +176,7 @@ export function createNativeSurface(
 	function insert(anchor: Point, focus: Point, text: string) {
 		editor.selectTextRange(anchor, focus, { origin: "keyboard" });
 		const marks = getInsertMarks(editor, typing);
-		const [first = "", ...lines] = text.split(/\r\n?|\n/);
+		const [first = "", ...lines] = text.split("\n");
 		const last = lines.pop();
 		if (last === undefined) return dispatch(insertText, { text, marks });
 		// only a lone newline is Enter, with rules such as leaving an empty list item (I6)
@@ -246,19 +253,20 @@ export function createNativeSurface(
 		let expected = projection.text;
 		// resolve every range before editing; they come right to left so earlier offsets stay valid
 		const { edits, ambiguous } = changes.mapEdit(edit, edit.text.length);
+		if (ambiguous) {
+			unmappedUntil = revision + 1;
+			return false;
+		}
 		const ranges = edits.map(({ from, to, insertLength }) => {
-			const text = insertLength ? edit.text : "";
+			const text = insertLength
+				? changes.normalizeLineBreaks(revision + 1, from, edit.text)
+				: "";
 			expected = expected.slice(0, from) + text + expected.slice(to);
 			const points = toPenRange(projection, { start: from, end: to });
 			return points && { ...points, text };
 		});
 		let accepted = false;
-		// text another writer moved to an unknown place cannot take the edit, the view gets a correction instead
-		if (
-			!ambiguous &&
-			canEdit() &&
-			ranges.every((range) => range !== null)
-		) {
+		if (canEdit() && ranges.every((range) => range !== null)) {
 			accepted = ranges.every(({ anchor, focus, text }) =>
 				insert(anchor, focus, text),
 			);
@@ -291,10 +299,12 @@ export function createNativeSurface(
 
 	function receive(input: NativeInput) {
 		if (!detach || input.seq <= ack) return;
+		if (editor.documentScope !== scope) return settle();
 		rendered(input.revision);
 		receiving = input;
 		let accepted = false;
 		try {
+			if ("start" in input && input.revision < unmappedUntil) return;
 			if ("text" in input) accepted = replace(input);
 			else if ("history" in input) {
 				if (!canEdit()) return;
@@ -318,7 +328,7 @@ export function createNativeSurface(
 	}
 
 	function format(key: PenFormat | "link", value?: { href: string } | null) {
-		if (!detach || !canEdit()) return;
+		if (!detach || editor.documentScope !== scope || !canEdit()) return;
 		const { native, format: state } = snapshot;
 		if (!editor.selection) select(native, "pointer");
 		if (
@@ -368,6 +378,9 @@ export function createNativeSurface(
 					let error: string | undefined;
 					if (!attached || attached !== detach)
 						error = "Cannot flush a detached Pen editor";
+					else if (editor.documentScope !== scope)
+						error =
+							"The Pen document changed. Remount the editor before saving.";
 					else if (lastRejected > reviewed)
 						error =
 							"Pen rejected a native edit. Review the corrected document.";

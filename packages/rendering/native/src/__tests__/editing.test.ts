@@ -91,6 +91,43 @@ describe("native editing", () => {
 		expect(editor.firstBlock()?.type).toBe("bulletListItem");
 	});
 
+	it.each(["\r\n", "\r"])(
+		"N1: keeps the caret and following keystroke after a paste with %j separators",
+		async (separator) => {
+			const { edit, native, render, surface } = await open();
+			const { revision } = native();
+			const text = "one" + separator + "two";
+			edit(0, 0, text, revision);
+			expect(native()).toMatchObject({
+				text: "one\ntwo",
+				start: 7,
+				end: 7,
+			});
+			edit(text.length, text.length, "!", revision);
+			expect(native()).toMatchObject({
+				text: "one\ntwo!",
+				start: 8,
+				end: 8,
+			});
+			const pending = surface.flush(native().ack);
+			render();
+			await expect(pending).resolves.toBe(false);
+		},
+	);
+
+	it("N1: maps a stale range within pasted lines across each CRLF", async () => {
+		const { edit, native } = await open();
+		edit(0, 0, "[]");
+		const { revision } = native();
+		edit(1, 1, "a\r\n🌊b\r\nc", revision);
+		edit(6, 7, "!", revision);
+		expect(native()).toMatchObject({
+			text: "[a\n🌊!\nc]",
+			start: 6,
+			end: 6,
+		});
+	});
+
 	it("N1: replaces a selection across paragraphs with multiline text in one change", async () => {
 		const { native, edit, editor } = await open();
 		edit(0, 0, "One\nTwo\nThree");

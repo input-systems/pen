@@ -150,6 +150,19 @@ function getSplices(
 	return splices;
 }
 
+// the core clamp stops at a deletion's end, before any new block inserted at that offset
+function mapOffset(splices: TextSplice[], offset: number, assoc: -1 | 1) {
+	const mapped = mapOffsetThroughSplices(splices, offset, assoc);
+	if (assoc === 1 && splices.length > 1) {
+		const next = splices.find(
+			(splice, index) =>
+				splice.from === offset && splices[index - 1]?.to === offset,
+		);
+		if (next) return mapped + next.insertLength;
+	}
+	return mapped;
+}
+
 // split a stale replacement around text another writer inserted meanwhile
 function rebase(
 	edits: TextSplice[],
@@ -159,18 +172,18 @@ function rebase(
 	const mapped: TextSplice[] = [];
 	const remove = (from: number, to: number) => {
 		mapped.push({
-			from: mapOffsetThroughSplices(concurrent, from, 1),
-			to: mapOffsetThroughSplices(concurrent, to, -1),
+			from: mapOffset(concurrent, from, 1),
+			to: mapOffset(concurrent, to, -1),
 			insertLength: 0,
 		});
 	};
 	for (const edit of edits) {
 		let start = edit.from;
-		let insertion = mapOffsetThroughSplices(concurrent, start, priority);
+		let insertion = mapOffset(concurrent, start, priority);
 		for (const splice of concurrent) {
 			if (splice.to <= start) continue;
 			if (splice.from < edit.from)
-				insertion = mapOffsetThroughSplices(concurrent, splice.from, 1);
+				insertion = mapOffset(concurrent, splice.from, 1);
 			if (splice.from >= edit.to) break;
 			if (start < splice.from) remove(start, splice.from);
 			start = splice.to;
@@ -215,6 +228,29 @@ export class PendingChanges {
 		});
 	}
 
+	// record each CRLF separately since native ranges count both units until the next render
+	normalizeLineBreaks(revision: number, start: number, text: string) {
+		if (!text.includes("\r")) return text;
+		const splices: TextSplice[] = [];
+		const normalized = text.replace(
+			/\r\n?/g,
+			(separator, index: number) => {
+				if (separator.length === 2) {
+					const from = start + index;
+					splices.push({ from, to: from + 1, insertLength: 0 });
+				}
+				return "\n";
+			},
+		);
+		if (splices.length)
+			this.pending.push({
+				revision,
+				plan: () => splices,
+				structural: false,
+			});
+		return normalized;
+	}
+
 	rendered(revision: number) {
 		this.pending = this.pending.filter(
 			(change) => change.revision > revision,
@@ -226,12 +262,12 @@ export class PendingChanges {
 		for (const change of this.pending) {
 			const { typingEnd } = change;
 			const splices = change.splices ?? change.plan({ start, end });
-			start = mapOffsetThroughSplices(
+			start = mapOffset(
 				splices,
 				start,
 				start === typingEnd && start === end ? -1 : 1,
 			);
-			end = Math.max(start, mapOffsetThroughSplices(splices, end, -1));
+			end = Math.max(start, mapOffset(splices, end, -1));
 		}
 		return { start, end };
 	}

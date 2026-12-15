@@ -361,6 +361,60 @@ describe("native collaboration", () => {
 		expect(web.native().text).toBe(phone.native().text);
 	});
 
+	it.each([
+		[3, "ABC", "\nDEFx"],
+		[6, "ABC\nDEFx", ""],
+	] as const)(
+		"C2: keeps typing together at offset %i on an edge of text a peer split and changed",
+		async (offset, before, after) => {
+			const phone = await open();
+			phone.edit(0, 0, "ABCDEF");
+			const { revision } = phone.native();
+			const web = await phone.peer();
+			web.edit(3, 3, "\n");
+			web.edit(7, 7, "x");
+			phone.merge(web.doc);
+			phone.edit(offset, offset, "!", revision);
+			expect(phone.native()).toMatchObject({
+				text: before + "!" + after,
+				start: before.length + 1,
+				end: before.length + 1,
+			});
+			phone.edit(offset + 1, offset + 1, "?", revision);
+			expect(phone.native()).toMatchObject({
+				text: before + "!?" + after,
+				start: before.length + 2,
+				end: before.length + 2,
+			});
+			web.merge(phone.doc);
+			expect(web.native().text).toBe(phone.native().text);
+		},
+	);
+
+	it("C2: refuses continued typing inside an ambiguous split until the view displays the correction", async () => {
+		const phone = await open();
+		phone.edit(0, 0, "ABCDEF");
+		phone.render();
+		const { revision, ack } = phone.native();
+		const web = await phone.peer();
+		web.edit(3, 3, "\n");
+		web.edit(7, 7, "x");
+		phone.merge(web.doc);
+
+		phone.edit(4, 4, "!", revision);
+		phone.edit(5, 5, "?", revision);
+		expect(phone.native()).toMatchObject({
+			text: "ABC\nDEFx",
+			ack: ack + 2,
+		});
+		await expect(phone.surface.flush(ack + 2)).rejects.toThrow(/rejected/);
+		phone.render();
+		phone.edit(5, 5, "?");
+		phone.render();
+		await phone.surface.flush(ack + 3);
+		expect(phone.native().text).toBe("ABC\nD?EFx");
+	});
+
 	it("C2: refuses a stale edit in text another writer moved to an unknown place", async () => {
 		const phone = await open();
 		phone.edit(0, 0, "ABCDEF");

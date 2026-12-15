@@ -9,6 +9,30 @@ import { createNativeSurface } from "../nativeSurface";
 import { insertDivider, open } from "./surface.testHelpers";
 
 describe("native flush", () => {
+	it("C2: never applies queued input or completes a save against a replacement document", async () => {
+		const phone = await open();
+		phone.edit(0, 0, "first");
+		phone.render();
+		const replacement = await phone.peer();
+		replacement.edit(0, 5, "replacement");
+		const pending = phone.surface.flush(2);
+		phone.editor.loadDocument(replacement.editor.documentScope.doc);
+		await phone.editor.whenReady();
+
+		phone.select(0, 5);
+		phone.surface.toggleFormat("bold");
+		phone.edit(0, 5, "stale");
+		phone.render();
+		await expect(pending).rejects.toThrow(/document/i);
+		await expect(phone.surface.flush(phone.native().ack)).rejects.toThrow(
+			/document/i,
+		);
+
+		const fresh = createNativeSurface(phone.editor);
+		expect(fresh.getSnapshot().native.text).toBe("replacement");
+		expect(fresh.getSnapshot().native.runs[0]?.bold).toBe(false);
+	});
+
 	it("N2: rejects both pending and immediate flushes until the corrected frame is visible", async () => {
 		const { editor, edit, native, surface, render } = await open();
 		edit(0, 0, "PRIVATE\nDRAFT");
