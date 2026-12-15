@@ -1,5 +1,20 @@
 # @input/pen
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [32ca84c]
+- Updated dependencies [36d8242]
+  - @input/pen-core@0.6.1
+  - @input/pen-schema@0.6.1
+  - @input/pen-shortcuts@0.6.1
+  - @input/pen-tools@0.6.1
+  - @input/pen-undo@0.6.1
+  - @input/pen-ai@0.6.1
+  - @input/pen-interop@0.6.1
+  - @input/pen-types@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes

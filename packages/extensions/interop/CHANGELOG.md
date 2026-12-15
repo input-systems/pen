@@ -1,5 +1,15 @@
 # @input/pen-interop
 
+## 0.6.1
+
+### Patch Changes
+
+- Updated dependencies [32ca84c]
+  - @input/pen-core@0.6.1
+  - @input/pen-ingest@0.6.1
+  - @input/pen-markdown@0.6.1
+  - @input/pen-types@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @input/pen-assets
 
+## 0.6.1
+
+### Patch Changes
+
+- @input/pen-types@0.6.1
+
 ## 0.6.0
 
 ### Patch Changes
