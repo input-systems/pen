@@ -37,4 +37,4 @@ Project a Pen editor into one native text view. The editor owns the document, se
 
 ## Verification
 
-Run the native surface tests with Vitest; they sit in `src/__tests__` by behavior. The iOS tests under `ios/Tests` exercise PenApple with Swift Testing. A physical iPhone requires an app-hosted test target.
+Run the native surface tests with Vitest; they sit in `src/__tests__` by behavior. CI runs `xcodebuild test -scheme PenApple` on an iPhone simulator for changes under `ios/`. These Swift Testing tests cover UIKit. The Expo adapter requires a separate app build. A physical iPhone requires an app-hosted test target.
