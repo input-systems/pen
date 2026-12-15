@@ -1,0 +1,400 @@
+import {
+	buildSplitBlockRecipe,
+	getCommandRegistry,
+	historyRedo,
+	historyUndo,
+	insertText,
+	isCollapsed,
+	spliceDeleteOp,
+	spliceInsertOp,
+	splitBlock,
+	toggleMark,
+} from "@input/pen-core";
+import {
+	generateId,
+	type ChangeSummary,
+	type DocumentOp,
+	type Editor,
+	type Point,
+} from "@input/pen-types";
+
+import {
+	getFormatState,
+	getInsertMarks,
+	getLinkRange,
+	isBlockFormat,
+	toggleBlockFormat,
+	type PenFormat,
+	type PenFormatState,
+	type TypingMarks,
+} from "./formatting";
+import { PendingChanges } from "./pendingChanges";
+import {
+	getCursors,
+	getPeerSource,
+	getProjection,
+	getSelection,
+	toPenRange,
+	type NativeRange,
+} from "./projection";
+
+/** The selection in UTF-16 offsets, its input sequence and the last revision shown by the view. */
+export interface NativeSelection extends NativeRange {
+	seq: number;
+	revision: number;
+}
+
+/** A range replacement against the displayed revision, with the selection after replacement. */
+export interface NativeEdit extends NativeSelection {
+	text: string;
+	selectionStart: number;
+	selectionEnd: number;
+}
+
+/** All input from a native view shares a sequence, including history requests. */
+export type NativeInput =
+	| NativeSelection
+	| NativeEdit
+	| { history: "undo" | "redo"; seq: number; revision: number };
+
+/** Bind a ready editor to one native view. Subscribe while mounted and report each rendered revision. */
+export function createNativeSurface(
+	editor: Editor,
+	canEdit: () => boolean = () => true,
+) {
+	const registry = getCommandRegistry(editor);
+	if (!registry) throw new Error("Missing Pen command registry");
+	const dispatch = registry.dispatch.bind(registry);
+	const peers = getPeerSource(editor);
+	const changes = new PendingChanges();
+	const listeners = new Set<() => void>();
+	// flushes waiting for an acknowledged frame to render
+	const waiters = new Set<() => void>();
+	let detach: (() => void) | null = null;
+	let typing: TypingMarks = {};
+	// the last published frame, last processed input, last rendered, first corrected and last remote frames
+	let revision = 0;
+	let ack = 0;
+	let lastRendered = -1;
+	let lastRejected = -1;
+	let lastRemote = -1;
+	let projection = getProjection(editor);
+	let snapshot = getSnapshot();
+	// the input being applied publishes one frame, together with its acknowledgment
+	let receiving: NativeInput | null = null;
+
+	function getSnapshot(previous?: PenFormatState) {
+		const selection = getSelection(editor, projection);
+		const format = getFormatState(editor, projection, selection, typing);
+		const unchanged =
+			previous &&
+			(Object.keys(format) as (keyof PenFormatState)[]).every(
+				(key) => format[key] === previous[key],
+			);
+		return {
+			format: unchanged ? previous : format,
+			native: {
+				text: projection.text,
+				runs: projection.runs,
+				...selection,
+				ack,
+				revision,
+				cursors: getCursors(peers, projection),
+				canUndo: editor.undoManager.canUndo(),
+				canRedo: editor.undoManager.canRedo(),
+			},
+		};
+	}
+
+	function publish() {
+		if (receiving) return;
+		revision++;
+		snapshot = getSnapshot(snapshot.format);
+		for (const listener of listeners) listener();
+		settle();
+	}
+
+	function settle() {
+		for (const check of waiters) check();
+	}
+
+	function refresh(summary?: ChangeSummary) {
+		// a native replacement is already on screen, and replace records any correction itself
+		if (receiving && "text" in receiving) return;
+		const next = getProjection(editor);
+		changes.record(revision + 1, projection, next, summary);
+		projection = next;
+		publish();
+	}
+
+	function attach() {
+		const offCommit = editor.on("commit", (event) => {
+			if (event.source === "remote") lastRemote = revision + 1;
+			refresh(event.summary);
+		});
+		const offSelection = editor.onSelectionChange(({ origin }) => {
+			// typing and remote edits carry the caret, a new selection starts a new typing group
+			if (
+				origin === "pointer" ||
+				origin === "programmatic" ||
+				origin === "restore"
+			) {
+				editor.undoManager.stopCapturing();
+				typing = {};
+			}
+			publish();
+		});
+		const offPeers = peers?.subscribe(publish);
+		const offHistory = editor.undoManager.onStackChange(publish);
+		detach = () => {
+			offPeers?.();
+			offHistory();
+			offSelection();
+			offCommit();
+		};
+		refresh();
+	}
+
+	function select(range: NativeRange, origin: "pointer" | "keyboard") {
+		const points = toPenRange(projection, range);
+		if (points)
+			editor.selectTextRange(points.anchor, points.focus, { origin });
+		return points !== null;
+	}
+
+	function insert(anchor: Point, focus: Point, text: string) {
+		editor.selectTextRange(anchor, focus, { origin: "keyboard" });
+		const marks = getInsertMarks(editor, typing);
+		const [first = "", ...lines] = text.split(/\r\n?|\n/);
+		const last = lines.pop();
+		if (last === undefined) return dispatch(insertText, { text, marks });
+		// only a lone newline is Enter, with rules such as leaving an empty list item (I6)
+		if (!first && !last && !lines.length)
+			return (
+				(isCollapsed(editor.selection) ||
+					dispatch(insertText, { text: "" })) &&
+				dispatch(splitBlock, undefined)
+			);
+		const start = editor.getBlock(anchor.blockId);
+		const end = editor.getBlock(focus.blockId);
+		if (!start || !end) return false;
+		// pasted lines are one commit: they take the start line's type and the end line keeps the text after the range
+		const order = editor.documentState.preorderBlockIds();
+		const tail = start.id === end.id ? generateId() : end.id;
+		const split =
+			tail === end.id
+				? null
+				: buildSplitBlockRecipe({
+						block: start,
+						offset: focus.offset,
+						newBlockId: tail,
+					});
+		const ops: DocumentOp[] = split
+			? [
+					...split.ops,
+					{
+						type: "set-props",
+						blockId: tail,
+						props: { ...start.props },
+					},
+				]
+			: [
+					spliceDeleteOp(end.id, 0, focus.offset),
+					...order
+						.slice(
+							order.indexOf(start.id) + 1,
+							order.indexOf(end.id),
+						)
+						.map((blockId): DocumentOp => ({
+							type: "delete-block",
+							blockId,
+						})),
+				];
+		ops.push(
+			spliceDeleteOp(
+				start.id,
+				anchor.offset,
+				(split ? focus.offset : start.length()) - anchor.offset,
+			),
+			spliceInsertOp(start.id, anchor.offset, first, marks),
+			spliceInsertOp(tail, 0, last, marks),
+		);
+		let previous = start.id;
+		for (const line of lines) {
+			const blockId = generateId();
+			ops.push(
+				{
+					type: "insert-block",
+					blockId,
+					blockType: start.type,
+					props: { ...start.props },
+					position: { after: previous },
+				},
+				spliceInsertOp(blockId, 0, line, marks),
+			);
+			previous = blockId;
+		}
+		editor.apply(ops, { origin: "user", structural: split?.structural });
+		return true;
+	}
+
+	function replace(edit: NativeEdit) {
+		let expected = projection.text;
+		// resolve every range before editing; they come right to left so earlier offsets stay valid
+		const { edits, ambiguous } = changes.mapEdit(edit, edit.text.length);
+		const ranges = edits.map(({ from, to, insertLength }) => {
+			const text = insertLength ? edit.text : "";
+			expected = expected.slice(0, from) + text + expected.slice(to);
+			const points = toPenRange(projection, { start: from, end: to });
+			return points && { ...points, text };
+		});
+		let accepted = false;
+		// text another writer moved to an unknown place cannot take the edit, the view gets a correction instead
+		if (
+			!ambiguous &&
+			canEdit() &&
+			ranges.every((range) => range !== null)
+		) {
+			accepted = ranges.every(({ anchor, focus, text }) =>
+				insert(anchor, focus, text),
+			);
+			projection = getProjection(editor);
+		}
+		if (expected !== projection.text) {
+			// the view shows text Pen did not produce; later input maps through the correction
+			changes.record(
+				revision + 1,
+				{ ...projection, text: expected },
+				projection,
+			);
+			// a handled Enter can exit an empty list without inserting a newline (I6)
+			return (
+				accepted &&
+				edit.start === edit.end &&
+				/^(?:\r\n?|\n)$/.test(edit.text)
+			);
+		}
+		const { selectionStart: start, selectionEnd: end } = edit;
+		if (accepted) select(changes.map({ start, end }), "keyboard");
+		return accepted;
+	}
+
+	function rendered(frame: number) {
+		changes.rendered(frame);
+		lastRendered = Math.max(lastRendered, frame);
+		settle();
+	}
+
+	function receive(input: NativeInput) {
+		if (!detach || input.seq <= ack) return;
+		rendered(input.revision);
+		receiving = input;
+		let accepted = false;
+		try {
+			if ("text" in input) accepted = replace(input);
+			else if ("history" in input) {
+				if (!canEdit()) return;
+				typing = {};
+				dispatch(
+					input.history === "undo" ? historyUndo : historyRedo,
+					undefined,
+				);
+				accepted = true;
+			} else {
+				select(changes.map(input), "pointer");
+				accepted = true;
+			}
+		} finally {
+			receiving = null;
+			// even a refused input advances the sequence so the view can draw the correction
+			if (!accepted) lastRejected = revision + 1;
+			ack = input.seq;
+			publish();
+		}
+	}
+
+	function format(key: PenFormat | "link", value?: { href: string } | null) {
+		if (!detach || !canEdit()) return;
+		const { native, format: state } = snapshot;
+		if (!editor.selection) select(native, "pointer");
+		if (
+			editor.selection?.type !== "text" ||
+			!toPenRange(projection, native)
+		)
+			return;
+		if (key === "link" && !state.hasSelection) {
+			const link = getLinkRange(projection, native);
+			if (!link || !select(link, "pointer")) return;
+		}
+		editor.undoManager.stopCapturing();
+		if (isBlockFormat(key)) toggleBlockFormat(editor, key, state[key]);
+		else if (key !== "link" && !state.hasSelection) {
+			typing = { ...typing, [key]: state[key] ? null : true };
+			publish();
+		} else dispatch(toggleMark, { mark: key, value });
+		editor.undoManager.stopCapturing();
+	}
+
+	return {
+		subscribe(listener: () => void) {
+			listeners.add(listener);
+			if (!detach) attach();
+			return () => {
+				listeners.delete(listener);
+				if (listeners.size) return;
+				detach?.();
+				detach = null;
+				settle();
+			};
+		},
+		getSnapshot: () => snapshot,
+		receive,
+		rendered,
+		/** Resolve once the view renders the frame acknowledging `sequence`, to true when that frame shows another writer's change the view had not rendered when flush was called. Reject after a refusal, a detach, two seconds or while editing is blocked. */
+		flush(sequence: number | Promise<number>) {
+			// capture what was visible before the native flush returns, a correction can render meanwhile
+			const attached = detach;
+			const reviewed = lastRendered;
+			let seq: number | undefined;
+			// the frame acknowledging seq and whether it held remote commits the view had not rendered
+			let frame: { revision: number; unseen: boolean } | undefined;
+			return new Promise<boolean>((resolve, reject) => {
+				const check = () => {
+					let error: string | undefined;
+					if (!attached || attached !== detach)
+						error = "Cannot flush a detached Pen editor";
+					else if (lastRejected > reviewed)
+						error =
+							"Pen rejected a native edit. Review the corrected document.";
+					else if (!canEdit()) error = "Pen editor is read-only";
+					else if (seq === undefined || seq > ack) return;
+					else {
+						frame ??= { revision, unseen: lastRemote > reviewed };
+						if (lastRendered < frame.revision) return;
+					}
+					finish(error && new Error(error));
+				};
+				const finish = (error?: unknown) => {
+					clearTimeout(timeout);
+					waiters.delete(check);
+					if (error) reject(error);
+					else resolve(Boolean(frame?.unseen));
+				};
+				const timeout = setTimeout(() => {
+					finish(
+						new Error("Timed out waiting for the last native edit"),
+					);
+				}, 2000);
+				waiters.add(check);
+				Promise.resolve(sequence).then((value) => {
+					seq = value;
+					if (waiters.has(check)) check();
+				}, finish);
+				check();
+			});
+		},
+		toggleFormat: (key: PenFormat) => format(key),
+		setLink: (url: string | null) =>
+			format("link", url ? { href: url } : null),
+	};
+}
