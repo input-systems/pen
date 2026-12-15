@@ -43,7 +43,7 @@ public struct PenSnapshot: Decodable, Sendable {
         let index: Int?
     }
 
-    struct Cursor: Decodable, Sendable {
+    struct Cursor: Decodable, Equatable, Sendable {
         let start: Int
         let end: Int
         let color: String

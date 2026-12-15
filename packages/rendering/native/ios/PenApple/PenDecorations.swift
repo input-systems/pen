@@ -17,7 +17,7 @@ final class PenDecorations: CALayer {
             let label = CATextLayer()
             label.string = marker
             label.fontSize = styles.font.pointSize
-            label.foregroundColor = UIColor.secondaryLabel.cgColor
+            label.foregroundColor = UIColor.secondaryLabel.resolvedColor(with: view.traitCollection).cgColor
             label.contentsScale = view.traitCollection.displayScale
             label.alignmentMode = .right
             label.frame = CGRect(x: caret.minX - 36, y: caret.minY, width: 30, height: caret.height + 3)
@@ -27,15 +27,16 @@ final class PenDecorations: CALayer {
             guard let start = view.position(from: view.beginningOfDocument, offset: cursor.start),
                   let end = view.position(from: view.beginningOfDocument, offset: cursor.end),
                   let range = view.textRange(from: start, to: end) else { continue }
+            let tint = cursor.tint.resolvedColor(with: view.traitCollection)
             let caret = CALayer()
             caret.frame = view.caretRect(for: end)
-            caret.backgroundColor = cursor.tint.cgColor
+            caret.backgroundColor = tint.cgColor
             addSublayer(caret)
             guard cursor.start != cursor.end else { continue }
             for rect in view.selectionRects(for: range) {
                 let highlight = CALayer()
                 highlight.frame = rect.rect
-                highlight.backgroundColor = cursor.tint.withAlphaComponent(0.18).cgColor
+                highlight.backgroundColor = tint.withAlphaComponent(0.18).cgColor
                 addSublayer(highlight)
             }
         }

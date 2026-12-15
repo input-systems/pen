@@ -11,6 +11,7 @@ Pod::Spec.new do |s|
   s.author = 'Input'
   s.source = { git: 'https://github.com/input-systems/pen.git' }
   s.platform = :ios, '16.4'
+  s.swift_version = '5.9'
   s.dependency 'ExpoModulesCore'
   s.static_framework = true
   s.source_files = ['PenEditorModule.swift', 'PenApple/*.swift']

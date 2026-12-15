@@ -13,10 +13,10 @@ public final class PenEditorModule: Module {
             Prop("autoFocus") { (view: PenEditorView, autoFocus: Bool) in
                 view.focusOnMount = autoFocus
             }
-            Prop("placeholder") { (view: PenEditorView, placeholder: String) in
+            Prop("placeholder") { (view: PenEditorView, placeholder: String?) in
                 view.editor.placeholder = placeholder
             }
-            Prop("editorLabel") { (view: PenEditorView, label: String) in
+            Prop("editorLabel") { (view: PenEditorView, label: String?) in
                 view.editor.accessibilityLabel = label
             }
             AsyncFunction("focus") { (view: PenEditorView) in

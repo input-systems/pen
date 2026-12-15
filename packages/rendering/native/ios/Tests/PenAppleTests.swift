@@ -158,6 +158,88 @@ private extension Input {
     #expect(view.selectedRange == NSRange(location: 3, length: 2))
 }
 
+private let listFrame = frame.replacingOccurrences(of: "paragraph", with: "bulletListItem")
+
+@MainActor private func marker(in view: PenTextView) throws -> CATextLayer {
+    view.layoutIfNeeded()
+    let decorations = try #require(view.layer.sublayers?.compactMap { $0 as? PenDecorations }.first)
+    return try #require(decorations.sublayers?.first as? CATextLayer)
+}
+
+@MainActor @Test("AX1: typography and markers follow the view's traits without a new snapshot")
+@available(iOS 17.0, *)
+func textAndMarkersFollowTraits() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.traitOverrides.preferredContentSizeCategory = .large
+    view.traitOverrides.userInterfaceStyle = .light
+    view.updateTraitsIfNeeded()
+    view.placeholder = "Write"
+    var rendered = [Int]()
+    view.onRendered = { rendered.append($0) }
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    let hint = try #require(view.subviews.compactMap { $0 as? UILabel }.first { $0.text == "Write" })
+
+    view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+    view.updateTraitsIfNeeded()
+    let larger = try marker(in: view)
+    let font = try #require(view.textStorage.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+    #expect(larger.fontSize > original.fontSize)
+    #expect(font.pointSize == larger.fontSize)
+    #expect(font.fontDescriptor.symbolicTraits.contains(.traitBold))
+    #expect(hint.font.pointSize == larger.fontSize)
+
+    view.traitOverrides.userInterfaceStyle = .dark
+    view.updateTraitsIfNeeded()
+    let dark = try marker(in: view)
+    #expect(dark.foregroundColor != original.foregroundColor)
+    #expect(dark.foregroundColor == UIColor.secondaryLabel.resolvedColor(with: view.traitCollection).cgColor)
+    #expect(view.selectedRange == NSRange(location: 3, length: 2))
+    #expect(view.flush() == 0)
+    #expect(rendered == [7])
+}
+
+@MainActor @Test("C2: a size change leaves marked text and pending input alone until acknowledgment")
+@available(iOS 17.0, *)
+func textSizeChangesDuringComposition() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.traitOverrides.preferredContentSizeCategory = .large
+    view.updateTraitsIfNeeded()
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    view.setMarkedText("日本", selectedRange: NSRange(location: 2, length: 0))
+    view.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+    view.updateTraitsIfNeeded()
+    let composing = try marker(in: view)
+    #expect(view.markedTextRange != nil)
+    #expect(composing === original)
+    #expect(view.flush() == 1)
+    let pending = try marker(in: view)
+    #expect(pending === original)
+    #expect(view.text == "Hi 日本")
+
+    let accepted = listFrame.replacingOccurrences(of: "🌍", with: "日本")
+        .replacingOccurrences(of: #""ack":0"#, with: #""ack":1"#)
+    view.apply(json: accepted)
+    let updated = try marker(in: view)
+    #expect(updated.fontSize > original.fontSize)
+    #expect(view.flush() == 1)
+}
+
+@MainActor @Test func selectionChangesKeepMarkerLayersUntilPeerCursorsMove() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200), textContainer: nil)
+    view.apply(json: listFrame)
+    let original = try marker(in: view)
+    let selected = listFrame.replacingOccurrences(of: #""start":3"#, with: #""start":1"#)
+    view.apply(json: selected)
+    let unchanged = try marker(in: view)
+    #expect(view.selectedRange.location == 1)
+    #expect(unchanged === original)
+    view.apply(json: selected.replacingOccurrences(of: #""end":2"#, with: #""end":1"#))
+    let changed = try marker(in: view)
+    #expect(changed !== unchanged)
+}
+
 @MainActor @Test func staleSnapshotsCannotOverwriteLocalInput() throws {
     let view = PenTextView()
     let state = try snapshot()
@@ -247,6 +329,26 @@ func markedTextDefersRemoteEditsUntilFlush(_ composing: String, _ candidate: Str
     view.setMarkedText("", selectedRange: NSRange())
     #expect(view.flush() == 0)
     #expect(view.text == "newer")
+}
+
+@MainActor @Test("C2: cancelling marked text cannot recover from a malformed frame with older content")
+func cancelledCompositionKeepsSnapshotError() throws {
+    let view = PenTextView()
+    view.apply(state())
+    view.setMarkedText("あ", selectedRange: NSRange(location: 1, length: 0))
+    try #require(view.markedTextRange != nil)
+    view.apply(state("deferred", revision: 3))
+    view.apply(json: "{")
+    view.setMarkedText("", selectedRange: NSRange())
+    view.flush()
+    #expect(view.snapshotError != nil)
+    #expect(!view.isEditable)
+    view.apply(state("older", revision: 2, ack: view.flush()))
+    #expect(view.snapshotError != nil)
+    view.apply(state("recovered", revision: 4, ack: view.flush()))
+    #expect(view.text == "recovered")
+    #expect(view.snapshotError == nil)
+    #expect(view.isEditable)
 }
 
 @MainActor @Test func reattachedSurfaceContinuesTheCommittedSequence() {

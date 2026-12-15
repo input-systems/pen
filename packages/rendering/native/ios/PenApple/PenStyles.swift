@@ -23,10 +23,10 @@ extension UIColor {
     let paragraphSpacing: CGFloat
     let listIndent: CGFloat
 
-    init(_ style: PenSnapshot.TextStyle?) {
+    init(_ style: PenSnapshot.TextStyle?, traits: UITraitCollection) {
         let size = min(128, max(1, style?.fontSize ?? 17))
         let base = style?.fontFamily.flatMap { UIFont(name: $0, size: size) } ?? UIFont.systemFont(ofSize: size)
-        font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base)
+        font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base, compatibleWith: traits)
         color = UIColor(penHex: style?.color) ?? .label
         linkColor = UIColor(penHex: style?.linkColor) ?? .link
         lineSpacing = max(0, style?.lineSpacing ?? 0)
