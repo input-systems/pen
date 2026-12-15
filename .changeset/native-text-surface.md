@@ -11,4 +11,6 @@ Keep pending input in the right paragraph when identical paragraphs trade places
 
 Count inline atoms when toggling formatting and inheriting typing marks. Native editors use the same `marksAtOffset` helper as Core.
 
+Keep the caret in place across pasted CRLF line breaks and collaborative paragraph splits. A replaced document rejects pending saves. The iOS view responds to Dynamic Type and appearance changes, clears removed accessibility labels and placeholders, and hides the local caret and selection from collaborators on detach.
+
 Breaking: no

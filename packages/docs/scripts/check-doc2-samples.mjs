@@ -159,12 +159,14 @@ function compilerPaths(packages) {
 		}
 	}
 	const fromDocs = join(packageRoot, "package.json");
+	const fromNative = join(repoRoot, "packages/rendering/native/package.json");
 	const fromReact = join(repoRoot, "packages/rendering/react/package.json");
 	const fromVue = join(repoRoot, "packages/rendering/vue/package.json");
 	addHostTypes(paths, fromDocs, "react", "@types/react");
 	addHostTypes(paths, fromDocs, "react/jsx-runtime", "@types/react", "jsx-runtime.d.ts");
 	addHostTypes(paths, fromReact, "react", "@types/react");
 	addHostTypes(paths, fromReact, "react/jsx-runtime", "@types/react", "jsx-runtime.d.ts");
+	addHostTypes(paths, fromNative, "react-native-safe-area-context", "react-native-safe-area-context");
 	addHostTypes(paths, fromVue, "vue", "vue");
 	return paths;
 }

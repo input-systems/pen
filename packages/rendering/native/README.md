@@ -1,20 +1,147 @@
 # @input/pen-native
 
-Render a Pen editor in a native text view. The root entry maps text, selection, formatting and collaborator updates. The React Native entry connects it to a UIKit editor through Expo on iOS 16.4 or newer.
+**Pen** — rich text on iOS 16.4+ via UIKit or Expo
 
-## Benchmark
-
-After building the package, run `node benchmark.mjs` from this directory. The script measures 50 selection changes, single-character inserts and remote Yjs updates after 10 warmups at each document size. It includes snapshot serialization. UIKit layout, the Expo bridge and network latency are outside this measurement.
+**Your app** — toolbar, images, tables, storage, sync
 
 ## Install
 
+Expo SDK 58 · React 19 · React Native 0.88 · [Development build](https://docs.expo.dev/develop/development-builds/introduction/)
+
+Expo Go does not include Pen.
+
 ```sh
-pnpm add @input/pen-native @input/pen-core @input/pen-types
+pnpm add @input/pen-native @input/pen-core @input/pen-schema @input/pen-types @input/pen-undo yjs
+pnpm expo install expo-dev-client expo-crypto react-native-safe-area-context
 ```
 
-For the iOS component use Expo SDK 58, React 19 and React Native 0.88. Rebuild the native app after adding this module. The root entry does not load React Native or Expo. Resolve the same Pen core as the editor so both share its command registry. Collaborator cursors appear when the editor has `@input/pen-multiplayer` installed.
+<details>
+<summary>Before publication</summary>
+
+Install local Native and Core archives from the same checkout. Point the root `pnpm.overrides["@input/pen-core"]` at that Core archive so all extensions share one copy. Remove the override after publication.
+
+</details>
+
+<details>
+<summary>Metro setup for Yjs</summary>
+
+In `metro.config.js`, route Yjs’s `lib0/webcrypto` import to `expo-crypto` on iOS.
+
+```cjs
+const { getDefaultConfig } = require("expo/metro-config");
+
+const config = getDefaultConfig(__dirname);
+const expoCrypto = require.resolve("expo-crypto");
+const previous = config.resolver.resolveRequest;
+
+config.resolver.resolveRequest = (context, name, platform) => {
+  if (
+    platform === "ios" &&
+    name === "lib0/webcrypto" &&
+    /\/lib0\/(dist\/)?random\.[cm]?js$/.test(context.originModulePath)
+  ) {
+    return { type: "sourceFile", filePath: expoCrypto };
+  }
+  return (previous ?? context.resolveRequest)(context, name, platform);
+};
+
+module.exports = config;
+```
+
+Restart Metro and rebuild with `pnpm expo run:ios`.
+
+</details>
 
 ## React Native
+
+One ready editor per document. Remount on document changes with `<Note key={noteId} />`.
+
+<details>
+<summary>App.ios.tsx · Editor with undo</summary>
+
+```tsx
+import { createHeadlessEditor } from "@input/pen-core";
+import { PenEditor } from "@input/pen-native/react-native";
+import { createDefaultSchema } from "@input/pen-schema";
+import type { Editor } from "@input/pen-types";
+import { undoExtension } from "@input/pen-undo";
+import { useEffect, useState } from "react";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1 }}>
+        <Note />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+function Note() {
+  const [editor, setEditor] = useState<Editor>();
+
+  useEffect(() => {
+    const note = createHeadlessEditor({
+      schema: createDefaultSchema(),
+      documentProfile: "structured",
+      extensions: [undoExtension()],
+    });
+    let active = true;
+    void note.whenReady().then(() => {
+      if (active) setEditor(note);
+    });
+    return () => {
+      active = false;
+      void note.destroy();
+    };
+  }, []);
+
+  if (!editor) return null;
+  return (
+    <PenEditor
+      editor={editor}
+      accessibilityLabel="Note"
+      placeholder="Write a note…"
+      style={{ height: 240 }}
+    />
+  );
+}
+```
+
+</details>
+
+<details>
+<summary>How typing works</summary>
+
+```text
+PenTextView                    Native surface                  Pen Core + Yjs
+    │  edit (seq 7, rev 12)          │                              │
+    ├───────────────────────────────►│  command                     │
+    │                                ├─────────────────────────────►│
+    │                                │  commit                      │
+    │  frame (ack 7, rev 13)         │◄─────────────────────────────┤
+    │◄───────────────────────────────┤                              │
+    │  rendered(13)                  │                              │
+    ├───────────────────────────────►│                              │
+```
+
+UIKit holds incoming frames until keyboard composition finishes.
+
+</details>
+
+## Save
+
+Await `flush()` before saving, sending or closing.
+
+| Result   | Action                                          |
+| -------- | ----------------------------------------------- |
+| `false`  | Save if the same editor is still mounted.       |
+| `true`   | Review the newly visible remote edit first.     |
+| Rejected | Keep the document open and check the last edit. |
+
+<details>
+<summary>Save example</summary>
 
 ```tsx
 import type { Editor } from "@input/pen-types";
@@ -22,7 +149,9 @@ import { PenEditor, type PenEditorRef } from "@input/pen-native/react-native";
 import { useRef } from "react";
 import { Alert, Button, View } from "react-native";
 
-export function Note({ editor, save }: { editor: Editor; save: () => void }) {
+type Props = { editor: Editor; save: () => void };
+
+export function SaveNote({ editor, save }: Props) {
   const view = useRef<PenEditorRef>(null);
   return (
     <View style={{ flex: 1 }}>
@@ -56,11 +185,22 @@ export function Note({ editor, save }: { editor: Editor; save: () => void }) {
 }
 ```
 
+</details>
+
 ## Options
 
-Pass a ready editor with the command registry installed. The host owns the editor lifetime. The view starts unfocused unless `autoFocus` is set. Supply `placeholder`, `accessibilityLabel`, `style`, `onFocus`, `onBlur` and `onFormatChange` as needed.
+| Prop           | Purpose                                    | Default                                |
+| -------------- | ------------------------------------------ | -------------------------------------- |
+| `autoFocus`    | Focus on mount                             | Off                                    |
+| `canEdit`      | Allow edits, formatting, history and flush | Allowed                                |
+| `style`        | View layout                                | Supply a height or bounded flex parent |
+| `textStyle`    | Fonts, spacing, indentation and colors     | iOS defaults                           |
+| `resolveColor` | Map document colors to React Native colors | Use document colors directly           |
 
-Use `textStyle` to set the body font (`fontFamily` is an installed font name), `fontSize`, `lineSpacing`, `paragraphSpacing`, `listIndent`, `color`, `linkColor` and `placeholderColor`. Sizes use points and the font scales with Dynamic Type. Omitted values keep iOS defaults. View layout stays in `style`.
+**Ref** — `focus()`, `blur()`, `toggleFormat()`, `setLink()`, `flush()`
+
+<details>
+<summary>Styling example</summary>
 
 ```tsx
 import type { Editor } from "@input/pen-types";
@@ -70,6 +210,7 @@ export function StyledNote({ editor }: { editor: Editor }) {
   return (
     <PenEditor
       editor={editor}
+      style={{ height: 240 }}
       textStyle={{
         fontSize: 17,
         lineSpacing: 2,
@@ -85,21 +226,25 @@ export function StyledNote({ editor }: { editor: Editor }) {
 }
 ```
 
-The optional resolver maps document color names to React Native color strings for `textColor` and `backgroundColor`. Explicit document colors override the host palette, including on links. Presentation changes leave document content, selection and history intact.
-
-For a host that can become read-only while mounted, pass a `canEdit` function. It defaults to allowing edits. Pen calls the latest one when each replacement, history request, format or flush arrives, including keyboard events already in flight. The host owns the read-only UI.
-
-The ref supports focus, blur, formatting and links. System undo and redo commit marked text before invoking Pen history. Await `flush()` to finish keyboard composition and wait for the accepted frame to appear. It resolves to `true` when that frame shows another writer's change the view had not displayed when `flush()` was called, such as a collaborator's edit held back during composition, so the host can let the user review it before sending. If the editor rejects an edit, the view cannot decode the frame, the editor detaches or the view does not answer within two seconds, the promise rejects. Keep the document open and let the user review the corrected text before retrying.
+</details>
 
 ## Other native hosts
 
-Import `createNativeSurface` from `@input/pen-native`. Bind one surface to a view with `createNativeSurface(editor, canEdit)`. The second argument is optional. Subscribe to changes, render `getSnapshot().native` and report each displayed revision through `rendered`. Pass each `NativeInput` to `receive`. Selections, replacements and history requests share one increasing sequence number and include the displayed revision. The returned snapshot acknowledges the last processed input, including a history request that changed nothing. An acknowledgment lets the view redraw even when the editor rejected an edit. Await `flush(sequence)`, or a promise of it, to wait until that input is accepted and its frame rendered. It resolves to whether that frame shows another writer's change the view had not rendered when `flush` was called. Ranges use UTF-16 offsets. Unsubscribe when the view detaches.
+`createNativeSurface(editor, canEdit?)` works without Expo. Pen Core runs in JavaScript.
 
-The Swift package in `ios/` exposes `PenTextView`, `PenSnapshot` and `PenEdit` independently of Expo. `PenTextView.onInput` delivers each input as the `NativeInput` dictionary for `receive`. Only inline text blocks are editable. Hosts present other block types separately.
+1. Subscribe and draw `getSnapshot().native`.
+2. Forward input to `receive` with UTF-16 offsets, the displayed revision and an increasing sequence number.
+3. Report each displayed revision via `rendered`.
+4. Await `flush(sequence)` before saving. Unsubscribe on detach.
+
+**Swift** — `PenTextView` supports Swift 6. The Expo adapter uses Swift 5 mode due to actor isolation errors in Expo Modules Core 58.2.0.
 
 ## Documentation
 
-The Pen docs cover editor setup at `#/getting-started`. See `api-report.md` for the public entry points.
+[Getting started](https://input-systems.github.io/pen/#/getting-started) · [API report](https://github.com/input-systems/pen/blob/main/packages/rendering/native/api-report.md)
+
+- **UIKit tests** — open `ios/Package.swift` in Xcode and run PenApple on an iPhone simulator.
+- **JS benchmark** — run `node packages/rendering/native/benchmark.mjs` from the built repo. Excludes Expo and UIKit.
 
 ## License
 

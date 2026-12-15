@@ -1,7 +1,7 @@
 {
   "name": "@input/pen-native",
   "version": "0.6.0",
-  "description": "Native text editing for Pen with a React Native binding and a UIKit text view",
+  "description": "Pen for iOS · UIKit and Expo",
   "license": "MIT",
   "homepage": "https://github.com/input-systems/pen#readme",
   "bugs": {
@@ -101,6 +101,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
     "tsup": "^9.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2",

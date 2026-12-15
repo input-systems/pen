@@ -3,10 +3,11 @@ export function UpgradePage() {
 		<>
 			<h1>Upgrade guides</h1>
 			<p>
-				Pen <code>0.1.0</code> will be the first published release.
-				There is nothing on the registry to upgrade from, so this
-				repository carries no migration guide. If
-				you are assembling Pen for the first time, start at{" "}
+				Check the{" "}
+				<a href="https://github.com/input-systems/pen/releases">
+					release notes
+				</a>{" "}
+				and upgrade your Pen packages together. For a new project, see{" "}
 				<a href="#/getting-started">Getting started</a>.
 			</p>
 

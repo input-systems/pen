@@ -51,7 +51,7 @@ Also load the matching `packages/*.md` for any package whose source you are edit
 
 Runtime authority: `packages/core.md`, `packages/types.md`, `packages/crdt/yjs.md`
 
-Rendering: `packages/rendering/dom.md`, `packages/rendering/react.md`, `packages/rendering/vue.md`
+Rendering: `packages/rendering/dom.md`, `packages/rendering/native.md`, `packages/rendering/react.md`, `packages/rendering/vue.md`
 
 Schema and preset: `packages/schema.md`, `packages/pen.md`
 

@@ -710,7 +710,7 @@ export async function loadDocFiles(repoRoot) {
 	];
 	const docs = [];
 	for (const filePath of files) {
-		let text = "";
+		let text;
 		try {
 			text = await fs.readFile(filePath, "utf8");
 		} catch {
@@ -871,6 +871,7 @@ function hostCompilerPaths(repoRoot) {
 	addHostTypes(paths, fromReact, "react-dom", "@types/react-dom");
 	addHostTypes(paths, fromReact, "react-dom/client", "@types/react-dom", "client.d.ts");
 	addHostTypes(paths, fromNative, "react-native", "react-native");
+	addHostTypes(paths, fromNative, "react-native-safe-area-context", "react-native-safe-area-context");
 	addHostTypes(paths, fromVue, "vue", "vue");
 	addHostTypes(paths, fromYjs, "yjs", "yjs");
 	addHostTypes(paths, fromPlayground, "y-websocket", "y-websocket");
