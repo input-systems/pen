@@ -17,6 +17,7 @@ export const bulletListItem = /* @__PURE__ */ defineBlock("bulletListItem", {
   },
   content: "inline",
   fieldEditor: "richtext",
+  isContainer: true,
   placeholder: "List",
   display: {
     title: "Bullet List",

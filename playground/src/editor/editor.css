@@ -443,6 +443,7 @@ th[data-pen-table-cell] {
 	color: var(--palette-b60);
 }
 
+[data-pen-list-item-children],
 [data-pen-blockquote-children] {
 	margin-top: var(--spacing-sm);
 }

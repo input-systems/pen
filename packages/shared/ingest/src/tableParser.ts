@@ -23,6 +23,9 @@ export function parseTable(tableNode: MdastTable): PendingBlock {
     props: {
       hasHeaderRow,
       hasHeaderColumn: false,
+      ...(tableNode.align?.some(Boolean)
+        ? { columnAlignments: tableNode.align.map((align) => align ?? "default") }
+        : {}),
     },
     content: undefined,
     children: rows.map((row, rowIndex) => ({

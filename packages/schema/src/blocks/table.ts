@@ -1,6 +1,7 @@
 import type { Block } from "@input/pen-types";
 import {
 	defineBlock,
+	getTableColumnAlignment,
 	prop,
 	tableGrid,
 } from "@input/pen-core";
@@ -35,6 +36,11 @@ export const table = /* @__PURE__ */ defineBlock("table", {
       .boolean()
       .default(false)
       .describe("First column is a header"),
+    columnAlignments: /* @__PURE__ */ prop
+      .array(/* @__PURE__ */ prop.enum(["default", "left", "center", "right"]))
+      .optional()
+      .default(undefined)
+      .describe("Text alignment by column"),
     columnWidths: /* @__PURE__ */ prop
       .array(/* @__PURE__ */ prop.number())
       .optional()
@@ -65,7 +71,13 @@ export const table = /* @__PURE__ */ defineBlock("table", {
         escapeMarkdownPipe(headerRow[i] ?? ""),
       );
       lines.push(`| ${headerCells.join(" | ")} |`);
-      lines.push(`| ${Array.from({ length: colCount }, () => "---").join(" | ")} |`);
+      const separators = Array.from({ length: colCount }, (_, index) => {
+        const align = getTableColumnAlignment(block.props, index);
+        if (align === "left") return ":---";
+        if (align === "right") return "---:";
+        return align === "center" ? ":---:" : "---";
+      });
+      lines.push(`| ${separators.join(" | ")} |`);
 
       for (let r = 1; r < rows.length; r++) {
         const rowCells = Array.from({ length: colCount }, (_, i) =>
@@ -81,12 +93,16 @@ export const table = /* @__PURE__ */ defineBlock("table", {
       const hasHeader = block.props.hasHeaderRow as boolean;
       const colCount = Math.max(...rows.map((r) => r.length), 1);
       const parts: string[] = ["<table>"];
+      const serializeAttributes = (column: number) => {
+        const align = getTableColumnAlignment(block.props, column);
+        return align ? ` align="${escapeHtml(align)}"` : "";
+      };
 
       if (hasHeader && rows.length > 0) {
         parts.push("<thead><tr>");
         const headerRow = rows[0] ?? [];
         for (let c = 0; c < colCount; c++) {
-          parts.push(`<th>${escapeHtml(headerRow[c] ?? "")}</th>`);
+          parts.push(`<th${serializeAttributes(c)}>${escapeHtml(headerRow[c] ?? "")}</th>`);
         }
         parts.push("</tr></thead>");
       }
@@ -97,7 +113,7 @@ export const table = /* @__PURE__ */ defineBlock("table", {
         for (let r = bodyStart; r < rows.length; r++) {
           parts.push("<tr>");
           for (let c = 0; c < colCount; c++) {
-            parts.push(`<td>${escapeHtml(rows[r][c] ?? "")}</td>`);
+            parts.push(`<td${serializeAttributes(c)}>${escapeHtml(rows[r][c] ?? "")}</td>`);
           }
           parts.push("</tr>");
         }

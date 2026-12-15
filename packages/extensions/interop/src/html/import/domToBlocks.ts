@@ -446,6 +446,7 @@ function parseHTMLTable(
 
   const rows: PendingBlock[] = [];
   const allRows = collectTableRows(node);
+  const columnAlignments: string[] = [];
   for (let rowIdx = 0; rowIdx < allRows.length; rowIdx++) {
     const { row, section } = allRows[rowIdx];
     const cells: PendingBlock[] = [];
@@ -453,6 +454,15 @@ function parseHTMLTable(
       (c) => c.tagName === "td" || c.tagName === "th",
     );
     for (let colIdx = 0; colIdx < cellNodes.length; colIdx++) {
+      // Only a consistent alignment across the column is a table property.
+      const align = textAlignment(cellNodes[colIdx]);
+      const value = align === "left" || align === "center" || align === "right"
+        ? align
+        : "default";
+      if (rowIdx === 0) columnAlignments.push(value);
+      else if (colIdx < columnAlignments.length && columnAlignments[colIdx] !== value) {
+        columnAlignments[colIdx] = "default";
+      }
       const inline = parseInlineContent(cellNodes[colIdx], [
         ...ancestors,
         node,
@@ -475,7 +485,11 @@ function parseHTMLTable(
 
   return {
     type: "table",
-    props: { hasHeaderRow, hasHeaderColumn: false },
+    props: {
+      hasHeaderRow,
+      hasHeaderColumn: false,
+      ...(columnAlignments.some((align) => align !== "default") ? { columnAlignments } : {}),
+    },
     children: rows,
   };
 }

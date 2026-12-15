@@ -7,12 +7,7 @@ export const HTML_EXPORT_FIDELITY: readonly ExportFidelityRow[] = [
 	{ kind: "block", type: "paragraph", fidelity: "full", notes: "" },
 	{ kind: "block", type: "heading", fidelity: "full", notes: "" },
 	{ kind: "block", type: "bulletListItem", fidelity: "full", notes: "" },
-	{
-		kind: "block",
-		type: "numberedListItem",
-		fidelity: "degraded",
-		notes: "start offset dropped; items wrap in ol",
-	},
+	{ kind: "block", type: "numberedListItem", fidelity: "full", notes: "" },
 	{ kind: "block", type: "checkListItem", fidelity: "full", notes: "" },
 	{ kind: "block", type: "codeBlock", fidelity: "full", notes: "" },
 	{

@@ -77,6 +77,8 @@ Important responsibilities:
 - Delegate shared DOM editing, selection transition, table-cell navigation, and shortcut routing behavior to `@input/pen-dom`
 - Surface extension state through React-friendly primitives rather than reimplementing extension logic locally
 
+List item renderers place continuation blocks below the inline text, aligned with the text after the marker (IOP12).
+
 ## Integration Notes
 
 - Path in workspace: `packages/rendering/react`

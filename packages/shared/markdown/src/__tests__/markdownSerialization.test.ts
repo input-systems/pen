@@ -211,6 +211,7 @@ function createExportEditor(
     blocks: () => handles,
     documentState: {
       allBlocks: () => allHandles,
+      childrenOf: () => [],
     },
   } as unknown as Editor;
 }

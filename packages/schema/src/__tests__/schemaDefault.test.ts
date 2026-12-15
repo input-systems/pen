@@ -290,6 +290,12 @@ describe("AC 24 — paragraph and heading serialization", () => {
     expect(table.serialize!.toMarkdown!(block)).toBe(
       "| A | B |\n| --- | --- |\n| C | D |",
     );
+    const aligned = {
+      ...block,
+      props: { ...block.props, columnAlignments: ["center", 'left" onclick="bad'] },
+    };
+    expect(table.serialize!.toMarkdown!(aligned)).toContain("| :---: | --- |");
+    expect(table.serialize!.toHTML!(aligned)).toContain('<th align="center">A</th><th>B</th>');
   });
 
   it("subdocument.serialize.toMarkdown", () => {

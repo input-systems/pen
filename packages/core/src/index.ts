@@ -24,6 +24,7 @@ import {
 
 // Schema engine runtime
 export { SchemaRegistryImpl, mergeSchemas } from "./schema/registry";
+export { getTableColumnAlignment } from "./schema/tableColumnAlignment";
 export { tableGrid } from "./editor/tableGridExecutor";
 export type { TableGridRuntime } from "./editor/gridRuntime";
 export type { SchemaRegistryConfig } from "./schema/registry";
@@ -151,7 +152,7 @@ export type {
 } from "./importerUtils";
 
 // Exporter utilities (shared by the interop exporters)
-export { buildTableChildren } from "./exporterUtils";
+export { buildTableChildren, groupBlocksForExport } from "./exporterUtils";
 
 // Document migrations (DUR4)
 export { runMigrations } from "./migrations/runMigrations";

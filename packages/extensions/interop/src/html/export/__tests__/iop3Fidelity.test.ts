@@ -323,9 +323,8 @@ function assertHtmlFidelity(row: ExportFidelityRow, html: string): void {
 			expect(html).toContain("<li>Hello</li>");
 			return;
 		case "numberedListItem":
-			expect(html).toContain("<ol>");
+			expect(html).toContain('<ol start="3">');
 			expect(html).toContain("Hello");
-			expect(html).not.toContain('start="3"');
 			return;
 		case "checkListItem":
 			expect(html).toContain('type="checkbox"');

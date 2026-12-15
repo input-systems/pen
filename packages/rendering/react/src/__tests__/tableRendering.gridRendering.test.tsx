@@ -14,7 +14,7 @@ import {
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("@input/pen-react table rendering: the cell grid", () => {
-	it("renders a table block with cells from the canonical model", async () => {
+	it("IOP12 renders table cells and their column alignment from the model", async () => {
 		const editor = createEditor();
 
 		editor.apply([
@@ -22,7 +22,7 @@ describe("@input/pen-react table rendering: the cell grid", () => {
 				type: "insert-block",
 				blockId: "t1",
 				blockType: "table",
-				props: { hasHeaderRow: true },
+				props: { hasHeaderRow: true, columnAlignments: ["default", "right"] },
 				position: "last",
 			},
 			{
@@ -85,6 +85,9 @@ describe("@input/pen-react table rendering: the cell grid", () => {
 
 		const bodyCells = tbody!.querySelectorAll("td[data-pen-table-cell]");
 		expect(bodyCells.length).toBe(2);
+		expect(headerCells[0].style.textAlign).toBe("");
+		expect(headerCells[1].style.textAlign).toBe("right");
+		expect((bodyCells[1] as HTMLElement).style.textAlign).toBe("right");
 
 		expect(bodyCells[0].getAttribute("data-cell-row")).toBe("1");
 		expect(bodyCells[0].getAttribute("data-cell-col")).toBe("0");
