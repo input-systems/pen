@@ -335,6 +335,32 @@ describe("native collaboration", () => {
 		await phone.surface.flush(phone.native().ack);
 	});
 
+	it("C2: follows a moved paragraph even when both paragraphs read the same", async () => {
+		const phone = await open();
+		phone.edit(0, 0, "hello\nhello");
+		phone.select(0, 5);
+		phone.surface.toggleFormat("bold");
+		phone.render();
+		const { revision } = phone.native();
+		const web = await phone.peer();
+		const first = web.editor.firstBlock();
+		if (!first) throw new Error("Missing first block");
+		web.editor.apply([
+			{ type: "move-block", blockId: first.id, position: "last" },
+		]);
+		phone.merge(web.doc);
+		phone.edit(1, 3, "X", revision);
+		phone.edit(2, 2, "!", revision);
+		expect(phone.native()).toMatchObject({
+			text: "hello\nhX!lo",
+			start: 9,
+			end: 9,
+		});
+		expect(phone.editor.getBlock(first.id)?.textContent()).toBe("hX!lo");
+		web.merge(phone.doc);
+		expect(web.native().text).toBe(phone.native().text);
+	});
+
 	it("C2: refuses a stale edit in text another writer moved to an unknown place", async () => {
 		const phone = await open();
 		phone.edit(0, 0, "ABCDEF");

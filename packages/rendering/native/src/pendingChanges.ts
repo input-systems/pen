@@ -203,7 +203,8 @@ export class PendingChanges {
 		after: Projection,
 		summary?: ChangeSummary,
 	) {
-		if (before.text === after.text) return;
+		// Moving equal paragraphs changes their identity at an offset without changing the text.
+		if (before.text === after.text && !summary?.structural.length) return;
 		this.pending.push({
 			revision,
 			plan: (input) =>
@@ -224,7 +225,7 @@ export class PendingChanges {
 		let { start, end } = range;
 		for (const change of this.pending) {
 			const { typingEnd } = change;
-			const splices = (change.splices ??= change.plan({ start, end }));
+			const splices = change.splices ?? change.plan({ start, end });
 			start = mapOffsetThroughSplices(
 				splices,
 				start,
