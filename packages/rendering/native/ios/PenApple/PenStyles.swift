@@ -42,8 +42,10 @@ extension NSTextStorage {
         var offset = 0
         for run in runs where run.start >= offset && run.end >= run.start && run.end <= length {
             setStyles(base, from: offset, to: run.start)
-            setStyles(run.attributes(styles), from: run.start, to: run.end)
-            offset = run.end
+            // An empty paragraph owns its newline. The final empty block uses the view's typing attributes.
+            let emptyLine = run.start == run.end && run.end < length && (string as NSString).character(at: run.end) == 10
+            offset = emptyLine ? run.end + 1 : run.end
+            setStyles(run.attributes(styles), from: run.start, to: offset)
         }
         setStyles(base, from: offset, to: length)
     }

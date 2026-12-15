@@ -108,6 +108,31 @@ private extension Input {
     #expect(view.text == "One\nTwo")
 }
 
+@MainActor @Test func emptyBlocksStyleTheirNewlinesAndTheFinalCaret() throws {
+    let view = PenTextView()
+    let flags = #""bold":false,"italic":false,"underline":false,"strikethrough":false"#
+    let json = """
+        {
+          "text":"A\\n\\n\\n","runs":[
+            {"start":0,"end":1,"block":"paragraph",\(flags)},
+            {"start":2,"end":2,"block":"bulletListItem","indent":1,\(flags)},
+            {"start":3,"end":3,"block":"paragraph","textAlignment":"right",\(flags)},
+            {"start":4,"end":4,"block":"paragraph","textAlignment":"center",\(flags)}],
+          "start":4,"end":4,"ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[],
+          "textStyle":{"listIndent":20,"paragraphSpacing":8}
+        }
+        """
+    view.apply(json: json)
+    try #require(view.text == "A\n\n\n")
+    let list = view.textStorage.attribute(.paragraphStyle, at: 2, effectiveRange: nil) as? NSParagraphStyle
+    let paragraph = view.textStorage.attribute(.paragraphStyle, at: 3, effectiveRange: nil) as? NSParagraphStyle
+    #expect(list?.firstLineHeadIndent == 40)
+    #expect(list?.headIndent == 40)
+    #expect(paragraph?.paragraphSpacing == 8)
+    #expect(paragraph?.alignment == .right)
+    #expect((view.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
+}
+
 @MainActor @Test func documentStylesOverrideHostDefaultsAndClearOnTheNextFrame() throws {
     let view = PenTextView()
     let styled = frame.replacingOccurrences(of: #""block":"paragraph""#, with:
