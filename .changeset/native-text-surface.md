@@ -1,0 +1,12 @@
+---
+"@input/pen-native": patch
+"@input/pen-core": patch
+---
+
+Add a native text surface and an Expo binding for iOS. The UIKit editor uses Pen commands, selection, undo, and collaborator updates from the host editor.
+
+`flush()` resolves to `true` when the frame it waited for shows another writer's change the view had not rendered yet. Its deadline covers the native call. Stale native input follows paragraphs another writer split, joined or moved, and is refused when the moved text has no known place. Multiline paste applies as one change.
+
+Count inline atoms when toggling formatting and inheriting typing marks. Native editors use the same `marksAtOffset` helper as Core.
+
+Breaking: no

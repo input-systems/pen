@@ -310,6 +310,7 @@ This table is the whole published set. The last three rows are companions: they 
 | `@input/pen-react`       | React primitives, hooks, and renderers: the documented renderer surface       |
 | `@input/pen-vue`         | Vue bindings over the shared DOM engine                                       |
 | `@input/pen-dom`         | Framework-free DOM field-editor engine                                        |
+| `@input/pen-native`      | Native text surface, React Native binding and UIKit editor                    |
 | `@input/pen-ai`          | AI sessions, suggestions, autocomplete, tools, and streaming                  |
 | `@input/pen-multiplayer` | Presence, remote cursors, and remote selections                               |
 | `@input/pen-interop`     | HTML, Markdown, JSON, and XML import and export                               |

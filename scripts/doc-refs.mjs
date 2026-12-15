@@ -860,6 +860,7 @@ function compilerPaths(packages, repoRoot) {
 function hostCompilerPaths(repoRoot) {
 	const paths = {};
 	const fromReact = path.join(repoRoot, "packages/rendering/react/package.json");
+	const fromNative = path.join(repoRoot, "packages/rendering/native/package.json");
 	const fromVue = path.join(repoRoot, "packages/rendering/vue/package.json");
 	const fromYjs = path.join(repoRoot, "packages/crdt/yjs/package.json");
 	const fromPlayground = path.join(repoRoot, "playground/package.json");
@@ -869,6 +870,7 @@ function hostCompilerPaths(repoRoot) {
 	addHostTypes(paths, fromReact, "react/jsx-dev-runtime", "@types/react", "jsx-dev-runtime.d.ts");
 	addHostTypes(paths, fromReact, "react-dom", "@types/react-dom");
 	addHostTypes(paths, fromReact, "react-dom/client", "@types/react-dom", "client.d.ts");
+	addHostTypes(paths, fromNative, "react-native", "react-native");
 	addHostTypes(paths, fromVue, "vue", "vue");
 	addHostTypes(paths, fromYjs, "yjs", "yjs");
 	addHostTypes(paths, fromPlayground, "y-websocket", "y-websocket");

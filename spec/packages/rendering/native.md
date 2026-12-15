@@ -1,0 +1,37 @@
+# @input/pen-native
+
+## Purpose
+
+Project a Pen editor into one native text view. The editor owns the document, selection, and history. The view owns text input, composition, and drawing.
+
+## Public surface
+
+- `@input/pen-native` exports `createNativeSurface(editor, canEdit?)`, the native event types and formatting state. This entry can load without React, Expo, or a DOM.
+- `@input/pen-native/react-native` exposes the Expo component `PenEditor`, its ref and props, and formatting types. Expo loads on the first native render so both entry points import in Node (HOST2).
+- `ios/Package.swift` builds PenApple with UIKit alone. `PenEditorModule.swift` adapts its callbacks and methods to Expo.
+
+## Dependencies And Boundaries
+
+- The package depends on `@input/pen-core` and `@input/pen-types` only (API1). Like pen-dom, it reads collaborators through core's `multiplayerControllerFacet` instead of importing `@input/pen-multiplayer`.
+
+## Runtime Model
+
+- `projection.ts` turns the editable blocks into one UTF-16 string with styled runs, and maps native ranges to Pen points and back.
+- `pendingChanges.ts` keeps the text changes the view has not rendered and maps stale native input through them.
+- `formatting.ts` reads the toolbar state, resolves marks toggled at a caret for the next typed text and converts blocks.
+- `nativeSurface.ts` publishes frames, applies native input through the command registry, and acknowledges and flushes input. `PenEditor.tsx` binds it to the Expo view.
+- PenApple splits the same way: `PenTextView` applies snapshots and sends `NativeInput` dictionaries, `PenEdit` diffs its text against the last sent text, `PenHistory` forwards UIKit undo, `PenStyles` and `PenDecorations` draw runs, markers and peer cursors.
+
+## Editing contract
+
+- One surface binds one editor and one native input. The host subscribes to snapshots and reports rendered revisions, selection changes and replacement ranges. Offsets count UTF-16 units. Each projected inline atom occupies one unit and adjacent editable blocks have a newline between them.
+- Native edits use the editor's command registry. A range spanning omitted structural content cannot delete that content. Updates that arrive before the view renders a frame map pending edits against the intervening document changes. When a commit changes both structure and text, surviving blocks retain their IDs and each block's text splices apply within it. Text a split or join moved whole maps to its new block (AN14), and a paragraph another writer moved keeps the input made in it. Input in text a structural commit removed without a known destination is refused.
+- A `canEdit` callback, allowed by default, gates text replacements, history, formatting and flush when each arrives. The React Native binding always calls the latest one. Unsubscribing the final listener detaches the surface and cancels pending flushes. Queued input cannot edit a detached surface.
+- Acknowledgments advance on refusals so the view can display the correction. A flush started before that correction was visible rejects. Only a lone newline runs Enter's rules, and a handled Enter that exits an empty list remains a successful edit (I6). A replacement with several lines applies as one commit that keeps blank lines; new lines take the first line's type and the last line keeps the text after the range. `flush()` resolves once the frame acknowledging the input is rendered, to `true` when that frame holds a remote commit the view had not rendered when `flush()` was called. Local input, selections and collaborator cursors never count. Its two-second deadline and detach cancellation start when `flush()` is called, before the view returns its sequence.
+- Native list indentation uses Core's normalized depth (AX1), floored and capped at 10 by the projection. Headings use levels 1 through 6. An undecodable snapshot disables iOS editing and fails flush until a valid replacement frame is displayed.
+- The view displays marked text locally. It defers incoming frames until composition commits or is cancelled. A remounted view resumes from the surface's last acknowledged input sequence. The host awaits `flush()` before taking a final snapshot.
+- Undo and redo share the native input sequence with edits and selections. UIKit posts its completion notifications once the matching Pen snapshot is visible. Collaborator cursors come from the multiplayer controller facet when the extension is installed. Providers, persistence, lifecycle and the formatting toolbar belong to the host (COL5).
+
+## Verification
+
+Run the native surface tests with Vitest; they sit in `src/__tests__` by behavior. The iOS tests under `ios/Tests` exercise PenApple with Swift Testing. A physical iPhone requires an app-hosted test target.
