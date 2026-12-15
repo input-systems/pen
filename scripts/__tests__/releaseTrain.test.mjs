@@ -427,6 +427,9 @@ for (const newerTrain of [false, true]) {
 					cwd: repoRoot,
 					env: {
 						...process.env,
+						// pnpm scripts can export the public registry, overriding the
+						// fixture's .npmrc during Changesets' version lookup.
+						npm_config_registry: url,
 						NPM_CONFIG_USERCONFIG: path.join(repoRoot, ".npmrc"),
 						NPM_CONFIG_PROVENANCE: "false",
 					},

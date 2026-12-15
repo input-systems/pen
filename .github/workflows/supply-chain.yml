@@ -45,10 +45,8 @@ jobs:
       # `packages__x__y>` paths were all filed as out of scope and the gate
       # passed while undici highs reached @input/pen-interop.
       # The published sanitizer graph is import-html → isomorphic-dompurify →
-      # dompurify and jsdom 30 → undici 8. Root pnpm.overrides pin dompurify
-      # to 3.4.16, and `undici@<8` to 7.29.1 for the dev-only consumers still
-      # on the undici 7 line (jsdom 28 in renderer tests, miniflare in the
-      # playground).
+      # dompurify and jsdom → undici 8. The playground also brings in
+      # undici through its Cloudflare tooling.
       - name: Audit published production dependencies
         run: node scripts/prod-audit.mjs
 
