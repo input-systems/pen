@@ -36,6 +36,7 @@
     "@input/pen-interop": "workspace:*",
     "@input/pen-markdown": "workspace:*",
     "@input/pen-multiplayer": "workspace:*",
+    "@input/pen-native": "workspace:*",
     "@input/pen": "workspace:*",
     "@input/pen-react": "workspace:*",
     "@input/pen-schema": "workspace:*",

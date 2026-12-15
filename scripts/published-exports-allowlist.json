@@ -350,6 +350,11 @@
       "package": "@input/pen-yjs",
       "key": "./awareness",
       "reason": "API2: y-protocols is an optional peer; awareness is its only importer, so it is a first-class subpath that installs without y-protocols never load."
+    },
+    {
+      "package": "@input/pen-native",
+      "key": "./react-native",
+      "reason": "API4 first-class subpath isolates the React and Expo binding so a native surface can run without loading either framework."
     }
   ]
 }
