@@ -3,6 +3,37 @@ import { describe, expect, it } from "vitest";
 import { open } from "./surface.testHelpers";
 
 describe("native formatting", () => {
+	it("AX1: projects block alignment and inline colors across formatting changes", async () => {
+		const { editor, native, select, surface } = await open();
+		const first = editor.firstBlock();
+		if (!first) throw new Error("Missing first block");
+		const blockId = first.id;
+		editor.apply([
+			{ type: "set-props", blockId, props: { textAlignment: "center" } },
+			{
+				type: "splice-text",
+				blockId,
+				from: 0,
+				to: 0,
+				insert: "Hello",
+				marks: {
+					textColor: { color: "#cc3434" },
+					backgroundColor: { color: "yellow" },
+				},
+			},
+		]);
+		select(1, 4);
+		surface.toggleFormat("italic");
+		expect(native().runs).toHaveLength(3);
+		for (const run of native().runs) {
+			expect(run).toMatchObject({
+				textAlignment: "center",
+				textColor: "#cc3434",
+				backgroundColor: "yellow",
+			});
+		}
+	});
+
 	it("D6: toggles marks at the caret and formats links across a selection", async () => {
 		const { native, edit, surface, select } = await open();
 		select(0, 0);

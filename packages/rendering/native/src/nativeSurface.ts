@@ -57,6 +57,10 @@ export type NativeInput =
 	| NativeEdit
 	| { history: "undo" | "redo"; seq: number; revision: number };
 
+export type NativeSnapshot = ReturnType<
+	ReturnType<typeof createNativeSurface>["getSnapshot"]
+>["native"];
+
 /** Bind a ready editor to one native view. Subscribe while mounted and report each rendered revision. */
 export function createNativeSurface(
 	editor: Editor,

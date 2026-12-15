@@ -1,2 +1,7 @@
-export { PenEditor, type PenEditorProps, type PenEditorRef } from "./PenEditor";
+export {
+	PenEditor,
+	type PenEditorProps,
+	type PenEditorRef,
+	type PenTextStyle,
+} from "./PenEditor";
 export type { PenFormat, PenFormatState } from "./formatting";

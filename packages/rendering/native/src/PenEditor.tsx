@@ -10,10 +10,10 @@ import {
 	useSyncExternalStore,
 	type Ref,
 } from "react";
-import type { NativeSyntheticEvent, StyleProp, ViewStyle } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 
 import type { PenFormat, PenFormatState } from "./formatting";
-import { createNativeSurface, type NativeInput } from "./nativeSurface";
+import { createNativeSurface } from "./nativeSurface";
 
 /** Imperative controls for the mounted editor. Await flush before serializing or closing the document. */
 export interface PenEditorRef {
@@ -25,9 +25,27 @@ export interface PenEditorRef {
 	setLink(url: string | null): void;
 }
 
+/** Host defaults for the native text view. Dimensions are in points. Document marks take precedence. */
+export interface PenTextStyle {
+	fontFamily?: string;
+	fontSize?: number;
+	lineSpacing?: number;
+	paragraphSpacing?: number;
+	listIndent?: number;
+	color?: string;
+	linkColor?: string;
+	placeholderColor?: string;
+}
+
 /** Supply a ready Pen editor. The host owns its lifetime and any surrounding toolbar. */
 export interface PenEditorProps {
 	editor: Editor;
+	textStyle?: PenTextStyle;
+	/** Translate document palette names to CSS colors before rendering. */
+	resolveColor?: (
+		value: string,
+		mark: "textColor" | "backgroundColor",
+	) => string | undefined;
 	/** Checked when each input, format or flush arrives. Defaults to accepting edits. */
 	canEdit?: () => boolean;
 	ref?: Ref<PenEditorRef>;
@@ -41,28 +59,12 @@ export interface PenEditorProps {
 }
 
 // the view's flush commits marked text and returns the last input sequence
-type ViewMethods = Pick<PenEditorRef, "focus" | "blur"> & {
+export type ViewMethods = Pick<PenEditorRef, "focus" | "blur"> & {
 	flush(): Promise<number>;
 };
 
-interface NativeViewProps {
-	ref: Ref<ViewMethods>;
-	editorLabel?: string;
-	autoFocus?: boolean;
-	placeholder?: string;
-	style?: StyleProp<ViewStyle>;
-	snapshot: string;
-	onPenInput: (event: NativeSyntheticEvent<NativeInput>) => void;
-	onRendered: (event: NativeSyntheticEvent<{ revision: number }>) => void;
-	onPenFocus: () => void;
-	onPenBlur: () => void;
-}
-
-// expo loads on the first native render, so the entry imports in Node (HOST2)
-const EditorView = lazy(async () => {
-	const { requireNativeView } = await import("expo");
-	return { default: requireNativeView<NativeViewProps>("PenEditor") };
-});
+// Load Expo and React Native only on the first render (HOST2).
+const EditorView = lazy(() => import("./NativeEditor"));
 
 /** Render a native iOS text view connected to the supplied editor through Expo. */
 export function PenEditor({
@@ -95,10 +97,6 @@ export function PenEditor({
 		surface.subscribe,
 		surface.getSnapshot,
 	);
-	const frame = useMemo(
-		() => JSON.stringify(snapshot.native),
-		[snapshot.native],
-	);
 
 	useImperativeHandle(
 		ref,
@@ -128,7 +126,7 @@ export function PenEditor({
 				ref={view}
 				autoFocus={focusOnMount.current}
 				editorLabel={accessibilityLabel}
-				snapshot={frame}
+				snapshot={snapshot.native}
 				onPenInput={({ nativeEvent }) => surface.receive(nativeEvent)}
 				onRendered={({ nativeEvent }) =>
 					surface.rendered(nativeEvent.revision)

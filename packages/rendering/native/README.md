@@ -60,6 +60,33 @@ export function Note({ editor, save }: { editor: Editor; save: () => void }) {
 
 Pass a ready editor with the command registry installed. The host owns the editor lifetime. The view starts unfocused unless `autoFocus` is set. Supply `placeholder`, `accessibilityLabel`, `style`, `onFocus`, `onBlur` and `onFormatChange` as needed.
 
+Use `textStyle` to set the body font (`fontFamily` is an installed font name), `fontSize`, `lineSpacing`, `paragraphSpacing`, `listIndent`, `color`, `linkColor` and `placeholderColor`. Sizes use points and the font scales with Dynamic Type. Omitted values keep iOS defaults. View layout stays in `style`.
+
+```tsx
+import type { Editor } from "@input/pen-types";
+import { PenEditor } from "@input/pen-native/react-native";
+
+export function StyledNote({ editor }: { editor: Editor }) {
+  return (
+    <PenEditor
+      editor={editor}
+      textStyle={{
+        fontSize: 17,
+        lineSpacing: 2,
+        paragraphSpacing: 6,
+        linkColor: "#136aca",
+      }}
+      resolveColor={(value, mark) => {
+        if (value !== "accent") return value;
+        return mark === "textColor" ? "#136aca" : "#deefff";
+      }}
+    />
+  );
+}
+```
+
+The optional resolver maps document color names to React Native color strings for `textColor` and `backgroundColor`. Explicit document colors override the host palette, including on links. Presentation changes leave document content, selection and history intact.
+
 For a host that can become read-only while mounted, pass a `canEdit` function. It defaults to allowing edits. Pen calls the latest one when each replacement, history request, format or flush arrives, including keyboard events already in flight. The host owns the read-only UI.
 
 The ref supports focus, blur, formatting and links. System undo and redo commit marked text before invoking Pen history. Await `flush()` to finish keyboard composition and wait for the accepted frame to appear. It resolves to `true` when that frame shows another writer's change the view had not displayed when `flush()` was called, such as a collaborator's edit held back during composition, so the host can let the user review it before sending. If the editor rejects an edit, the view cannot decode the frame, the editor detaches or the view does not answer within two seconds, the promise rejects. Keep the document open and let the user review the corrected text before retrying.

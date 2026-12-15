@@ -12,6 +12,19 @@ public struct PenSnapshot: Decodable, Sendable {
     let canRedo: Bool
     let cursors: [Cursor]
 
+    var textStyle: TextStyle?
+
+    struct TextStyle: Decodable, Equatable, Sendable {
+        let fontFamily: String?
+        let fontSize: Double?
+        let lineSpacing: Double?
+        let paragraphSpacing: Double?
+        let listIndent: Double?
+        let color: String?
+        let linkColor: String?
+        let placeholderColor: String?
+    }
+
     struct Run: Decodable, Equatable, Sendable {
         let start: Int
         let end: Int
@@ -20,6 +33,10 @@ public struct PenSnapshot: Decodable, Sendable {
         let italic: Bool
         let underline: Bool
         let strikethrough: Bool
+        let textAlignment: String?
+        let textColor: String?
+        let backgroundColor: String?
+        let code: Bool?
         let link: String?
         let level: Int?
         let indent: Int?

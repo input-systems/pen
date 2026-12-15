@@ -108,6 +108,31 @@ private extension Input {
     #expect(view.text == "One\nTwo")
 }
 
+@MainActor @Test func documentStylesOverrideHostDefaultsAndClearOnTheNextFrame() throws {
+    let view = PenTextView()
+    let styled = frame.replacingOccurrences(of: #""block":"paragraph""#, with:
+        ##""block":"paragraph","textAlignment":"center","textColor":"#cc3434ff","backgroundColor":"#ffee66""##)
+    view.apply(json: styled)
+    let storage = view.textStorage
+    let attrs = storage.attributes(at: 0, effectiveRange: nil)
+    #expect(attrs[.foregroundColor] as? UIColor == UIColor(penHex: "#cc3434"))
+    #expect(attrs[.backgroundColor] as? UIColor == UIColor(penHex: "#fe6"))
+    #expect((attrs[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
+    let themed = frame.replacingOccurrences(of: #""ack":0"#, with:
+        ##""ack":0,"textStyle":{"fontSize":25,"color":"#125","paragraphSpacing":8,"lineSpacing":3}"##)
+    view.apply(json: themed)
+    let updated = storage.attributes(at: 0, effectiveRange: nil)
+    #expect(updated[.backgroundColor] == nil)
+    #expect(updated[.foregroundColor] as? UIColor == UIColor(penHex: "#112255"))
+    #expect((updated[.paragraphStyle] as? NSParagraphStyle)?.paragraphSpacing == 8)
+    #expect((updated[.paragraphStyle] as? NSParagraphStyle)?.lineSpacing == 3)
+    let font = try #require(updated[.font] as? UIFont)
+    #expect(font.pointSize > UIFont.preferredFont(forTextStyle: .body).pointSize)
+    view.apply(json: frame)
+    #expect(storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == .label)
+    #expect(view.selectedRange == NSRange(location: 3, length: 2))
+}
+
 @MainActor @Test func staleSnapshotsCannotOverwriteLocalInput() throws {
     let view = PenTextView()
     let state = try snapshot()

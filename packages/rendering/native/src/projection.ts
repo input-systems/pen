@@ -22,6 +22,10 @@ export interface TextRun extends NativeRange {
 	underline: boolean;
 	strikethrough: boolean;
 	link?: string;
+	textAlignment?: string;
+	textColor?: string;
+	backgroundColor?: string;
+	code?: boolean;
 }
 
 interface ProjectedBlock extends NativeRange {
@@ -48,6 +52,11 @@ function toLevel(value: unknown, min: number, max: number) {
 		: undefined;
 }
 
+function markColor(mark: unknown) {
+	if (!mark || typeof mark !== "object" || !("color" in mark)) return;
+	return typeof mark.color === "string" ? mark.color : undefined;
+}
+
 /** The editable blocks as one string, with a newline between blocks and one unit per inline atom. */
 export function getProjection(editor: Editor) {
 	const blocks = new Map<string, ProjectedBlock>();
@@ -66,6 +75,10 @@ export function getProjection(editor: Editor) {
 		const list = lists.get(block.id);
 		const style = {
 			block: block.type,
+			textAlignment:
+				typeof block.props.textAlignment === "string"
+					? block.props.textAlignment
+					: undefined,
 			level:
 				block.type === "heading"
 					? toLevel(block.props.level, 1, 6)
@@ -97,6 +110,11 @@ export function getProjection(editor: Editor) {
 				underline: Boolean(attributes?.underline),
 				strikethrough: Boolean(attributes?.strikethrough),
 				link,
+				textColor: markColor(attributes?.textColor),
+				backgroundColor:
+					markColor(attributes?.backgroundColor) ??
+					markColor(attributes?.highlight),
+				code: attributes?.code ? true : undefined,
 			});
 		}
 		if (text.length === start) runs.push({ ...style, start, end: start });

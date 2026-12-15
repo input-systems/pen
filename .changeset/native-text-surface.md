@@ -7,6 +7,8 @@ Add a native text surface and an Expo binding for iOS. The UIKit editor uses Pen
 
 `flush()` resolves to `true` when the frame it waited for shows another writer's change the view had not rendered yet. Its deadline covers the native call. Stale native input follows paragraphs another writer split, joined or moved, and is refused when the moved text has no known place. Multiline paste applies as one change.
 
+Keep pending input in the right paragraph when identical paragraphs trade places. Render document alignment, inline code and colors. Hosts can supply typography, spacing and palette defaults through `textStyle` and `resolveColor`.
+
 Count inline atoms when toggling formatting and inheriting typing marks. Native editors use the same `marksAtOffset` helper as Core.
 
 Breaking: no

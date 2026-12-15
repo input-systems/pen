@@ -21,6 +21,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     private(set) var rendered: PenSnapshot?
     private let history = PenHistory()
     private let hint = UILabel()
+    private var styles = PenStyles(nil)
     private let decorations = PenDecorations()
     private var decorationWidth: CGFloat?
     private var sequence = 0
@@ -81,10 +82,17 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             isEditable = true
         }
         let change = PenEdit.difference(from: sentText, to: snapshot.text)
-        if change != nil || sentText != rendered?.text || rendered?.runs != snapshot.runs {
+        let styleChanged = rendered?.textStyle != snapshot.textStyle
+        if styleChanged {
+            styles = PenStyles(snapshot.textStyle)
+            hint.font = styles.font
+            hint.textColor = UIColor(penHex: snapshot.textStyle?.placeholderColor) ?? .placeholderText
+            hint.sizeToFit()
+        }
+        if change != nil || sentText != rendered?.text || rendered?.runs != snapshot.runs || styleChanged {
             textStorage.beginEditing()
             if let change { textStorage.replaceCharacters(in: change.range, with: change.text) }
-            textStorage.applyStyles(snapshot.runs)
+            textStorage.applyStyles(snapshot.runs, styles: styles)
             textStorage.endEditing()
         }
         sentText = snapshot.text
@@ -99,10 +107,10 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             if isFirstResponder { scrollRangeToVisible(sentSelection) }
         }
         // an empty block has no characters to carry its style, so typing takes it from the run
-        if let run = snapshot.runs.last, run.start == run.end, run.end == selectedRange.location {
-            let styles = run.attributes
+        if let run = snapshot.runs.first(where: { $0.start == selectedRange.location && $0.start == $0.end }) {
+            let attributes = run.attributes(styles)
             var typing = typingAttributes
-            for key in penStyleKeys { typing[key] = styles[key] }
+            for key in penStyleKeys { typing[key] = attributes[key] }
             if !(typing as NSDictionary).isEqual(to: typingAttributes) { typingAttributes = typing }
         }
         hint.isHidden = hasText
@@ -181,7 +189,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         guard let rendered, bounds.width > 0, decorationWidth != bounds.width,
               markedTextRange == nil, rendered.ack == sequence else { return }
         decorationWidth = bounds.width
-        decorations.draw(rendered, in: self)
+        decorations.draw(rendered, styles: styles, in: self)
     }
 }
 #endif
