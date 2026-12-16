@@ -43,8 +43,8 @@ export const EXPORT_FIDELITY_TABLES: readonly ExportFidelityTable[] = [
 			{
 				kind: "block",
 				type: "numberedListItem",
-				fidelity: "degraded",
-				notes: "start offset dropped; items wrap in ol",
+				fidelity: "full",
+				notes: "",
 			},
 			{
 				kind: "block",

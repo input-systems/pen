@@ -2,6 +2,8 @@ import type { BlockHandle, Editor, TableCellHandle } from "@input/pen-types";
 import {
 	buildTableChildren,
 	getNumberedListItemValue,
+	getTableColumnAlignment,
+	groupBlocksForExport,
 	sortDeltaAttributes,
 } from "@input/pen-core";
 import { groupListItems } from "./listGrouper";
@@ -32,15 +34,19 @@ export function exportMarkdownForBlocks(
   handles: Iterable<BlockHandle>,
   config?: MarkdownExportConfig,
 ): string {
-  // Export is a document-preservation surface: serialize the actual document
-  // graph, including nested and non-default-authoring blocks that already exist.
   const viewMode = config?.viewMode ?? "raw";
-  const lines: string[] = [];
-  for (const handle of handles) {
-    lines.push(serializeBlockHandleToMarkdown(handle, editor, viewMode));
+  const groups = groupBlocksForExport(editor.documentState, handles);
+
+  function renderGroup(siblings: BlockHandle[]): string {
+    const lines = siblings.map((handle) => {
+      const children = groups.get(handle.id);
+      const body = children ? renderGroup(children) : "";
+      return serializeBlockHandleToMarkdown(handle, editor, viewMode, body);
+    });
+    return groupListItems(lines).join("\n\n");
   }
 
-  return groupListItems(lines).join("\n\n");
+  return renderGroup(groups.get(null)!);
 }
 
 function resolveBlockRange(
@@ -73,10 +79,11 @@ function serializeBlockHandleToMarkdown(
   handle: BlockHandle,
   editor: Editor,
   viewMode: MarkdownExportViewMode,
+  body: string,
 ): string {
   const schema = editor.schema.resolve(handle.type);
   if (!schema?.serialize?.toMarkdown) {
-    return readResolvedText(handle, viewMode);
+    return [readResolvedText(handle, viewMode), body].filter(Boolean).join("\n\n");
   }
 
   const props =
@@ -99,7 +106,17 @@ function serializeBlockHandleToMarkdown(
     children: buildTableChildren(handle),
   };
 
-  return schema.serialize.toMarkdown(block);
+  if (body && handle.type === "blockquote") {
+    block.content = block.content ? block.content + "\n\n" + body : body;
+    return schema.serialize.toMarkdown(block);
+  }
+  const line = schema.serialize.toMarkdown(block);
+  if (!body) return line;
+
+  // A continuation starts under the marker's text, including multi-digit ordinals.
+  const marker = /^ *(?:[-*+]|\d+\.) /.exec(line);
+  const padding = " ".repeat(marker?.[0].length ?? 2);
+  return line + "\n\n" + body.replace(/^(.+)$/gm, padding + "$1");
 }
 
 function serializeInlineContent(
@@ -127,7 +144,8 @@ function renderTableMarkdown(
     return "";
   }
 
-  const hasHeaderRow = handle.props.hasHeaderRow !== false;
+  const tableProps = handle.props;
+  const hasHeaderRow = tableProps.hasHeaderRow !== false;
   if (!hasHeaderRow) {
     return renderHtmlTableFallback(rows);
   }
@@ -139,7 +157,13 @@ function renderTableMarkdown(
     escapeMarkdownPipe(headerRow[index] ?? ""),
   );
   lines.push(`| ${headerCells.join(" | ")} |`);
-  lines.push(`| ${Array.from({ length: colCount }, () => "---").join(" | ")} |`);
+  const separators = Array.from({ length: colCount }, (_, index) => {
+    const align = getTableColumnAlignment(tableProps, index);
+    if (align === "left") return ":---";
+    if (align === "right") return "---:";
+    return align === "center" ? ":---:" : "---";
+  });
+  lines.push(`| ${separators.join(" | ")} |`);
 
   for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
     const rowCells = Array.from({ length: colCount }, (_, index) =>

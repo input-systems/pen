@@ -29,6 +29,21 @@ function itemAttributes(root: Element, blockId: string) {
 }
 
 describe("Vue list semantics (AX1)", () => {
+  it("IOP12 renders a continuation inside its list item", async () => {
+    const editor = createTestEditor({
+      blocks: [{ id: "item", type: "bulletListItem", props: {}, content: "first" }],
+    });
+    editor.apply([
+      { type: "insert-block", blockId: "child", blockType: "paragraph", props: {}, position: { parent: "item", index: 0 } },
+      { type: "splice-text", blockId: "child", from: 0, to: 0, insert: "second" },
+    ], { origin: "import" });
+    const wrapper = mount(PenEditor, { attachTo: document.body, props: { editor } });
+    await nextTick();
+    expect(wrapper.get('[role="listitem"] [data-pen-list-item-children] [data-block-id="child"]').text()).toBe("second");
+    wrapper.unmount();
+    editor.destroy();
+  });
+
   it("AX1: PenContent wraps list runs in role=list groups with listitem attributes on the block wrapper", async () => {
     const editor = createTestEditor({
       blocks: [

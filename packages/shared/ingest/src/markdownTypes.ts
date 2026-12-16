@@ -12,6 +12,9 @@ export type { PendingBlock };
 
 export interface MdastNode extends MarkdownNode {
   children?: MdastNode[];
+  /** Footnote reference/definition label (GFM). */
+  identifier?: string;
+  label?: string | null;
 }
 
 export interface MdastRoot {
@@ -33,6 +36,7 @@ export interface MdastListItem extends MdastNode {
 
 export interface MdastTable extends MdastNode {
   type: "table";
+  align?: Array<"left" | "center" | "right" | null>;
   children: MdastTableRow[];
 }
 

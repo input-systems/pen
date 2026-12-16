@@ -53,6 +53,31 @@ function itemAttributes(container: Element, blockId: string) {
 }
 
 describe("React list semantics (AX1)", () => {
+	it("IOP12 renders a continuation inside its list item", async () => {
+		const editor = createListEditor();
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		await act(async () => {
+			root.render(
+				<Pen.Editor.Root editor={editor}>
+					<Pen.Editor.Content />
+				</Pen.Editor.Root>,
+			);
+		});
+		await act(async () => {
+			editor.apply([
+				{ type: "insert-block", blockId: "child", blockType: "paragraph", props: {}, position: { parent: "b1", index: 0 } },
+				{ type: "splice-text", blockId: "child", from: 0, to: 0, insert: "second" },
+			], { origin: "import" });
+		});
+		const child = container.querySelector('[role="listitem"] [data-pen-list-item-children] [data-block-id="child"]');
+		expect(child?.textContent).toBe("second");
+		await act(async () => root.unmount());
+		container.remove();
+		editor.destroy();
+	});
+
 	it("AX1: EditorContent wraps list runs in role=list groups with listitem attributes on the block host", async () => {
 		const editor = createListEditor();
 		const container = document.createElement("div");

@@ -6,6 +6,10 @@ interface InlineContext {
   offset: number;
 }
 
+export function footnoteMarker(node: MdastNode): string {
+  return `[^${node.label ?? node.identifier ?? ""}]`;
+}
+
 export function processInlineNodes(
   nodes: MdastNode[],
   ctx: InlineContext,
@@ -61,6 +65,18 @@ export function processInlineNodes(
         break;
       }
 
+      case "break":
+        ctx.text += "\n";
+        ctx.offset += 1;
+        break;
+
+      case "footnoteReference": {
+        const literal = footnoteMarker(node);
+        ctx.text += literal;
+        ctx.offset += literal.length;
+        break;
+      }
+
       case "image":
         ctx.text += node.alt ?? "";
         ctx.offset += (node.alt ?? "").length;
@@ -78,6 +94,11 @@ export function processInlineNodes(
             end: ctx.offset,
           });
           underlineStart = null;
+          break;
+        }
+        if (/^<br\s*\/?>$/i.test(node.value?.trim() ?? "")) {
+          ctx.text += "\n";
+          ctx.offset += 1;
           break;
         }
         const stripped = stripHTMLTags(node.value ?? "");

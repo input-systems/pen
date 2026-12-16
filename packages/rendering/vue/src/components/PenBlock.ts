@@ -1,9 +1,10 @@
-import { resolveBlockDirection, resolveSchemaA11y } from "@input/pen-core";
-import { resolveUiMessage } from "@input/pen-dom";
 import {
-	resolveBlockTextAlignment,
-	resolveEditorUrl,
-} from "@input/pen-dom";
+	getTableColumnAlignment,
+	resolveBlockDirection,
+	resolveSchemaA11y,
+} from "@input/pen-core";
+import { resolveUiMessage } from "@input/pen-dom";
+import { resolveBlockTextAlignment, resolveEditorUrl } from "@input/pen-dom";
 import {
 	buildDataAttributes,
 	DATA_ATTRS,
@@ -127,8 +128,9 @@ export const PenBlock = defineComponent({
 					ref: (
 						element: Element | ComponentPublicInstance | null,
 					) => {
-						blockElement.value =
-							isDomHTMLElement(element) ? element : null;
+						blockElement.value = isDomHTMLElement(element)
+							? element
+							: null;
 					},
 					...blockHostAttributes(editor, block, {
 						isSelected,
@@ -201,7 +203,8 @@ function renderBlockBody(args: {
 		renderInlineContent,
 	} = args;
 
-	switch (block.type) {
+	const blockType = block.type;
+	switch (blockType) {
 		case "paragraph":
 			return h("div", { "data-block-type": "paragraph" }, [
 				renderInlineContent(),
@@ -214,65 +217,14 @@ function renderBlockBody(args: {
 				[renderInlineContent()],
 			);
 		}
-		case "bulletListItem": {
-			const indent = resolveIndent(block);
-			return h(
-				"div",
-				{
-					"data-block-type": "bulletListItem",
-					style: { marginLeft: `${indent * 24}px` },
-				},
-				[
-					h(
-						"span",
-						{
-							"data-pen-list-marker": "",
-							// Justified decorative list marker
-							"aria-hidden": "true",
-						},
-						"-",
-					),
-					renderInlineContent(),
-				],
-			);
-		}
-		case "numberedListItem": {
-			const indent = resolveIndent(block);
-			const value = listOrdinal;
-			return h(
-				"div",
-				{
-					"data-block-type": "numberedListItem",
-					"data-counter": value,
-					style: { marginLeft: `${indent * 24}px` },
-				},
-				[
-					h(
-						"span",
-						{
-							"data-pen-list-marker": "",
-							// Justified decorative list marker
-							"aria-hidden": "true",
-						},
-						`${value}.`,
-					),
-					renderInlineContent(),
-				],
-			);
-		}
+		case "bulletListItem":
+		case "numberedListItem":
 		case "checkListItem": {
-			const indent = resolveIndent(block);
-			const checked = Boolean(block.props.checked);
-
-			return h(
-				"div",
-				{
-					"data-block-type": "checkListItem",
-					"data-checked": checked ? "" : undefined,
-					style: { marginLeft: `${indent * 24}px` },
-				},
-				[
-					h("input", {
+			const numbered = blockType === "numberedListItem";
+			const checklist = blockType === "checkListItem";
+			const checked = checklist && Boolean(block.props.checked);
+			const marker = checklist
+				? h("input", {
 						type: "checkbox",
 						checked,
 						disabled: readonly,
@@ -295,8 +247,47 @@ function renderBlockBody(args: {
 								{ origin: "user" },
 							);
 						},
-					}),
-					renderInlineContent(),
+					})
+				: h(
+						"span",
+						{
+							"data-pen-list-marker": "",
+							// Justified decorative list marker
+							"aria-hidden": "true",
+						},
+						numbered ? `${listOrdinal}.` : "-",
+					);
+			const style = { marginLeft: `${resolveIndent(block) * 24}px` };
+			const content = renderInlineContent();
+			return h(
+				"div",
+				{
+					"data-block-type": blockType,
+					"data-counter": numbered ? listOrdinal : undefined,
+					"data-checked": checked ? "" : undefined,
+					style: childNodes.length
+						? {
+								...style,
+								display: "grid",
+								gridTemplateColumns:
+									"max-content minmax(0, 1fr)",
+								columnGap: "8px",
+								alignItems: "start",
+							}
+						: style,
+				},
+				[
+					marker,
+					childNodes.length
+						? h("div", { "data-pen-list-item-content": "" }, [
+								content,
+								h(
+									"div",
+									{ "data-pen-list-item-children": "" },
+									childNodes,
+								),
+							])
+						: content,
 				],
 			);
 		}
@@ -487,7 +478,8 @@ function renderTable(
 	const table = block.as("table");
 	const rowCount = table?.tableRowCount() ?? 0;
 	const columnCount = table?.tableColumnCount() ?? 0;
-	const hasHeaderRow = Boolean(block.props.hasHeaderRow);
+	const tableProps = block.props;
+	const hasHeaderRow = Boolean(tableProps.hasHeaderRow);
 	const cellSelection = tableCellSelection;
 
 	const bodyRows: VNode[] = [];
@@ -512,6 +504,12 @@ function renderTable(
 					{
 						key: `${rowIndex}:${columnIndex}`,
 						...(isHeaderRow ? { scope: "col" } : {}),
+						style: {
+							textAlign: getTableColumnAlignment(
+								tableProps,
+								columnIndex,
+							),
+						},
 						[DATA_ATTRS.tableCell]: "",
 						[DATA_ATTRS.tableCellRow]: rowIndex,
 						[DATA_ATTRS.tableCellCol]: columnIndex,
@@ -545,12 +543,11 @@ function renderTable(
 							event.stopPropagation();
 
 							const currentTarget = event.currentTarget;
-							const cellElement =
-								isDomHTMLElement(currentTarget)
-									? (currentTarget.querySelector(
-											`[${DATA_ATTRS.fieldEditorSurface}]`,
-										) as HTMLElement | null)
-									: null;
+							const cellElement = isDomHTMLElement(currentTarget)
+								? (currentTarget.querySelector(
+										`[${DATA_ATTRS.fieldEditorSurface}]`,
+									) as HTMLElement | null)
+								: null;
 
 							if (
 								cellElement &&

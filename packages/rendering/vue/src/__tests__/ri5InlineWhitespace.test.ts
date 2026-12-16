@@ -39,6 +39,21 @@ describe("Vue RI5 text entry whitespace", () => {
 		editor.destroy();
 	});
 
+	it("IOP12: renders the table column alignment", () => {
+		const editor = createTestEditor({
+			blocks: [{
+				id: "table-1",
+				type: "table",
+				props: { columnAlignments: ["center"] },
+			}],
+		});
+		const wrapper = mountEditor(editor);
+		const cell = wrapper.get("[data-pen-table-cell]").element as HTMLElement;
+		expect(cell.style.textAlign).toBe("center");
+		wrapper.unmount();
+		editor.destroy();
+	});
+
 	it("RI5: every table cell content host carries pre-wrap", () => {
 		const editor = createTestEditor({
 			blocks: [{ id: "table-1", type: "table", props: {} }],

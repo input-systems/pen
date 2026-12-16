@@ -244,6 +244,7 @@ function createExportEditor(
 
   return {
     schema,
+    documentState: { childrenOf: () => [] },
     blocks: () => handles,
   } as unknown as Editor;
 }

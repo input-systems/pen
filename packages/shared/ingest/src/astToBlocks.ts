@@ -1,10 +1,9 @@
 import type { BlockImportMatch, MarkdownNode, SchemaRegistry } from "@input/pen-types";
 import { pendingBlocksFromHtmlFragment } from "./htmlBlocks";
 import { collectInlineHtmlContent } from "./htmlInline";
-import { collectInlineContent, processInlineNodes } from "./inlineMarks";
+import { collectInlineContent, footnoteMarker } from "./inlineMarks";
 import { parseTable } from "./tableParser";
 import type {
-  InlineMark,
   MdastList,
   MdastListItem,
   MdastNode,
@@ -26,13 +25,6 @@ const blockMappings: Record<
 
   paragraph: () => ({
     type: "paragraph",
-    props: {},
-    content: "",
-    marks: [],
-  }),
-
-  blockquote: () => ({
-    type: "blockquote",
     props: {},
     content: "",
     marks: [],
@@ -78,11 +70,11 @@ function walkNodes(
   registry: SchemaRegistry,
   listIndent: number,
   source: string,
-  restoreSiblingGaps = false,
+  atRoot = false,
 ): void {
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index]!;
-    if (restoreSiblingGaps && index > 0) {
+    if (atRoot && index > 0) {
       appendEmptyParagraphsBetween(source, nodes[index - 1]!, node, blocks);
     }
     if (
@@ -159,6 +151,13 @@ function walkNodes(
       continue;
     }
 
+    if (node.type === "blockquote") {
+      const quote: PendingBlock = { type: "blockquote", props: {} };
+      fillContainer(quote, node.children ?? [], registry, source);
+      blocks.push(quote);
+      continue;
+    }
+
     const mapping = blockMappings[node.type];
     if (mapping) {
       const block = mapping(node);
@@ -171,10 +170,9 @@ function walkNodes(
         block.type !== "codeBlock" &&
         block.type !== "table"
       ) {
-        const ctx = { text: "", marks: [] as InlineMark[], offset: 0 };
-        processInlineNodes(node.children, ctx);
-        block.content = ctx.text;
-        block.marks = ctx.marks;
+        const inline = collectInlineContent(node.children);
+        block.content = inline.text;
+        block.marks = inline.marks;
       }
 
       blocks.push(block);
@@ -187,22 +185,24 @@ function walkNodes(
     }
 
     if (node.type === "listItem") {
-      const block = listItemToBlock(node as MdastListItem, listIndent);
-      blocks.push(block);
+      walkListItem(node as MdastListItem, blocks, registry, listIndent, source);
+      continue;
+    }
 
-      if (node.children) {
-        for (const child of node.children) {
-          if (child.type === "list") {
-            walkListItems(
-              child as MdastList,
-              blocks,
-              registry,
-              listIndent + 1,
-              source,
-            );
-          }
-        }
-      }
+    if (node.type === "footnoteDefinition") {
+      const children = node.children ?? [];
+      const lead = children[0]?.type === "paragraph" ? children[0] : undefined;
+      const { text, marks } = collectInlineContent([
+        { type: "text", value: `${footnoteMarker(node)}: ` },
+        ...(lead?.children ?? []),
+      ]);
+      blocks.push({ type: "paragraph", props: {}, content: text, marks });
+      walkNodes(lead ? children.slice(1) : children, blocks, registry, listIndent, source);
+      continue;
+    }
+
+    if (!atRoot && node.type === "html" && node.value) {
+      blocks.push(...pendingBlocksFromHtmlFragment(node.value));
       continue;
     }
 
@@ -230,21 +230,57 @@ function walkListItems(
             blocks,
           )
         : 0;
-    const block = listItemToBlock(item, indent, listNode, index);
-    if (emptyParagraphCount > 0 && listNode.ordered) {
-      block.props = {
-        ...block.props,
-        start: (listNode.start ?? 1) + index,
-      };
-    }
-    blocks.push(block);
-
-    for (const child of item.children ?? []) {
-      if (child.type === "list") {
-        walkListItems(child as MdastList, blocks, registry, indent + 1, source);
-      }
-    }
+    const restart = index === 0 || emptyParagraphCount > 0 ||
+      listNode.children[index - 1]?.checked != null;
+    const start = listNode.ordered && restart ? (listNode.start ?? 1) + index : undefined;
+    walkListItem(item, blocks, registry, indent, source, listNode.ordered, start);
   }
+}
+
+function walkListItem(
+  item: MdastListItem,
+  blocks: PendingBlock[],
+  registry: SchemaRegistry,
+  indent: number,
+  source: string,
+  ordered = false,
+  start?: number,
+): void {
+  const checked = item.checked;
+  const marker: PendingBlock = checked != null
+    ? { type: "checkListItem", props: { indent, checked } }
+    : ordered
+      ? { type: "numberedListItem", props: { indent, start } }
+      : { type: "bulletListItem", props: { indent } };
+  blocks.push(marker);
+  fillContainer(marker, item.children ?? [], registry, source, { blocks, indent });
+}
+
+function fillContainer(
+  block: PendingBlock,
+  nodes: MdastNode[],
+  registry: SchemaRegistry,
+  source: string,
+  list?: { blocks: PendingBlock[]; indent: number },
+): void {
+  const first = nodes[0];
+  const lead = first?.type === "paragraph" || (list && first?.type === "heading") ? first : undefined;
+  const inline = collectInlineContent(lead?.children ?? []);
+  block.content = inline.text;
+  block.marks = inline.marks;
+
+  const body = lead ? nodes.slice(1) : nodes;
+  if (!body.length) return;
+
+  // Plain bullet sublists use Pen's two-space indent. Ordered markers
+  // have variable widths, and mixed bodies must keep their source order.
+  if (list && block.type !== "numberedListItem" && body.every((child) => child.type === "list")) {
+    walkNodes(body, list.blocks, registry, list.indent + 1, source);
+    return;
+  }
+  const children: PendingBlock[] = [];
+  walkNodes(body, children, registry, 0, source);
+  if (children.length) block.children = children;
 }
 
 type PositionedNode = MdastNode & {
@@ -275,62 +311,6 @@ function appendEmptyParagraphsBetween(
     blocks.push({ type: "paragraph", props: {}, content: "", marks: [] });
   }
   return count;
-}
-
-/** The item's own inline content; nested lists become their own blocks. */
-function collectListItemInline(item: MdastListItem): {
-  text: string;
-  marks: InlineMark[];
-  offset: number;
-} {
-  const ctx = { text: "", marks: [] as InlineMark[], offset: 0 };
-  const inlineChildren = (item.children ?? []).filter(
-    (child) => child.type !== "list",
-  );
-  for (const child of inlineChildren) {
-    if (child.children) {
-      processInlineNodes(child.children, ctx);
-    }
-  }
-  return ctx;
-}
-
-function listItemToBlock(
-  item: MdastListItem,
-  indent: number,
-  list?: MdastList,
-  index?: number,
-): PendingBlock {
-  if (item.checked !== undefined && item.checked !== null) {
-    const ctx = collectListItemInline(item);
-    return {
-      type: "checkListItem",
-      props: { indent, checked: item.checked },
-      content: ctx.text,
-      marks: ctx.marks,
-    };
-  }
-
-  if (list?.ordered) {
-    const ctx = collectListItemInline(item);
-    return {
-      type: "numberedListItem",
-      props: {
-        indent,
-        start: index === 0 ? (list.start ?? 1) : undefined,
-      },
-      content: ctx.text,
-      marks: ctx.marks,
-    };
-  }
-
-  const ctx = collectListItemInline(item);
-  return {
-    type: "bulletListItem",
-    props: { indent },
-    content: ctx.text,
-    marks: ctx.marks,
-  };
 }
 
 function resolveFromSchema(

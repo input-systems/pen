@@ -21,6 +21,7 @@ export const checkListItem = /* @__PURE__ */ defineBlock("checkListItem", {
   },
   content: "inline",
   fieldEditor: "richtext",
+  isContainer: true,
   placeholder: "To-do",
   display: {
     title: "Check List",

@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { isSafeCssColor } from "@input/pen-core";
+import { getTableColumnAlignment, isSafeCssColor } from "@input/pen-core";
 import { resolveUiMessage } from "@input/pen-dom";
 import type { BlockHandle, BlockRenderContext } from "@input/pen-types";
 import { useEditorContext } from "../context/editorContext";
@@ -30,7 +30,8 @@ function TableRendererInner(props: {
 	const table = block.as("table");
 	const rowCount = table?.tableRowCount() ?? 0;
 	const colCount = table?.tableColumnCount() ?? 0;
-	const hasHeaderRow = !!block.props.hasHeaderRow;
+	const tableProps = block.props;
+	const hasHeaderRow = !!tableProps.hasHeaderRow;
 	const addRowRef = useRef<HTMLButtonElement>(null);
 	const addColumnRef = useRef<HTMLButtonElement>(null);
 
@@ -124,6 +125,7 @@ function TableRendererInner(props: {
 
 	const cellAttrs = (row: number, col: number) => {
 		const peer = remoteCellPresence.forCell(row, col);
+		const textAlign = getTableColumnAlignment(tableProps, col);
 		return {
 			[DATA_ATTRS.tableCell]: "",
 			[DATA_ATTRS.tableCellRow]: row,
@@ -145,12 +147,13 @@ function TableRendererInner(props: {
 			// token as a prop is what lets a peer ring in their own colour.
 			style: peer
 				? ({
+						textAlign,
 						// COL2: re-validated at the sink, like the overlay.
 						"--pen-peer-color": isSafeCssColor(peer.user.color)
 							? peer.user.color
 							: "currentColor",
 					} as CellStyle)
-				: undefined,
+				: textAlign ? { textAlign } : undefined,
 		};
 	};
 

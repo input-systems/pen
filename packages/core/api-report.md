@@ -77,8 +77,10 @@
 - getOpOriginGroupId
 - getOpOriginType
 - getSelectionBlockRange
+- getTableColumnAlignment
 - getVerticalCaretGoalX
 - getVerticalCaretMeasure
+- groupBlocksForExport
 - hasFieldEditorSurface
 - hasIndexedCellSelectionMetadata
 - hookPriorityToPrecedence

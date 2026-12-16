@@ -1,4 +1,5 @@
 import React from "react";
+import { BlockChildren } from "../primitives/editor/blockChildren";
 import {
 	InlineContent,
 	type InlineContentProps,
@@ -74,6 +75,10 @@ export function ListItemLayout(props: ListItemLayoutProps): React.ReactElement {
 			</div>
 			<div data-pen-list-item-content="" style={{ minWidth: 0 }}>
 				<InlineContent blockId={blockId} decorations={decorations} />
+				<BlockChildren
+					parentBlockId={blockId}
+					containerProps={{ "data-pen-list-item-children": "" }}
+				/>
 			</div>
 		</div>
 	);

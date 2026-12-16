@@ -4,6 +4,7 @@ import {
 	type CRDTTextLike,
 	type CRDTUnknownArray,
 	type CRDTUnknownMap,
+	getMapProp,
 	getRowCells,
 	getStringProp,
 	getTableColumns,
@@ -65,20 +66,23 @@ export class TableGridExecutor {
 				}
 				break;
 			}
-			case "insert-column": {
-				const { index } = op.change;
-				forEachRowCells(tableContent, (cells) => {
-					cells.insert(index, [this.createTableCell()]);
-				});
-				break;
-			}
+			case "insert-column":
 			case "delete-column": {
-				const { index } = op.change;
+				const { index, kind } = op.change;
+				let shiftsExistingColumn = false;
 				forEachRowCells(tableContent, (cells) => {
-					if (index < cells.length) {
+					if (index < cells.length) shiftsExistingColumn = true;
+					if (kind === "insert-column") {
+						cells.insert(index, [this.createTableCell()]);
+					} else if (index < cells.length) {
 						cells.delete(index, 1);
 					}
 				});
+				// Import appends cells to a seeded grid with all alignments
+				// already supplied. Only splice when editing an existing column.
+				if (shiftsExistingColumn) {
+					shiftColumnAlignments(blockMap, index, kind);
+				}
 				break;
 			}
 			case "merge-cells":
@@ -428,6 +432,21 @@ export class TableGridExecutor {
 		}
 		return ids;
 	}
+}
+
+function shiftColumnAlignments(
+	blockMap: CRDTUnknownMap,
+	index: number,
+	kind: "insert-column" | "delete-column",
+): void {
+	const props = getMapProp(blockMap, "props");
+	const alignments = props?.get("columnAlignments");
+	if (!props || !Array.isArray(alignments) || index >= alignments.length) return;
+
+	const next = alignments.slice();
+	if (kind === "insert-column") next.splice(index, 0, "default");
+	else next.splice(index, 1);
+	props.set("columnAlignments", next);
 }
 
 /** Calls `visit` with each row's cell array, skipping malformed rows. */

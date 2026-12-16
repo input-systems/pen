@@ -24,6 +24,8 @@ Provide shared lower-level helpers used by higher-level packages.
 
 This package still owns markdown serialization (`exportMarkdownForBlocks()`, `exportMarkdownRange()`). The old `core → markdown` inversion is gone.
 
+Markdown export keeps child blocks within quotes and list items. It prefixes every quoted line and indents continuations by the marker width. Exporting a range excludes parents outside the range (IOP12).
+
 ## Integration Notes
 
 - Path in workspace: `packages/shared/markdown`

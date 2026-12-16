@@ -21,6 +21,7 @@ export const numberedListItem = /* @__PURE__ */ defineBlock("numberedListItem", 
   },
   content: "inline",
   fieldEditor: "richtext",
+  isContainer: true,
   placeholder: "List",
   display: {
     title: "Numbered List",

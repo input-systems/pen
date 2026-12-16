@@ -1,4 +1,7 @@
 import {
+	getTableColumnAlignment,
+	groupBlocksForExport,
+	isListItemType,
 	sortDeltaAttributes,
 	urlPolicy,
 	type UrlContext,
@@ -41,60 +44,85 @@ export const htmlExporter: Exporter<string, HtmlExporterExtraOptions> = {
 		const viewMode =
 			options?.extra?.viewMode ??
 			(options?.includeSuggestions === false ? "resolved" : "raw");
-		// Export is a document-preservation surface: serialize the actual document
-		// graph, including nested and non-default-authoring blocks that already exist.
-		const handles = [...editor.documentState.allBlocks()];
-		const parts: string[] = [];
-		for (let index = 0; index < handles.length; index++) {
-			const handle = handles[index]!;
-
-			if (isListHandle(handle)) {
-				const { html, nextIndex } = renderListRunHTML(
-					handles,
-					index,
-					editor,
-					viewMode,
-				);
-				parts.push(html);
-				index = nextIndex - 1;
-				continue;
-			}
-
-			if (handle.type === "table") {
-				parts.push(renderTableHTML(handle, editor, viewMode));
-				continue;
-			}
-
-			if (handle.type === "image") {
-				parts.push(serializeImageBlockHTML(handle, editor));
-				continue;
-			}
-
-			const schema = editor.schema.resolve(handle.type);
-			if (!schema?.serialize?.toHTML) {
-				parts.push(
-					serializeMarkupElement(
-						"p",
-						undefined,
-						serializeMarkupText(handle.textContent()),
-					),
-				);
-				continue;
-			}
-
-			const block = {
-				id: handle.id,
-				type: handle.type,
-				props: handle.props,
-				content: serializeInlineContentHTML(handle, editor, viewMode),
-			};
-
-			parts.push(schema.serialize.toHTML(block));
-		}
-
-		return parts.join("\n");
+		const state = editor.documentState;
+		const groups = groupBlocksForExport(state, state.allBlocks());
+		const renderChildren = (handle: BlockHandle): string => {
+			const children = groups.get(handle.id);
+			return children
+				? renderBlocks(children, editor, viewMode, renderChildren)
+				: "";
+		};
+		return renderBlocks(
+			groups.get(null)!,
+			editor,
+			viewMode,
+			renderChildren,
+		);
 	},
 };
+
+function renderBlocks(
+	handles: BlockHandle[],
+	editor: Editor,
+	viewMode: HtmlExportViewMode,
+	renderChildren: (handle: BlockHandle) => string,
+): string {
+	const parts: string[] = [];
+	for (let index = 0; index < handles.length; index++) {
+		const handle = handles[index]!;
+
+		if (isListItemType(handle.type)) {
+			const { html, nextIndex } = renderListRunHTML(
+				handles,
+				index,
+				editor,
+				viewMode,
+				renderChildren,
+			);
+			parts.push(html);
+			index = nextIndex - 1;
+			continue;
+		}
+
+		if (handle.type === "table") {
+			parts.push(renderTableHTML(handle, editor, viewMode));
+			continue;
+		}
+
+		if (handle.type === "image") {
+			parts.push(serializeImageBlockHTML(handle, editor));
+			continue;
+		}
+
+		const schema = editor.schema.resolve(handle.type);
+		if (!schema?.serialize?.toHTML) {
+			parts.push(
+				serializeMarkupElement(
+					"p",
+					undefined,
+					serializeInlineText(handle.textContent()),
+				) + renderChildren(handle),
+			);
+			continue;
+		}
+
+		const inline = serializeInlineContentHTML(handle, editor, viewMode);
+		const children = renderChildren(handle);
+		const block = {
+			id: handle.id,
+			type: handle.type,
+			props: handle.props,
+			content:
+				children && inline
+					? serializeMarkupElement("p", undefined, inline) + children
+					: inline + children,
+		};
+
+		parts.push(schema.serialize.toHTML(block));
+	}
+
+	return parts.join("\n");
+}
 
 function serializeInlineContentHTML(
 	handle: BlockHandle,
@@ -102,15 +130,22 @@ function serializeInlineContentHTML(
 	viewMode: HtmlExportViewMode,
 ): string {
 	const deltas = handle.textDeltas();
+	const code = editor.schema.resolve(handle.type)?.fieldEditor === "code";
 	if (!deltas || deltas.length === 0) {
-		return serializeMarkupText(
+		return serializeInlineText(
 			viewMode === "resolved"
 				? handle.textContent({ resolved: true })
 				: handle.textContent(),
+			code,
 		);
 	}
+	return serializeDeltasHTML(deltas, editor, viewMode, code);
+}
 
-	return serializeDeltasHTML(deltas, editor, viewMode);
+// Convert only text, before mark serializers add attributes and other markup.
+function serializeInlineText(value: string, code = false): string {
+	const escaped = serializeMarkupText(value);
+	return code ? escaped : escaped.replaceAll("\n", "<br>");
 }
 
 function renderTableHTML(
@@ -121,7 +156,8 @@ function renderTableHTML(
 	const table = handle.as("table");
 	const rowCount = table?.tableRowCount() ?? 0;
 	const colCount = table?.tableColumnCount() ?? 0;
-	const hasHeaderRow = handle.props.hasHeaderRow !== false;
+	const tableProps = handle.props;
+	const hasHeaderRow = tableProps.hasHeaderRow !== false;
 	const parts = [serializeMarkupOpenTag("table")];
 
 	if (hasHeaderRow && rowCount > 0) {
@@ -132,7 +168,7 @@ function renderTableHTML(
 			parts.push(
 				serializeMarkupElement(
 					"th",
-					undefined,
+					{ align: getTableColumnAlignment(tableProps, columnIndex) },
 					serializeTableCellHTML(
 						table?.tableCell(0, columnIndex) ?? null,
 						editor,
@@ -155,7 +191,12 @@ function renderTableHTML(
 				parts.push(
 					serializeMarkupElement(
 						"td",
-						undefined,
+						{
+							align: getTableColumnAlignment(
+								tableProps,
+								columnIndex,
+							),
+						},
 						serializeTableCellHTML(
 							table?.tableCell(rowIndex, columnIndex) ?? null,
 							editor,
@@ -193,12 +234,13 @@ function serializeDeltasHTML(
 	deltas: ReturnType<BlockHandle["textDeltas"]>,
 	editor: Editor,
 	viewMode: HtmlExportViewMode,
+	code = false,
 ): string {
 	let result = "";
 	for (const delta of deltas) {
 		let text =
 			typeof delta.insert === "string"
-				? serializeMarkupText(delta.insert)
+				? serializeInlineText(delta.insert, code)
 				: "";
 		if (typeof delta.insert === "string" && delta.insert === "") {
 			continue;
@@ -232,23 +274,16 @@ function serializeDeltasHTML(
 	return result;
 }
 
-function isListHandle(handle: BlockHandle): boolean {
-	return (
-		handle.type === "bulletListItem" ||
-		handle.type === "numberedListItem" ||
-		handle.type === "checkListItem"
-	);
-}
-
 function renderListRunHTML(
 	handles: BlockHandle[],
 	startIndex: number,
 	editor: Editor,
 	viewMode: HtmlExportViewMode,
+	renderChildren: (handle: BlockHandle) => string,
 ): { html: string; nextIndex: number } {
 	const run: BlockHandle[] = [];
 	let index = startIndex;
-	while (index < handles.length && isListHandle(handles[index]!)) {
+	while (index < handles.length && isListItemType(handles[index]!.type)) {
 		run.push(handles[index]!);
 		index += 1;
 	}
@@ -262,14 +297,13 @@ function renderListRunHTML(
 		const tag = handle.type === "numberedListItem" ? "ol" : "ul";
 
 		if (stack.length === 0) {
-			html += serializeMarkupOpenTag(tag);
+			html += listOpenTag(tag, handle);
 			stack.push({ tag, indent });
 		} else {
-			let top = stack[stack.length - 1]!;
+			const top = stack[stack.length - 1]!;
 			if (indent > top.indent) {
-				html += serializeMarkupOpenTag(tag);
+				html += listOpenTag(tag, handle);
 				stack.push({ tag, indent });
-				top = stack[stack.length - 1]!;
 			} else {
 				html += serializeMarkupCloseTag("li");
 				while (
@@ -285,14 +319,14 @@ function renderListRunHTML(
 					if (stack.length > 0) {
 						html += serializeMarkupCloseTag(stack.pop()!.tag);
 					}
-					html += serializeMarkupOpenTag(tag);
+					html += listOpenTag(tag, handle);
 					stack.push({ tag, indent });
 				}
 			}
 		}
 
 		const item = renderListItemHTML(handle, editor, viewMode);
-		html += `${item.openTag}${item.inner}`;
+		html += `${item.openTag}${item.inner}${renderChildren(handle)}`;
 	}
 
 	while (stack.length > 0) {
@@ -300,6 +334,20 @@ function renderListRunHTML(
 	}
 
 	return { html, nextIndex: index };
+}
+
+// Zero is the schema default for an item without a number override.
+function listOpenTag(tag: "ul" | "ol", first: BlockHandle): string {
+	const start = first.props.start;
+	return serializeMarkupOpenTag(
+		tag,
+		tag === "ol" &&
+			typeof start === "number" &&
+			Number.isSafeInteger(start) &&
+			start > 1
+			? { start }
+			: undefined,
+	);
 }
 
 function renderListItemHTML(
@@ -311,7 +359,7 @@ function renderListItemHTML(
 	if (!schema?.serialize?.toHTML) {
 		return {
 			openTag: serializeMarkupOpenTag("li"),
-			inner: serializeMarkupText(handle.textContent()),
+			inner: serializeInlineText(handle.textContent()),
 		};
 	}
 

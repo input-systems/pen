@@ -59,6 +59,8 @@ Important responsibilities:
 - Support renderer overrides so host apps can customize block rendering without forking the runtime
 - Validate that keyboard routing, Escape selection transitions, select-all behavior, clipboard, and table-editing behavior stay portable across frameworks
 
+List item renderers place continuation blocks below the inline text, aligned with the text after the marker (IOP12).
+
 ## Integration Notes
 
 - Path in workspace: `packages/rendering/vue`

@@ -57,7 +57,7 @@
 				"listeners.invoked.diagnostic": 1,
 				"scan.blockOrderReads": 27,
 				"scan.blocksMapIterations": 1049,
-				"scan.blocksMapReads": 19692,
+				"scan.blocksMapReads": 19542,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 2048,
@@ -198,7 +198,7 @@
 				"listeners.invoked.diagnostic": 1,
 				"scan.blockOrderReads": 135,
 				"scan.blocksMapIterations": 5245,
-				"scan.blocksMapReads": 98444,
+				"scan.blocksMapReads": 97694,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
 				"scan.textFullReads": 10240,
@@ -1475,6 +1475,20 @@
 				"vanilla/scale-5k/enterParagraph/scan.blocksMapReads: 173 !== 172",
 				"vanilla/scale-5k/enterNumbered/scan.blocksMapReads: 353 !== 352",
 				"vanilla/scale-5k/remoteInsert/scan.blocksMapReads: 144 !== 142"
+			]
+		},
+		{
+			"date": "2026-12-16",
+			"reason": "SCALE6: skip collapse checks for containers with no children. Empty blockquotes save three block-map reads each on mount, and empty list items retain their previous cost.",
+			"moved": [
+				"vanilla/scale-1k/mount/scan.blocksMapReads: 19542 !== 19692"
+			]
+		},
+		{
+			"date": "2026-12-16",
+			"reason": "SCALE6: skip collapse checks for containers with no children. Empty blockquotes save three block-map reads each on mount, and empty list items retain their previous cost.",
+			"moved": [
+				"vanilla/scale-5k/mount/scan.blocksMapReads: 97694 !== 98444"
 			]
 		}
 	]
