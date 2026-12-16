@@ -1,5 +1,15 @@
 # @input/pen-tools
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies [[`6768786`](https://github.com/input-systems/pen/commit/676878654f7a1399e0e6b07d3be71d1a0eaacc53)]:
+  - @input/pen-core@0.6.2
+  - @input/pen-ingest@0.6.2
+  - @input/pen-markdown@0.6.2
+  - @input/pen-types@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes
