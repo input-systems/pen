@@ -1,5 +1,25 @@
 # @input/pen-interop
 
+## 0.6.2
+
+### Patch Changes
+
+- [#159](https://github.com/input-systems/pen/pull/159) [`6768786`](https://github.com/input-systems/pen/commit/676878654f7a1399e0e6b07d3be71d1a0eaacc53) Thanks [@noudadrichem](https://github.com/noudadrichem)! - Keep nested quotes, paragraphs and fenced code inside their Markdown quotes and list items. Preserve hard breaks and literal footnote labels on import. Preserve ordered list start numbers and line breaks in HTML. Table column alignment now carries through Markdown and HTML and displays in React and Vue.
+
+  Vue and vanilla avoid extra document reads when rendering list items without children.
+
+  Breaking: no
+
+- [#156](https://github.com/input-systems/pen/pull/156) [`3f4e1f6`](https://github.com/input-systems/pen/commit/3f4e1f6afbd4679029ded590aeea48a97be2c28d) Thanks [@MatteoGauthier](https://github.com/MatteoGauthier)! - Update HTML sanitization in Node.js to use `isomorphic-dompurify` 4.10 and jsdom 31. The supported Node.js versions stay the same.
+
+  Breaking: no
+
+- Updated dependencies [[`6768786`](https://github.com/input-systems/pen/commit/676878654f7a1399e0e6b07d3be71d1a0eaacc53)]:
+  - @input/pen-core@0.6.2
+  - @input/pen-ingest@0.6.2
+  - @input/pen-markdown@0.6.2
+  - @input/pen-types@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @input/pen-yjs
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @input/pen-types@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes

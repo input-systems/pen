@@ -1,5 +1,16 @@
 # @input/pen-test
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies [[`6768786`](https://github.com/input-systems/pen/commit/676878654f7a1399e0e6b07d3be71d1a0eaacc53), [`3f4e1f6`](https://github.com/input-systems/pen/commit/3f4e1f6afbd4679029ded590aeea48a97be2c28d)]:
+  - @input/pen-core@0.6.2
+  - @input/pen-interop@0.6.2
+  - @input/pen-schema@0.6.2
+  - @input/pen-yjs@0.6.2
+  - @input/pen-types@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes

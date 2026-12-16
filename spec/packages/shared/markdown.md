@@ -34,7 +34,7 @@ Markdown export keeps child blocks within quotes and list items. It prefixes eve
 
 ## Current Maturity / Intended Usage
 
-Workspace package at version `0.6.1`; intended usage is current-state but still evolving.
+Workspace package at version `0.6.2`; intended usage is current-state but still evolving.
 
 ## Non-goals
 
