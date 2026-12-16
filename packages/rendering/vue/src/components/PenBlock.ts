@@ -203,7 +203,8 @@ function renderBlockBody(args: {
 		renderInlineContent,
 	} = args;
 
-	switch (block.type) {
+	const blockType = block.type;
+	switch (blockType) {
 		case "paragraph":
 			return h("div", { "data-block-type": "paragraph" }, [
 				renderInlineContent(),
@@ -219,9 +220,9 @@ function renderBlockBody(args: {
 		case "bulletListItem":
 		case "numberedListItem":
 		case "checkListItem": {
-			const numbered = block.type === "numberedListItem";
-			const checklist = block.type === "checkListItem";
-			const checked = Boolean(block.props.checked);
+			const numbered = blockType === "numberedListItem";
+			const checklist = blockType === "checkListItem";
+			const checked = checklist && Boolean(block.props.checked);
 			const marker = checklist
 				? h("input", {
 						type: "checkbox",
@@ -261,9 +262,9 @@ function renderBlockBody(args: {
 			return h(
 				"div",
 				{
-					"data-block-type": block.type,
+					"data-block-type": blockType,
 					"data-counter": numbered ? listOrdinal : undefined,
-					"data-checked": checklist && checked ? "" : undefined,
+					"data-checked": checked ? "" : undefined,
 					style: childNodes.length
 						? {
 								...style,

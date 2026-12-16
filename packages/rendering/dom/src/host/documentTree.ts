@@ -206,12 +206,14 @@ export function createDocumentTree(
 		const nodes = nodesByBlockId.get(blockId);
 		const block = editor.getBlock(blockId);
 		if (!nodes || !block) return;
-		updateBlockNodes(editor, nodes, block, notifier.getBlockSnapshot(blockId));
+		const snapshot = notifier.getBlockSnapshot(blockId);
+		updateBlockNodes(editor, nodes, block, snapshot);
 		writeListItemAttributes(nodes.element, listSemantics.getItem(blockId));
 		if (nodes.children) {
-			const segments = shouldRenderContainerChildren(editor, block)
-				? listSemantics.getSegments(blockId)
-				: NO_SEGMENTS;
+			const segments =
+				snapshot.childIds.length > 0 && shouldRenderContainerChildren(editor, block)
+					? listSemantics.getSegments(blockId)
+					: NO_SEGMENTS;
 			if (segments !== nodes.children.segments) syncList(nodes.children, segments);
 		}
 	};

@@ -128,6 +128,25 @@ describe("vanilla document tree", () => {
 		expect(structure(host)).toEqual([first, ["b1", "b2", "b3"], "b4"]);
 	});
 
+	it("RI6, SCALE6: an empty list item renders its first child and clears its last", () => {
+		const { editor, host } = mount([{ id: "item", type: "numberedListItem" }]);
+		const item = host.querySelector('[data-block-id="item"]')!;
+		editor.apply(
+			[{
+				type: "insert-block",
+				blockId: "child",
+				blockType: "paragraph",
+				props: { parentId: "item" },
+				position: "last",
+			}],
+			{ origin: "user" },
+		);
+		expect(item.querySelector('[data-block-id="child"]')).not.toBeNull();
+
+		editor.apply([{ type: "delete-block", blockId: "child" }], { origin: "user" });
+		expect(item.querySelector('[data-block-id="child"]')).toBeNull();
+	});
+
 	it("SCALE6: the vanilla tree updates only notified blocks", () => {
 		const blocks = Array.from({ length: 199 }, (_, index) => ({
 			id: `b${index + 1}`,
