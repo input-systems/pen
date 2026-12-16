@@ -18,9 +18,19 @@ Pen uses [Changesets](https://github.com/changesets/changesets) for versioning a
    ```
 
 2. Merge the changeset with the feature work.
-3. Let the release workflow open or update the **Version Packages** PR on `main`. In its merge box, select **Approve workflows to run** so the bot PR's required CI checks execute. The bot uses GitHub's built-in `GITHUB_TOKEN`; no GitHub App or personal access token is required.
+3. Let the release workflow open or update the **Version Packages** PR on `main`. In its merge box, select **Approve workflows to run** so the bot PR's required CI checks execute. The bot uses GitHub's built-in `GITHUB_TOKEN`; no GitHub App or personal access token is required. `changesets/action` also passes that token to `pnpm version-packages` for the changelog lookups below.
 4. After the checks pass, approve and merge the version PR. Refresh a version PR that is behind `main` to include newer changesets in the same train. If any remain after merging, CI publishes the merged version first and then prepares the next version PR.
 5. The **Release / Version or publish** run builds the merged commit and calls `pnpm release` (`changeset publish`) to publish every public package. It runs no other checks: the version PR's required checks already validated that commit. When every package publishes, it atomically pushes the package tags and the `vX.Y.Z` train tag, then creates one `vX.Y.Z` GitHub Release whose notes merge the package changelogs; a retry skips a release that already exists, and an older train never takes **Latest**. If any package fails to publish, the run stops before tagging. Runs for other commits skip the build; they only prepare the version PR. Private workspaces stay excluded. Per-package GitHub Releases are disabled.
+
+## Changelog format
+
+`config.json` uses [`@changesets/changelog-github`](https://github.com/changesets/changesets/tree/main/packages/changelog-github). For each changeset, `changeset version` asks GitHub for the commit that added the file, its pull request, and the PR author. Each CHANGELOG entry, and so each `vX.Y.Z` GitHub Release, then reads:
+
+```md
+- [#159](https://github.com/input-systems/pen/pull/159) [`6768786`](https://github.com/input-systems/pen/commit/676878654f7a1399e0e6b07d3be71d1a0eaacc53) Thanks [@noudadrichem](https://github.com/noudadrichem)! - Keep nested quotes…
+```
+
+Those lookups need `GITHUB_TOKEN` (from the environment or a git-ignored `.env`). In CI the release workflow provides it. A local `pnpm version-packages` without it exits before writing any file, and it does not fall back to unlinked entries. CI owns versioning, so run it locally only to preview a version PR, on a throwaway checkout: `GITHUB_TOKEN=$(gh auth token) pnpm version-packages`. `release-check --provenance-preconditions` fails if `config.json` stops using this generator for `input-systems/pen`.
 
 ## Release setup
 
@@ -29,7 +39,7 @@ Pen uses [Changesets](https://github.com/changesets/changesets) for versioning a
 3. Store the token as the Actions secret **`NPM_TOKEN`**, either on `input-systems/pen` or on the `input-systems` organization with a repository access policy that includes `pen`. A repository secret with the same name overrides the organization secret. The workflow maps it to `NODE_AUTH_TOKEN` only for the token check and npm publishing step; the runner's npm configuration references that variable instead of storing its value. `id-token: write` signs provenance while the granular token authenticates npm uploads. No additional GitHub secret is needed.
 4. The maintainer creating the token owns its rotation: record its expiry, rotate it before expiry (write tokens last at most 90 days), and update `NPM_TOKEN`. Verify the first CI release's package versions, provenance, and train tag. See [npm token policy](https://docs.npmjs.com/about-access-tokens/).
 
-Direct publishing with granular tokens is scheduled to end in **January 2027**. Complete the migration to [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) by **December 2026**: configure each public package for organization `input-systems`, repository `pen`, workflow filename `release.yml`, allowing direct `npm publish`; keep GitHub-hosted runners and `id-token: write`; switch to an OIDC-capable publishing toolchain and remove token-based registry authentication. Update the release precondition checker with that workflow change, verify an OIDC release for every package, then remove `NPM_TOKEN`. This migration also needs no GitHub App. It is separate from the current token-based workflow.
+Direct publishing with granular tokens is scheduled to end in **January 2027**. Complete the migration to [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) by **December 2026**: configure each public package for organization `input-systems`, repository `pen`, workflow filename `release.yml`, allowing direct `npm publish`; keep GitHub-hosted runners and `id-token: write`; switch to an OIDC-capable publishing toolchain and remove token-based registry authentication. Update the release precondition checker with that workflow change, verify an OIDC release for every package, then remove `NPM_TOKEN`. This migration also needs no GitHub App. It is separate from the current token-based workflow. It does not touch changelog generation, which uses the built-in `GITHUB_TOKEN` in the version PR step.
 
 ## Recovery
 

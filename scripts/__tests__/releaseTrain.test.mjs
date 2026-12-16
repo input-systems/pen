@@ -257,6 +257,129 @@ test("API7: train release notes merge package changelogs once per changeset", (t
 	);
 });
 
+test("API7: linked Changesets entries merge once into the train release notes", async (t) => {
+	const { repoRoot } = fixture(t);
+	// changelog-github asks GitHub's GraphQL API for each changeset commit's
+	// pull request and author. GITHUB_GRAPHQL_URL points it at this stub, so
+	// the test makes no network call and needs no real token.
+	const requests = [];
+	const server = http.createServer(async (request, response) => {
+		const chunks = [];
+		for await (const chunk of request) chunks.push(chunk);
+		const { query } = JSON.parse(Buffer.concat(chunks).toString());
+		requests.push({ authorization: request.headers.authorization, query });
+		const commits = Object.fromEntries(
+			[...query.matchAll(/commit__([0-9a-f]{40})/g)].map(([key, sha]) => [
+				key,
+				{
+					commitUrl: `https://github.com/input-systems/pen/commit/${sha}`,
+					associatedPullRequests: {
+						nodes: [
+							{
+								number: 42,
+								url: "https://github.com/input-systems/pen/pull/42",
+								mergedAt: "2026-12-01T00:00:00Z",
+								author: {
+									login: "pen-author",
+									url: "https://github.com/pen-author",
+								},
+							},
+						],
+					},
+					author: { user: null },
+				},
+			]),
+		);
+		response.setHeader("Content-Type", "application/json");
+		response.end(JSON.stringify({ data: { repo__0: commits } }));
+	});
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	t.after(() => new Promise((resolve) => server.close(resolve)));
+	const [generator, options] = JSON.parse(
+		fs.readFileSync(
+			new URL("../../.changeset/config.json", import.meta.url),
+			"utf8",
+		),
+	).changelog;
+	fs.writeFileSync(
+		path.join(repoRoot, "package.json"),
+		JSON.stringify({ name: "release-fixture", private: true }),
+	);
+	fs.writeFileSync(
+		path.join(repoRoot, "pnpm-workspace.yaml"),
+		'packages:\n  - "packages/*"\n',
+	);
+	fs.mkdirSync(path.join(repoRoot, ".changeset"));
+	fs.writeFileSync(
+		path.join(repoRoot, ".changeset", "config.json"),
+		JSON.stringify({
+			// The fixture has no node_modules; load the repo's generator.
+			changelog: [import.meta.resolve(generator), options],
+			// The repo formats with Prettier, which drops the "  " that
+			// changelog-github puts on blank continuation lines.
+			format: false,
+			fixed: [["@input/pen-core", "@input/pen-types"]],
+			baseBranch: "main",
+			ignore: ["@input/pen-private"],
+			privatePackages: { version: false, tag: false },
+		}),
+	);
+	const coreManifest = path.join(repoRoot, "packages/core/package.json");
+	fs.writeFileSync(
+		coreManifest,
+		JSON.stringify({
+			...JSON.parse(fs.readFileSync(coreManifest, "utf8")),
+			dependencies: { "@input/pen-types": "workspace:^" },
+		}),
+	);
+	fs.writeFileSync(
+		path.join(repoRoot, ".changeset", "add-tables.md"),
+		'---\n"@input/pen-core": minor\n"@input/pen-types": minor\n---\n\nAdd tables\n\nBreaking: yes — hosts register the table schema\n',
+	);
+	git(repoRoot, "add", ".");
+	git(repoRoot, "commit", "-m", "Add tables");
+	const sha = git(repoRoot, "rev-parse", "HEAD");
+	await execFileAsync(process.execPath, [changesetsCli, "version"], {
+		cwd: repoRoot,
+		env: {
+			...process.env,
+			GITHUB_TOKEN: "test-token",
+			GITHUB_GRAPHQL_URL: `http://127.0.0.1:${server.address().port}`,
+			GITHUB_SERVER_URL: "https://github.com",
+		},
+		timeout: 60_000,
+	});
+	assert.ok(requests.length > 0);
+	for (const request of requests) {
+		assert.equal(request.authorization, "Token test-token");
+		assert.match(
+			request.query,
+			/repository\(\s*owner: "input-systems",\s*name: "pen"\s*\)/,
+		);
+	}
+	const entry = `- [#42](https://github.com/input-systems/pen/pull/42) [\`${sha.slice(0, 7)}\`](https://github.com/input-systems/pen/commit/${sha}) Thanks [@pen-author](https://github.com/pen-author)! - Add tables`;
+	for (const name of ["core", "types"]) {
+		const changelog = fs.readFileSync(
+			path.join(repoRoot, "packages", name, "CHANGELOG.md"),
+			"utf8",
+		);
+		assert.ok(changelog.includes(`${entry}\n`), changelog);
+	}
+	assert.equal(
+		getReleaseNotes(repoRoot, "0.4.0"),
+		[
+			"## Minor Changes",
+			"",
+			entry,
+			"  ",
+			"  Breaking: yes — hosts register the table schema",
+			"",
+			"Every public Pen package is on npm at `0.4.0`.",
+			"",
+		].join("\n"),
+	);
+});
+
 test("API7: mixed train versions fail before publishing", (t) => {
 	const { repoRoot } = fixture(t);
 	const file = path.join(repoRoot, "packages", "core", "package.json");

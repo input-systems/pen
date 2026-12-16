@@ -74,6 +74,10 @@ function provenanceWorkflowProblems(workflow, rootReleaseScript) {
 		"changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51", "release.yml must use pinned changesets/action v2 with CLI 3");
 	require(action?.with?.["github-token"] ===
 		"${{ github.token }}", "Changesets must use the built-in github-token input");
+	// The action hands that input to the version script as GITHUB_TOKEN, which
+	// changelog-github needs, and throws when a different GITHUB_TOKEN is set.
+	require(!action?.env
+		?.GITHUB_TOKEN, "Changesets must get GITHUB_TOKEN from its github-token input, not step env");
 	require(action?.with?.["version-script"] ===
 		"pnpm version-packages", "Changesets must pass version-script: pnpm version-packages");
 	require(action?.with?.["publish-script"] ===
@@ -163,6 +167,23 @@ export function fixedGroupProblems(config, publishedNames) {
 		}
 	}
 	return problems;
+}
+
+// CHANGELOG entries and the vX.Y.Z release notes link each change's pull
+// request and author in this repository.
+function changelogConfigProblems(config) {
+	const repo = new URL(EXPECTED_REPOSITORY_URL).pathname
+		.slice(1)
+		.replace(/\.git$/, "");
+	const [generator, options] = Array.isArray(config.changelog)
+		? config.changelog
+		: [config.changelog];
+	return generator === "@changesets/changelog-github" &&
+		options?.repo === repo
+		? []
+		: [
+				`.changeset/config.json changelog must be ["@changesets/changelog-github", { "repo": "${repo}" }]`,
+			];
 }
 
 function versionPackagesScriptProblems(versionPackagesScript) {
@@ -323,6 +344,9 @@ function runSelfTests() {
 		steps[ACTION].with["github-token"] = "${{ secrets.PAT }}";
 	}, "github-token");
 	mustFail((config, job, steps) => {
+		steps[ACTION].env = { GITHUB_TOKEN: "${{ secrets.PAT }}" };
+	}, "not step env");
+	mustFail((config, job, steps) => {
 		delete steps[ACTION].with["version-script"];
 	}, "version-script");
 	mustFail((config) => {
@@ -406,6 +430,27 @@ function runSelfTests() {
 		)
 	) {
 		throw new Error("self-test: an empty fixed list must fail closed");
+	}
+
+	if (
+		changelogConfigProblems({
+			changelog: [
+				"@changesets/changelog-github",
+				{ repo: "input-systems/pen" },
+			],
+		}).length !== 0
+	) {
+		throw new Error("self-test: the linked changelog generator must pass");
+	}
+	for (const changelog of [
+		"@changesets/cli/changelog",
+		["@changesets/changelog-github", { repo: "input-systems/other" }],
+	]) {
+		if (changelogConfigProblems({ changelog }).length === 0) {
+			throw new Error(
+				`self-test: changelog ${JSON.stringify(changelog)} must fail closed`,
+			);
+		}
 	}
 
 	const versionScriptOk = versionPackagesScriptProblems(
@@ -515,6 +560,16 @@ async function checkProvenancePreconditions(packages) {
 	const problems = provenanceWorkflowProblems(
 		workflow,
 		rootPackage.scripts?.release,
+	);
+	problems.push(
+		...changelogConfigProblems(
+			JSON.parse(
+				await fs.readFile(
+					path.join(repoRoot, ".changeset", "config.json"),
+					"utf8",
+				),
+			),
+		),
 	);
 	const cliSpec = rootPackage.devDependencies?.["@changesets/cli"];
 	if (typeof cliSpec !== "string" || !/^[\^~]?3(\.|$)/.test(cliSpec)) {
