@@ -13,6 +13,9 @@ public final class PenEditorModule: Module {
             Prop("autoFocus") { (view: PenEditorView, autoFocus: Bool) in
                 view.focusOnMount = autoFocus
             }
+            Prop("scrollEnabled") { (view: PenEditorView, enabled: Bool?) in
+                view.editor.isScrollEnabled = enabled ?? true
+            }
             Prop("placeholder") { (view: PenEditorView, placeholder: String?) in
                 view.editor.placeholder = placeholder
             }
@@ -47,6 +50,9 @@ final class PenEditorView: ExpoView {
         editor.onInput = { [weak self] in self?.onPenInput($0) }
         editor.onFocus = { [weak self] in self?.onPenFocus() }
         editor.onBlur = { [weak self] in self?.onPenBlur() }
+        editor.onContentHeightChange = { [weak self] height in
+            self?.setStyleSize(nil, height: height.map { NSNumber(value: $0) })
+        }
         editor.onRendered = { [weak self] revision in self?.onRendered(["revision": revision]) }
         addSubview(editor)
     }

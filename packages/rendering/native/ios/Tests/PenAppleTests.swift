@@ -69,6 +69,101 @@ private extension Input {
     var name: String { self["text"] as? String ?? self["history"] as? String ?? "selection" }
 }
 
+@MainActor @Test("API6: only an embedded editor reports its natural height, including reflow and shrinkage")
+func embeddedEditorHeight() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 96), textContainer: nil)
+    var height: CGFloat?
+    view.onContentHeightChange = { height = $0 }
+    view.apply(state("Short"))
+    view.layoutIfNeeded()
+    #expect(height == nil)
+
+    view.isScrollEnabled = false
+    view.layoutIfNeeded()
+    let short = try #require(height)
+    view.apply(state(String(repeating: "A longer line ", count: 25), revision: 2))
+    view.layoutIfNeeded()
+    let long = try #require(height)
+    #expect(long > short)
+    view.frame.size.width = 160
+    view.layoutIfNeeded()
+    #expect(try #require(height) > long)
+    view.apply(state("Short", revision: 3))
+    view.layoutIfNeeded()
+    #expect(height == short)
+    view.isScrollEnabled = true
+    view.layoutIfNeeded()
+    #expect(height == nil)
+}
+
+@MainActor @Test("API6: local input and viewport changes reveal the caret, remote reflow leaves the reader in place")
+func embeddedEditorScrolling() throws {
+    final class Viewport: UIScrollView {
+        var simulatesDrag = false
+        override var isDragging: Bool { simulatesDrag }
+    }
+
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let viewport = Viewport(frame: window.bounds)
+    viewport.contentInsetAdjustmentBehavior = .never
+    let view = PenTextView(frame: CGRect(x: 0, y: 200, width: 320, height: 96), textContainer: nil)
+    window.addSubview(viewport)
+    viewport.addSubview(view)
+    var height: CGFloat?
+    view.onContentHeightChange = { height = $0 }
+    view.isScrollEnabled = false
+    let text = String(repeating: "line\n", count: 19)
+    view.apply(state(text, selection: NSRange(location: text.utf16.count, length: 0)))
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+    view.layoutIfNeeded()
+    view.frame.size.height = try #require(height)
+    viewport.contentSize = CGSize(width: 320, height: view.frame.maxY)
+    try #require(view.becomeFirstResponder())
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset.y > 0)
+    viewport.contentOffset = .zero
+    let updated = "new\n" + text
+    view.apply(state(updated, revision: 2, ack: view.flush(), selection: NSRange(location: updated.utf16.count, length: 0)))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    view.frame.size.height = try #require(height)
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    let end = try #require(view.selectedTextRange).end
+    #expect(viewport.bounds.contains(view.convert(view.caretRect(for: end), to: viewport)))
+    let previous = viewport.contentOffset.y
+    viewport.bounds.size.height -= 100
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset.y > previous)
+
+    // The host can cap the height instead of accepting further growth.
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    viewport.contentOffset = .zero
+    view.apply(state("remote\n" + updated, revision: 3, ack: view.flush(), selection: view.selectedRange))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+
+    // A drag can start between a resize and the layout that would reveal the caret.
+    viewport.bounds.size.height -= 50
+    viewport.simulatesDrag = true
+    let remote = "another line\n" + updated
+    view.apply(state(remote, revision: 4, ack: view.flush(), selection: NSRange(location: remote.utf16.count, length: 0)))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+    viewport.simulatesDrag = false
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+
+    view.selectedRange = NSRange(location: updated.utf16.count - 5, length: 0)
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset.y > 0)
+}
+
 @MainActor @Test func inputsMatchTheSurfaceEvents() throws {
     let view = PenTextView()
     var inputs = [Input]()

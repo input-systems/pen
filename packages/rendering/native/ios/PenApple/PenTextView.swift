@@ -10,6 +10,21 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     public var onFocus: (() -> Void)?
     public var onBlur: (() -> Void)?
 
+    // nil returns sizing to the host when internal scrolling resumes.
+    var onContentHeightChange: ((CGFloat?) -> Void)?
+    private var measuredHeight: CGFloat?
+    private weak var viewport: UIScrollView?
+    private var viewportObservation: NSKeyValueObservation?
+    private var revealCaretAtHeight: CGFloat?
+
+    public override var isScrollEnabled: Bool {
+        didSet {
+            guard oldValue != isScrollEnabled else { return }
+            updateViewport()
+            setNeedsLayout()
+        }
+    }
+
     public var placeholder: String? {
         get { hint.text }
         set {
@@ -123,7 +138,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         sentSelection = NSRange(location: start, length: end - start)
         if selectedRange != sentSelection {
             selectedRange = sentSelection
-            if isFirstResponder { scrollRangeToVisible(sentSelection) }
+            if isFirstResponder && isScrollEnabled { scrollRangeToVisible(sentSelection) }
         }
         applyTypingAttributes(snapshot)
         hint.isHidden = hasText
@@ -187,6 +202,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     private func sendSelection() {
+        requestCaretReveal()
         sentSelection = selectedRange
         send(["start": selectedRange.location, "end": NSMaxRange(selectedRange)])
     }
@@ -212,6 +228,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     public func textViewDidChange(_ textView: UITextView) {
+        requestCaretReveal()
         sendEdit()
     }
 
@@ -221,8 +238,59 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         sendSelection()
     }
 
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateViewport()
+    }
+
+    private func updateViewport() {
+        viewportObservation = nil
+        viewport = nil
+        revealCaretAtHeight = nil
+        guard !isScrollEnabled, window != nil else { return }
+        var parent = superview
+        while let view = parent, !(view is UIScrollView) { parent = view.superview }
+        viewport = parent as? UIScrollView
+        viewportObservation = viewport?.observe(\.bounds, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue?.size != change.newValue?.size else { return }
+            MainActor.assumeIsolated { self?.requestCaretReveal() }
+        }
+        requestCaretReveal()
+    }
+
+    // A snapshot can reflow the text while the reader is looking elsewhere.
+    private func requestCaretReveal() {
+        guard viewport != nil, isFirstResponder else { return }
+        revealCaretAtHeight = 0
+        setNeedsLayout()
+    }
+
+    private func layoutEmbeddedEditor(revealCaret: Bool) {
+        guard bounds.width > 0 else { return }
+        let constraint = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
+        let height = isScrollEnabled ? nil : ceil(sizeThatFits(constraint).height)
+        if measuredHeight != height {
+            measuredHeight = height
+            revealCaretAtHeight = nil
+            onContentHeightChange?(height)
+        }
+        guard revealCaret, let viewport, let height, let selection = selectedTextRange else { return }
+        // Only repeat the reveal if the host actually applies the requested height.
+        revealCaretAtHeight = bounds.height < height ? height : nil
+        let caret = convert(caretRect(for: selection.end), to: viewport)
+        viewport.scrollRectToVisible(caret.insetBy(dx: 0, dy: -textContainerInset.bottom), animated: false)
+    }
+
     public override func layoutSubviews() {
+        if let viewport, !isFirstResponder || viewport.isDragging || viewport.isDecelerating {
+            revealCaretAtHeight = nil
+        }
+        // UIKit also scrolls the parent for a selection moved by a snapshot.
+        let revealCaret = revealCaretAtHeight.map { bounds.height >= $0 } ?? false
+        let offset = revealCaret ? nil : viewport?.contentOffset
         super.layoutSubviews()
+        if let offset, let viewport, viewport.contentOffset != offset { viewport.contentOffset = offset }
+        defer { layoutEmbeddedEditor(revealCaret: revealCaret) }
         guard let rendered, bounds.width > 0, decorationWidth != bounds.width,
               markedTextRange == nil, rendered.ack == sequence else { return }
         if styles == nil {

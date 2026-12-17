@@ -1,21 +1,16 @@
 import { requireNativeView } from "expo";
 import { useMemo, type Ref } from "react";
-import {
-	processColor,
-	type NativeSyntheticEvent,
-	type StyleProp,
-	type ViewStyle,
-} from "react-native";
+import { processColor, type NativeSyntheticEvent } from "react-native";
 
 import type { NativeInput, NativeSnapshot } from "./nativeSurface";
 import type { PenEditorProps, ViewMethods } from "./PenEditor";
 
-interface NativeViewProps {
+interface NativeViewProps extends Pick<
+	PenEditorProps,
+	"autoFocus" | "placeholder" | "scrollEnabled" | "style"
+> {
 	ref: Ref<ViewMethods>;
 	editorLabel?: string;
-	autoFocus?: boolean;
-	placeholder?: string;
-	style?: StyleProp<ViewStyle>;
 	snapshot: string;
 	onPenInput: (event: NativeSyntheticEvent<NativeInput>) => void;
 	onRendered: (event: NativeSyntheticEvent<{ revision: number }>) => void;
