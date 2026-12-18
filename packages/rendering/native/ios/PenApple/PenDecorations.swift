@@ -3,7 +3,7 @@ import UIKit
 
 /// Bullets, numbering and peer cursors, drawn outside the editable UTF-16 string.
 final class PenDecorations: CALayer {
-    @MainActor func draw(_ snapshot: PenSnapshot, styles: PenStyles, in view: UITextView) {
+    @MainActor func draw(_ snapshot: PenSnapshot, styles: PenStyles, in view: UITextView, placeholderX: CGFloat?) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -20,7 +20,8 @@ final class PenDecorations: CALayer {
             label.foregroundColor = UIColor.secondaryLabel.resolvedColor(with: view.traitCollection).cgColor
             label.contentsScale = view.traitCollection.displayScale
             label.alignmentMode = .right
-            label.frame = CGRect(x: caret.minX - 36, y: caret.minY, width: 30, height: caret.height + 3)
+            let start = min(caret.minX, placeholderX ?? caret.minX)
+            label.frame = CGRect(x: start - 36, y: caret.minY, width: 30, height: caret.height + 3)
             addSublayer(label)
         }
         for cursor in snapshot.cursors {

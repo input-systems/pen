@@ -199,6 +199,8 @@ export function SaveNote({ editor, save }: Props) {
 
 **Ref** — `focus()`, `blur()`, `toggleFormat()`, `setLink()`, `flush()`
 
+Set `placeholder` to show a hint while the editor is empty. The hint follows the block’s font, alignment and indentation, including lists and quotes.
+
 <details>
 <summary>Styling example</summary>
 
