@@ -115,6 +115,42 @@ function createNestedQuoteEditor() {
 }
 
 describe("D6 nested container text ranges", () => {
+	it("D6 / RI6 keeps unselected siblings when a range enters a container", () => {
+		const editor = createNestedQuoteEditor();
+		editor.selectTextRange(
+			{ blockId: "q2", offset: 2 },
+			{ blockId: "reply", offset: 2 },
+		);
+		editor.replaceSelection("X");
+		expect(editor.getBlock("reply")?.textContent()).toBe("ReXrld");
+		expect(editor.documentState.childrenOf("quote")).toEqual(["q3"]);
+		expect(editor.getBlock("q3")?.textContent()).toBe("Again");
+		expect(editor.lastChangeSummary?.structural).toContainEqual(
+			expect.objectContaining({
+				type: "blocks-merged",
+				sourceBlockId: "q2",
+				targetBlockId: "reply",
+			}),
+		);
+		editor.destroy();
+	});
+
+	it("D6 orders reversed block replacements within the same parent", () => {
+		const editor = createNestedQuoteEditor();
+		editor.selectBlocks(["q3", "q2"]);
+		editor.replaceSelection([
+			{ id: "a", type: "paragraph", props: {}, content: "One" },
+			{ id: "b", type: "paragraph", props: {}, content: "Two" },
+		]);
+		expect(editor.documentState.blockOrder).toEqual(["reply", "quote"]);
+		expect(
+			editor
+				.getBlock("quote")
+				?.children.map((child) => child.textContent()),
+		).toEqual(["Hello", "One", "Two"]);
+		editor.destroy();
+	});
+
 	it("keeps children-array children out of blockOrder", () => {
 		const editor = createNestedQuoteEditor();
 		expect(editor.documentState.blockOrder).toEqual(["reply", "quote"]);

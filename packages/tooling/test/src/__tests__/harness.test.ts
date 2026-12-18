@@ -18,7 +18,7 @@ describe("@input/pen-test harness", () => {
   describe("AC 9 — createTestDocument", () => {
     it("produces a valid CRDT document with one heading block", () => {
       resetTestIdCounter();
-      const { ydoc, doc } = createTestDocument([
+      const { ydoc } = createTestDocument([
         { type: "heading", props: { level: 1 }, content: "Hello" },
       ]);
 

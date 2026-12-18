@@ -20,6 +20,76 @@ import {
 } from "./fixture";
 
 describe("text commands", () => {
+	it.each([false, true])(
+		"D7 replaces with the insertion point's marks (backward = %s)",
+		(backward) => {
+			const editor = createCommandEditor([
+				{ id: "a", type: "paragraph", text: "AB" },
+				{ id: "b", type: "paragraph", text: "CD" },
+			]);
+			editor.apply([
+				{
+					type: "format-text",
+					blockId: "a",
+					from: 0,
+					to: 2,
+					marks: { bold: true },
+				},
+			]);
+			const start = { blockId: "a", offset: 1 };
+			const end = { blockId: "b", offset: 1 };
+			if (backward) editor.selectTextRange(end, start);
+			else editor.selectTextRange(start, end);
+			createCommandHarness(editor).dispatch(insertText, { text: "X" });
+			expect(editor.getBlock("a")?.inlineDeltas()).toEqual([
+				{ insert: "AX", attributes: { bold: true } },
+				{ insert: "D" },
+			]);
+			editor.destroy();
+		},
+	);
+
+	it("D7 editor replacement at a link boundary respects expand none", () => {
+		const editor = createCommandEditor([
+			{ id: "a", type: "paragraph", text: "hi" },
+		]);
+		const link = { href: "https://example.com" };
+		editor.apply([
+			{
+				type: "format-text",
+				blockId: "a",
+				from: 0,
+				to: 2,
+				marks: { link },
+			},
+		]);
+		editor.selectText("a", 2, 2);
+		editor.replaceSelection("!");
+		expect(editor.getBlock("a")?.inlineDeltas()).toEqual([
+			{ insert: "hi", attributes: { link } },
+			{ insert: "!" },
+		]);
+		editor.destroy();
+	});
+
+	it("D6 preserves the position of a backward block selection", () => {
+		const editor = createCommandEditor(
+			["a", "b", "c", "d"].map((id) => ({
+				id,
+				type: "paragraph",
+				text: id,
+			})),
+		);
+		editor.selectBlocks(["c", "b"]);
+		editor.replaceSelection("X");
+		expect(
+			editor.documentState.blockOrder.map((id) =>
+				editor.getBlock(id)?.textContent(),
+			),
+		).toEqual(["a", "X", "d"]);
+		editor.destroy();
+	});
+
 	it("N1, D7: counts inline atoms when toggling marks on the following text", () => {
 		const editor = createCommandEditor([
 			{ id: "a", type: "paragraph", text: "hello" },

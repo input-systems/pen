@@ -139,15 +139,23 @@ describe("@input/pen-core createEditor: teardown, undo rebinding, and diagnostic
 		expect(events[0]?.ops).toEqual([
 			{ type: "splice-text", blockId: "b1", from: 2, to: 5, insert: "" },
 			{ type: "splice-text", blockId: "b3", from: 0, to: 2, insert: "" },
-			{ type: "delete-block", blockId: "b2" },
-			{ type: "splice-text", blockId: "b1", from: 2, to: 2, insert: "X" },
+			{
+				type: "splice-text",
+				blockId: "b1",
+				from: 2,
+				to: 2,
+				insert: "X",
+				marks: {},
+			},
 			{
 				type: "splice-text",
 				blockId: "b1",
 				from: 3,
 				to: 3,
 				insert: "ain",
+				marks: {},
 			},
+			{ type: "delete-block", blockId: "b2" },
 			{ type: "delete-block", blockId: "b3" },
 		]);
 		expect(editor.getBlock("b1")?.textContent()).toBe("HeXain");

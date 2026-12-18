@@ -316,6 +316,21 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 		sources: ["core/src/editor/editorLifecycle.ts"],
 	},
 	{
+		code: "PEN_EXT_007",
+		levels: ["error"],
+		sources: ["core/src/facets/compute.ts"],
+	},
+	{
+		code: "PEN_EXT_008",
+		levels: ["error"],
+		sources: ["core/src/commands/registry.ts"],
+	},
+	{
+		code: "PEN_EXT_009",
+		levels: ["error"],
+		sources: ["rendering/dom/src/field-editor/keymap.ts"],
+	},
+	{
 		code: "PEN_IMPORT_001",
 		levels: ["warn"],
 		sources: ["core/src/editor/profilePolicy.ts"],
@@ -389,6 +404,11 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 		code: "selection-target-unmounted",
 		levels: ["warn"],
 		sources: ["rendering/dom/src/field-editor/selectionProjector.ts"],
+	},
+	{
+		code: "selection-unsupported-content",
+		levels: ["warn"],
+		sources: ["core/src/editor/editorSelectionMutations.ts"],
 	},
 	{
 		code: "stream-aborted",

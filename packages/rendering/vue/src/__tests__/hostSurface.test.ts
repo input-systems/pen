@@ -7,6 +7,7 @@ import {
 	defineExtension,
 	fieldEditorHostFacet,
 } from "@input/pen-core";
+import { htmlImporter } from "@input/pen-interop/html";
 import { createTestEditor } from "@input/pen-test";
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
@@ -235,60 +236,92 @@ describe("@input/pen-vue host surface", () => {
     editor.destroy();
   });
 
-  it("assigns paste importer and asset slots and clears them on unmount", () => {
-    const html = {
-      name: "test-html",
-      mimeType: "text/html",
-      import() {
-        return undefined;
-      },
-    };
-    const assets = {
-      async upload() {
-        return {
-          id: "asset-1",
-          url: "https://example.test/asset-1",
-          mimeType: "image/png",
-          size: 1,
-        };
-      },
-      resolve() {
-        return "https://example.test/asset-1";
-      },
-      async delete() {
-        return undefined;
-      },
-    };
-    const editor = createTestEditor({
-      blocks: [
-        {
-          id: "paragraph-1",
-          type: "paragraph",
-          props: {},
-          content: "Paste",
-        },
-      ],
-    });
+	it("R8 uses the Vue HTML fallback only when the editor has no HTML importer", async () => {
+		const editor = createTestEditor();
+		const original = editor.facet(clipboardFacet);
+		const wrapper = mount(PenEditor, { props: { editor } });
+		expect(editor.facet(clipboardFacet).html).toBe(htmlImporter);
+		wrapper.unmount();
+		expect(editor.facet(clipboardFacet)).toBe(original);
+		await editor.destroy();
+	});
 
-    const wrapper = mount(PenEditor, {
-      attachTo: document.body,
-      props: { editor, importers: { html }, assets },
-    });
+	it("R8 preserves extension paste providers across prop changes and unmount", async () => {
+		const html = {
+			name: "test-html",
+			mimeType: "text/html",
+			import() {
+				return undefined;
+			},
+		};
+		const assets = {
+			async upload() {
+				return {
+					id: "asset-1",
+					url: "https://example.test/asset-1",
+					mimeType: "image/png",
+					size: 1,
+				};
+			},
+			resolve() {
+				return "https://example.test/asset-1";
+			},
+			async delete() {
+				return undefined;
+			},
+		};
+		const markdown = {
+			...html,
+			name: "markdown",
+			mimeType: "text/markdown",
+		};
+		const hostHtml = { ...html, name: "host-html" };
+		const hostAssets = { ...assets };
+		const editor = createTestEditor({
+			extensions: [
+				defineExtension({
+					name: "paste",
+					facets: [
+						clipboardFacet.of({ html, markdown }),
+						assetProviderFacet.of(assets),
+					],
+				}),
+			],
+		});
+		const original = editor.facet(clipboardFacet);
 
-    expect(editor.facet(fieldEditorHostFacet)).toBeTruthy();
-    expect(editor.facet(clipboardFacet)).toMatchObject({ html });
-    expect(editor.facet(assetProviderFacet)).toBe(assets);
+		const wrapper = mount(PenEditor, {
+			attachTo: document.body,
+			props: { editor },
+		});
 
-    wrapper.unmount();
+		expect(editor.facet(fieldEditorHostFacet)).toBeTruthy();
+		expect(editor.facet(clipboardFacet)).toBe(original);
+		expect(editor.facet(assetProviderFacet)).toBe(assets);
 
-    // assignSlot(undefined) overrides the facet to undefined (not the
-    // empty-combine null / []). That is the live teardown write.
-    expect(editor.facet(fieldEditorHostFacet)).toBeUndefined();
-    expect(editor.facet(clipboardFacet)).toBeUndefined();
-    expect(editor.facet(assetProviderFacet)).toBeUndefined();
+		await wrapper.setProps({
+			importers: { html: hostHtml },
+			assets: hostAssets,
+		});
+		expect(editor.facet(clipboardFacet)).toEqual({
+			html: hostHtml,
+			markdown,
+		});
+		expect(editor.facet(assetProviderFacet)).toBe(hostAssets);
+		await wrapper.setProps({ importers: undefined, assets: undefined });
+		expect(editor.facet(clipboardFacet)).toBe(original);
+		expect(editor.facet(assetProviderFacet)).toBe(assets);
 
-    editor.destroy();
-  });
+		await wrapper.setProps({ importers: { assets: hostAssets } });
+		expect(editor.facet(assetProviderFacet)).toBe(hostAssets);
+		wrapper.unmount();
+
+		expect(editor.facet(fieldEditorHostFacet)).toBeUndefined();
+		expect(editor.facet(clipboardFacet)).toBe(original);
+		expect(editor.facet(assetProviderFacet)).toBe(assets);
+
+		await editor.destroy();
+	});
 
   it("applies checklist and toggle updates from the default renderers", async () => {
     const editor = createTestEditor({

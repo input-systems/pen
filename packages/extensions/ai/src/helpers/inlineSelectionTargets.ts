@@ -60,7 +60,7 @@ function resolveStagedBlockRewriteTarget(
 			anchor: { blockId: firstBlockId, offset: 0 },
 			focus: {
 				blockId: lastBlockId,
-				offset: lastBlock.textContent().length,
+				offset: lastBlock.length(),
 			},
 			blockRange: insertedBlockIds,
 			isMultiBlock: insertedBlockIds.length > 1,

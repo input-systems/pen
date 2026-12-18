@@ -10,6 +10,7 @@
 
 ### function
 
+- activateTableCell
 - adoptEditorChrome
 - attachContentGestures
 - attachInlineAtomWrapperInteractions
@@ -70,6 +71,7 @@
 - AX6_MOTION_MAPPING
 - BidiRun
 - BidiRunGeometry
+- bindEditorPaste
 - collapsedRect
 - DEFAULT_SELECT_ALL_BEHAVIOR
 - DomScheduler
@@ -250,6 +252,7 @@
 
 ### function
 
+- bindEditorPaste
 - getPasteImporters
 - handleClipboardPaste
 - handleCopy

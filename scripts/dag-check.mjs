@@ -9,11 +9,9 @@
  *   the starter package ← everything it assembles
  *
  * Inverted edges fail unless listed in scripts/dag-allowlist.json with a reason.
- * Known inversions are printed. Inversions themselves are deferred; this script
- * only reports them.
  *
  * Checks the published package.json install graph (dependencies + required
- * @input/pen-* peers). Tooling, docs, and playground are outside the product DAG.
+ * @input/pen or @input/pen-* peers). Tooling, docs, and playground are outside the product DAG.
  *
  * Two graphs, two properties. The inversion check above runs on the *install*
  * graph, which excludes devDependencies because they do not ship. Turbo orders
@@ -39,7 +37,9 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
 const DEFAULT_ALLOWLIST = path.join("scripts", "dag-allowlist.json");
 
-const WORKSPACE_SCOPE = "@input/pen-";
+function isPenPackage(name) {
+	return name === "@input/pen" || name.startsWith("@input/pen-");
+}
 
 const LAYER_RANK = {
 	types: 0,
@@ -112,7 +112,7 @@ export function workspaceDependencyNames(packageJson) {
 			.map(([name]) => name),
 	);
 	for (const name of Object.keys(packageJson.peerDependencies ?? {})) {
-		if (name.startsWith(WORKSPACE_SCOPE) && !optionalPeers.has(name)) {
+		if (isPenPackage(name) && !optionalPeers.has(name)) {
 			names.add(name);
 		}
 	}
@@ -121,7 +121,7 @@ export function workspaceDependencyNames(packageJson) {
 
 function collectScopedDeps(names, deps) {
 	for (const name of Object.keys(deps ?? {})) {
-		if (name.startsWith(WORKSPACE_SCOPE)) {
+		if (isPenPackage(name)) {
 			names.add(name);
 		}
 	}
@@ -349,6 +349,50 @@ export function runSelfTests() {
 		"@input/pen-delta-stream",
 		["@input/pen-types"],
 	);
+	const starter = fixturePkg("packages/pen", "@input/pen", [
+		"@input/pen-core",
+	]);
+	const starterDeps = { "@input/pen": "workspace:*", "@input/pencil": "^1" };
+	const inversion = evaluateInversions({
+		packages: [
+			starter,
+			{
+				...core,
+				dependencies: workspaceDependencyNames({
+					dependencies: starterDeps,
+				}),
+			},
+		],
+		allowlist: [],
+	});
+	assert(
+		inversion.unexpected.length === 1 &&
+			inversion.unexpected[0].from === core.name &&
+			inversion.unexpected[0].to === starter.name,
+		"self-test: a dependency from core to the starter is an inversion",
+	);
+	assert(
+		workspaceDependencyNames({ peerDependencies: starterDeps }).join(
+			",",
+		) === starter.name,
+		"self-test: required starter peers count and unrelated packages do not",
+	);
+	const starterCycle = findCycle({
+		packages: [
+			starter,
+			{
+				...core,
+				dependencies: taskGraphDependencyNames({
+					devDependencies: starterDeps,
+				}),
+			},
+		],
+	});
+	assert(
+		starterCycle?.join(",") === "@input/pen,@input/pen-core,@input/pen",
+		"self-test: a devDependency on the starter closes the task cycle",
+	);
+
 	const react = fixturePkg("packages/rendering/react", "@input/pen-react", [
 		"@input/pen-core",
 		"@input/pen-dom",

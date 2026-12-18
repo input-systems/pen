@@ -11,16 +11,11 @@ import {
 } from "@input/pen-types";
 import { FOCUS_SINK_ATTR } from "../a11y/focusSink";
 import {
-	activateFieldEditorFromSelection,
 	dispatchAndActivate,
 	keymapContextFromSelection,
 } from "../field-editor/commandDispatch";
 import type { FieldEditorSession } from "../field-editor/controller";
-import {
-	handleHistoryShortcut,
-	handleSelectAllShortcut,
-} from "../field-editor/keyHandling";
-import { dispatchKeymapEvent } from "../field-editor/keymap";
+import { dispatchKeymapEvent, documentCommands } from "../field-editor/keymap";
 import {
 	isCompositionKeyDown,
 	isUndecidedCompositionKeyDown,
@@ -167,7 +162,12 @@ function routeEditorDocumentKeyDown(
 		handleDeleteSelectionShortcut(event, editor, fieldEditor, root) ||
 		(cellSelectionKeyDown?.({ event, editor, fieldEditor, root }) ??
 			false) ||
-		handleSelectAllShortcut(editor, event, fieldEditor) ||
+		dispatchKeymapEvent(editor, event, {
+			composing: event.isComposing || fieldEditor.isComposing,
+			commands: documentCommands,
+			requireDefault: true,
+			fieldEditor,
+		}) ||
 		handleBlockSelectionEnter(
 			event,
 			editor,
@@ -175,7 +175,6 @@ function routeEditorDocumentKeyDown(
 			interactionModel,
 		) ||
 		handleBlockSelectionArrow(event, editor, fieldEditor) ||
-		handleHistoryShortcut(editor, event) ||
 		handleSubstituteRangeKeyDown(event, editor, fieldEditor)
 	);
 }
@@ -255,16 +254,11 @@ function handleSubstituteRangeKeyDown(
 			{ fromKeymap: true },
 		);
 	}
-	if (
-		!dispatchKeymapEvent(editor, event, {
-			composing: false,
-			context: keymapContextFromSelection(editor.selection, false),
-		})
-	) {
-		return false;
-	}
-	activateFieldEditorFromSelection(editor, fieldEditor);
-	return true;
+	return dispatchKeymapEvent(editor, event, {
+		fieldEditor,
+		composing: false,
+		context: keymapContextFromSelection(editor.selection, false),
+	});
 }
 
 /** Deletes a non-collapsed text range and projects the resulting caret into its field. */
@@ -310,6 +304,7 @@ function handleBlockSelectionArrow(
 
 	if (
 		!dispatchKeymapEvent(editor, event, {
+			fieldEditor,
 			composing: event.isComposing === true,
 			context: keymapContextFromSelection(selection, false),
 		})
@@ -318,7 +313,6 @@ function handleBlockSelectionArrow(
 	}
 
 	event.preventDefault();
-	activateFieldEditorFromSelection(editor, fieldEditor);
 	return true;
 }
 

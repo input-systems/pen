@@ -1,3 +1,4 @@
+import type { SelectAllBehavior } from "@input/pen-types";
 import { defineCommand } from "./define";
 import type { CaretMotionParam, SelectBlockParam } from "./caretParams";
 
@@ -20,5 +21,7 @@ export const caretWordLeft =
 	defineCommand<CaretMotionParam>("pen.caretWordLeft");
 export const caretWordRight =
 	defineCommand<CaretMotionParam>("pen.caretWordRight");
-export const selectAll = defineCommand("pen.selectAll");
+export const selectAll = defineCommand<SelectAllBehavior | undefined>(
+	"pen.selectAll",
+);
 export const selectBlock = defineCommand<SelectBlockParam>("pen.selectBlock");

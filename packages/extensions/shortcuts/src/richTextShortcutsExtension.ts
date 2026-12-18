@@ -1,3 +1,4 @@
+import { toggleMark } from "@input/pen-core";
 import type {
 	Extension,
 	KeyBinding,
@@ -69,9 +70,12 @@ function buildKeyBindings(
 		for (const key of keys) {
 			keyBindings.push({
 				key,
-				priority: 100,
+				...(options.bindings?.[markType]
+					? { priority: 100 }
+					: { command: toggleMark }),
 				description: BINDING_DESCRIPTIONS[markType],
-				handler: (editor) => toggleInlineMark(editor, markType),
+				handler: (editor) =>
+					toggleInlineMark(editor, markType, { fromKeymap: true }),
 			});
 		}
 	}
@@ -80,7 +84,6 @@ function buildKeyBindings(
 		const onToggleLink = options.onToggleLink;
 		keyBindings.push({
 			key: "Mod-k", // unmapped: host onToggleLink; no catalog command
-			priority: 100,
 			description: "Toggle link",
 			handler: (editor) => onToggleLink(editor),
 		});

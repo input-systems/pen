@@ -5,6 +5,7 @@ import type {
 	FacetOutput,
 	FacetProvider,
 	Precedence,
+	Unsubscribe,
 } from "@input/pen-types";
 
 import {
@@ -36,6 +37,8 @@ const PRECEDENCE_RANK: Record<Precedence, number> = {
 
 const CORE_SOURCE_ORDER = -1;
 
+type FacetBinding = (value: unknown) => unknown;
+
 export interface CreateFacetRegistryOptions {
 	extensions?: readonly Extension[];
 	providers?: readonly FacetProvider[];
@@ -58,7 +61,22 @@ export function createFacetRegistry(
 	return new FacetRegistryImpl(options);
 }
 
-class FacetRegistryImpl implements FacetRegistry {
+/** Position of a default contribution in a flattened array facet (R1).
+ * Use the settled inputs so computed providers never run a second time. */
+export function defaultBindingIndex(
+	editor: Editor & {
+		readonly _facetRegistry?: Pick<FacetRegistryImpl, "defaultIndex">;
+	},
+	facet: Facet<readonly unknown[], readonly unknown[]>,
+	bindings: readonly unknown[],
+): number {
+	return (
+		editor._facetRegistry?.defaultIndex(facet.name, bindings) ??
+		bindings.length
+	);
+}
+
+export class FacetRegistryImpl implements FacetRegistry {
 	private ready = false;
 	private readonly state: FacetComputeState;
 	private readonly emptyOutputs = new WeakMap<
@@ -66,6 +84,7 @@ class FacetRegistryImpl implements FacetRegistry {
 		unknown
 	>();
 	private readonly overrides = new Map<string, unknown>();
+	private readonly bindings = new Map<string, Set<FacetBinding>>();
 
 	constructor(options: CreateFacetRegistryOptions) {
 		const extensions = sortExtensions(options.extensions ?? []);
@@ -73,7 +92,7 @@ class FacetRegistryImpl implements FacetRegistry {
 
 		collectProviders(slots, options.providers ?? [], CORE_SOURCE_ORDER);
 		for (const [extensionOrder, ext] of extensions.entries()) {
-			collectProviders(slots, ext.facets ?? [], extensionOrder);
+			collectProviders(slots, ext.facets ?? [], extensionOrder, ext.name);
 		}
 
 		for (const slot of slots.values()) {
@@ -99,10 +118,35 @@ class FacetRegistryImpl implements FacetRegistry {
 		resolveAllFacets(this.state);
 	}
 
+	defaultIndex(name: string, bindings: readonly unknown[]): number {
+		const slot = this.state.slots.get(name);
+		if (!slot || slot.output !== bindings) return bindings.length;
+		let index = bindings.length;
+		for (let i = slot.providers.length - 1; i >= 0; i--) {
+			const { precedence, input } = slot.providers[i]!;
+			if (precedence !== "low" && precedence !== "lowest") break;
+			if (Array.isArray(input)) index -= input.length;
+		}
+		return index;
+	}
+
 	read<F extends Facet<unknown, unknown>>(facet: F): FacetOutput<F> {
 		if (!this.ready) {
 			throw new Error("Facet read before registry is ready");
 		}
+		let value = this.readBase(facet);
+		const bindings = this.bindings.get(facet.name);
+		if (bindings) {
+			for (const overlay of bindings) {
+				value = overlay(value) as FacetOutput<F>;
+			}
+		}
+		return value;
+	}
+
+	private readBase<F extends Facet<unknown, unknown>>(
+		facet: F,
+	): FacetOutput<F> {
 		if (this.overrides.has(facet.name)) {
 			return this.overrides.get(facet.name) as FacetOutput<F>;
 		}
@@ -118,6 +162,29 @@ class FacetRegistryImpl implements FacetRegistry {
 		value: FacetOutput<F>,
 	): void {
 		this.overrides.set(facet.name, value);
+	}
+
+	bind<F extends Facet<unknown, unknown>>(
+		facet: F,
+		overlay: (value: FacetOutput<F>) => FacetOutput<F>,
+	): Unsubscribe {
+		const bindings =
+			this.bindings.get(facet.name) ?? new Set<FacetBinding>();
+		// Keep reads referentially stable until the underlying provider changes (R4).
+		let cached: { input: unknown; output: FacetOutput<F> } | undefined;
+		const apply = (input: unknown) => {
+			if (!cached || !Object.is(cached.input, input)) {
+				cached = { input, output: overlay(input as FacetOutput<F>) };
+			}
+			return cached.output;
+		};
+		bindings.add(apply);
+		this.bindings.set(facet.name, bindings);
+		return () => {
+			if (bindings.delete(apply) && !bindings.size) {
+				this.bindings.delete(facet.name);
+			}
+		};
 	}
 
 	settle(input: FacetSettleInput): void {
@@ -144,6 +211,7 @@ function collectProviders(
 	slots: Map<string, FacetSlot>,
 	providers: readonly FacetProvider[],
 	extensionOrder: number,
+	extension?: string,
 ): void {
 	for (const [arrayIndex, provider] of providers.entries()) {
 		const record = getProviderRecord(provider);
@@ -153,6 +221,7 @@ function collectProviders(
 			input: undefined,
 			hasInput: false,
 			extensionOrder,
+			extension,
 			arrayIndex,
 			precedence: provider.precedence,
 		});

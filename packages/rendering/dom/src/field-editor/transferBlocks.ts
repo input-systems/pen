@@ -1,10 +1,10 @@
-import type { DocumentOp, Editor, InlineInsert } from "@input/pen-types";
+import type { Editor } from "@input/pen-types";
 import type { PendingBlock } from "@input/pen-core";
 import type { FieldEditorTransferController } from "./controller";
 import type { Delta, PenBlock } from "../utils/clipboardPayload";
 import type { TransferCursorContext } from "./transferSelection";
 import { pasteBlocksAtCaret } from "./transferBlockPlacement";
-import { originForTransfer } from "./selectionReader";
+import { deltasToPlainText } from "../utils/clipboardSerialization";
 
 export function pasteBlocks(
 	blocks: PenBlock[],
@@ -81,41 +81,31 @@ function pasteInlineFragment(
 ): void {
 	if (!cursor?.isInline) return;
 
-	const plainText = deltasToPlainText(deltas);
-	const hasEmbeds = deltas.some((delta) => isEmbedInsert(delta.insert));
-	if (!plainText && !hasEmbeds) return;
-	if (
-		(plainText.includes("\n") || !hasStructuredDeltas(deltas)) &&
-		!hasEmbeds
-	) {
-		pasteInlineText(editor, fieldEditor, plainText, cursor, options);
+	if (!hasStructuredDeltas(deltas)) {
+		pasteInlineText(
+			editor,
+			fieldEditor,
+			deltasToPlainText(deltas),
+			cursor,
+			options,
+		);
 		return;
 	}
 
-	const ops: DocumentOp[] = [];
-	let offset = cursor.offset;
-	for (const delta of deltas) {
-		const fragment = spliceFragmentFromDelta(delta);
-		if (!fragment) continue;
-		ops.push({
-			type: "splice-text",
-			blockId: cursor.blockId,
-			from: offset,
-			to: offset,
-			insert: fragment.insert,
-			...(fragment.marks ? { marks: fragment.marks } : {}),
-		});
-		offset += fragment.length;
-	}
-
-	if (ops.length === 0) return;
-	editor.apply(ops, {
-		origin: "user",
-		...(options?.undoGroup === false ? {} : { undoGroup: true }),
-	});
-	fieldEditor.activateTextSelection(cursor.blockId, offset, offset, {
-		origin: originForTransfer(fieldEditor),
-	});
+	// A partial fragment fills the current line, even on an empty heading.
+	pasteBlocksAtCaret(
+		editor,
+		fieldEditor,
+		[
+			{
+				type: cursor.blockType,
+				props: {},
+				segments: deltas.map(deltaToSegment),
+			},
+		],
+		cursor,
+		{ undoGroup: options?.undoGroup !== false },
+	);
 }
 
 function getPenBlockInlineDeltas(block: PenBlock): Delta[] {
@@ -129,12 +119,6 @@ function getPenBlockInlineDeltas(block: PenBlock): Delta[] {
 	}
 
 	return [];
-}
-
-function deltasToPlainText(deltas: Delta[]): string {
-	return deltas
-		.map((delta) => (typeof delta.insert === "string" ? delta.insert : ""))
-		.join("");
 }
 
 function hasStructuredDeltas(deltas: Delta[]): boolean {
@@ -167,33 +151,6 @@ function isClipboardInlineDelta(delta: Delta): boolean {
 	return isEmbedInsert(delta.insert);
 }
 
-function spliceFragmentFromDelta(delta: Delta): {
-	insert: InlineInsert;
-	marks?: Record<string, unknown>;
-	length: number;
-} | null {
-	if (typeof delta.insert === "string") {
-		if (!delta.insert) {
-			return null;
-		}
-		return {
-			insert: delta.insert,
-			marks: delta.attributes,
-			length: delta.insert.length,
-		};
-	}
-	if (!isEmbedInsert(delta.insert)) {
-		return null;
-	}
-	return {
-		insert: {
-			nodeType: delta.insert.type,
-			props: { ...(delta.insert.props ?? {}) },
-		},
-		length: 1,
-	};
-}
-
 function toPendingBlock(block: PenBlock): PendingBlock {
 	return {
 		type: block.type,
@@ -217,5 +174,6 @@ function deltaToSegment(
 		type: "node",
 		nodeType: delta.insert.type,
 		props: delta.insert.props,
+		attributes: delta.attributes,
 	};
 }

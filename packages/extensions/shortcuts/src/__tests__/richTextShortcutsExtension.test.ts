@@ -5,7 +5,11 @@ import {
 	keymapFacet,
 } from "@input/pen-core";
 import { defaultSchema } from "@input/pen-schema";
-import { richTextShortcutsExtension } from "../index";
+import {
+	richTextShortcutsExtension,
+	setInlineMark,
+	toggleInlineMark,
+} from "../index";
 
 const RICH_TEXT_MARK_KEYS = ["Mod-b", "Mod-i", "Mod-u"] as const;
 
@@ -20,7 +24,7 @@ describe("@input/pen-shortcuts", () => {
 			extension.facets?.every(
 				(provider) =>
 					provider.facetName === "pen.keymap" &&
-					provider.precedence === "highest",
+					provider.precedence === "default",
 			),
 		).toBe(true);
 	});
@@ -122,6 +126,39 @@ describe("@input/pen-shortcuts", () => {
 			{ insert: "hello", attributes: { italic: true } },
 		]);
 
+		editor.destroy();
+	});
+
+	it("D6 / N1: toggles and sets marks after an atom without changing the atom", () => {
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		const block = editor.firstBlock()!;
+		const props = { id: "ada", label: "Ada" };
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId: block.id,
+					from: 0,
+					to: 0,
+					insert: [{ nodeType: "mention", props }, "ABC"],
+				},
+			],
+			{ origin: "user" },
+		);
+		editor.selectText(block.id, 4, 3);
+		expect(toggleInlineMark(editor, "bold")).toBe(true);
+		expect(block.inlineDeltas().at(-1)).toEqual({
+			insert: "C",
+			attributes: { bold: true },
+		});
+		expect(toggleInlineMark(editor, "bold")).toBe(true);
+		const link = { href: "https://example.com" };
+		expect(setInlineMark(editor, "link", link)).toBe(true);
+		expect(block.inlineDeltas()).toEqual([
+			{ insert: { type: "mention", props } },
+			{ insert: "AB" },
+			{ insert: "C", attributes: { link } },
+		]);
 		editor.destroy();
 	});
 

@@ -1,6 +1,5 @@
-import type { ApplyOptions, DocumentOp, Editor } from "@input/pen-types";
-import { describe, expect, it, vi } from "vitest";
-import { defaultSchema } from "./fixtures/testSchema";
+import { createTestEditor } from "@input/pen-test";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { retrieveDocumentSpans } from "../utils/retrieveDocumentSpans";
 import { searchDocumentTool } from "../tools/searchDocument";
 
@@ -9,39 +8,13 @@ const TURKISH_DOTLESS_I = "ı";
 const TURKISH_DOCUMENT_TEXT = `${TURKISH_DOTTED_CAPITAL_I}şık`;
 const TURKISH_QUERY = `${TURKISH_DOTLESS_I}şık`;
 
-function createLocaleEditor(locale: string, text: string): Editor {
-	const block = {
-		id: "block-1",
-		type: "paragraph",
-		props: {},
-		children: [],
-		textContent: () => text,
-		textDeltas: () => [{ insert: text }],
-		tableRowCount: () => 0,
-		tableColumnCount: () => 0,
-		tableCell: () => null,
-		tableRow: () => null,
-		tableColumns: () => [],
-		as: () => null,
-	};
-
-	return {
-		documentProfile: "structured",
-		schema: defaultSchema,
-		apply: vi.fn<(ops: DocumentOp[], options?: ApplyOptions) => void>(),
-		blocks: () => [block],
-		getBlock: (blockId: string) => (blockId === block.id ? block : null),
-		documentState: {
-			allBlocks: () => [block],
-		},
-		facet: () => locale,
-		getSelection: () => ({
-			type: "text",
-			anchor: { blockId: block.id, offset: 0 },
-			focus: { blockId: block.id, offset: text.length },
-		}),
-		getSelectedText: () => text,
-	} as unknown as Editor;
+function createLocaleEditor(locale: string, text: string) {
+	const editor = createTestEditor({
+		locale,
+		blocks: [{ id: "block-1", type: "paragraph", content: text }],
+	});
+	onTestFinished(() => editor.destroy());
+	return editor;
 }
 
 describe("LOC5 tools folding", () => {

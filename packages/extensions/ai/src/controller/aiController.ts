@@ -7,12 +7,9 @@ import type {
 	ChangeSummary,
 	CommitEvent,
 	Decoration,
-	DocumentOp,
 	Editor,
 	HistoryAppliedEvent,
 	ModelAdapter,
-	OpOrigin,
-	SelectionState,
 	TextSelection,
 	ToolRuntime,
 	UndoHistoryMetadataController,
@@ -72,10 +69,6 @@ import { reviewResolutionMethods } from "./reviewResolutionMethods";
 import { decorationControllerMethods } from "./decorationControllerMethods";
 import { generationRunnerMethods } from "./generationRunnerMethods";
 import { suggestionControllerMethods } from "./suggestionControllerMethods";
-import { commitSupportMethods } from "./commitSupportMethods";
-import { operationCommitMethods } from "./operationCommitMethods";
-import { bufferedBlockGenerationMethods } from "./bufferedBlockGenerationMethods";
-import { markdownCommitMethods } from "./markdownCommitMethods";
 import { workingSetMethods } from "./workingSetMethods";
 import { workingSetValidationMethods } from "./workingSetValidationMethods";
 import { inlineHistoryRecording } from "./inlineHistoryRecording";
@@ -631,24 +624,20 @@ export class AIControllerImpl
 			AIInlineCompletionController["showSuggestion"]
 		>[0],
 	): void {
-		return suggestionControllerMethods.showEphemeralSuggestion.call(
-			this,
-			suggestion,
-		);
+		this._inlineCompletion.showSuggestion(suggestion);
+		announceEditorA11y(this._editor, "suggestionAppeared");
 	}
 
 	dismissEphemeralSuggestion(): void {
-		return suggestionControllerMethods.dismissEphemeralSuggestion.call(
-			this,
-		);
+		this._inlineCompletion.dismissSuggestion();
 	}
 
 	acceptEphemeralSuggestion(): void {
-		return suggestionControllerMethods.acceptEphemeralSuggestion.call(this);
+		this._inlineCompletion.acceptSuggestion();
 	}
 
 	getSuggestions(): readonly PersistentSuggestion[] {
-		return suggestionControllerMethods.getSuggestions.call(this);
+		return this._suggestions;
 	}
 
 	handleDocumentChange(events: readonly CommitEvent[]): void {
@@ -694,137 +683,22 @@ export class AIControllerImpl
 		);
 	}
 
-	// commitSupportMethods
-	_applySuggestedAIOps(
-		ops: readonly DocumentOp[],
-		sessionId?: string,
-		options?: {
-			generationId?: string;
-			origin?: OpOrigin;
-			requestId?: string;
-			suggestionIds?: readonly string[];
-			turnId?: string;
-			undoGroupId?: string;
-		},
-	): void {
-		return commitSupportMethods._applySuggestedAIOps.call(
-			this,
-			ops,
-			sessionId,
-			options,
-		);
-	}
-
-	_createSelectionSignature(selection: SelectionState): string | null {
-		return commitSupportMethods._createSelectionSignature.call(
-			this,
-			selection,
-		);
-	}
-
 	_resolveActiveGeneration(overrides: Partial<GenerationState>): void {
-		return commitSupportMethods._resolveActiveGeneration.call(
-			this,
-			overrides,
-		);
-	}
+		const activeGeneration = this._state.activeGeneration;
+		if (!activeGeneration) {
+			return;
+		}
 
-	// operationCommitMethods
-	_commitRequestedOperationResult(
-		operation: AIRequestedOperation,
-		text: string,
-		sessionId: string | undefined,
-		options: { contentFormat: AIContentFormat },
-	): AIMutationReceipt {
-		return operationCommitMethods._commitRequestedOperationResult.call(
-			this,
-			operation,
-			text,
-			sessionId,
-			options,
-		);
-	}
-
-	_commitSelectionRewrite(
-		selection: TextSelection,
-		text: string,
-		mutationMode: NonNullable<GenerationState["mutationMode"]>,
-		sessionId?: string,
-	): AIMutationReceipt {
-		return operationCommitMethods._commitSelectionRewrite.call(
-			this,
-			selection,
-			text,
-			mutationMode,
-			sessionId,
-		);
-	}
-
-	// bufferedBlockGenerationMethods
-	_commitBufferedBlockGeneration(
-		blockId: string,
-		text: string,
-		mutationMode: NonNullable<GenerationState["mutationMode"]>,
-		contentFormat: AIContentFormat,
-		sessionId?: string,
-		options?: {
-			insertionOffset?: number;
-			workingSet?: AIWorkingSetEnvelope | null;
-			replaceTargetBlock?: boolean;
-			replaceBlockIds?: readonly string[];
-		},
-	): AIMutationReceipt {
-		return bufferedBlockGenerationMethods._commitBufferedBlockGeneration.call(
-			this,
-			blockId,
-			text,
-			mutationMode,
-			contentFormat,
-			sessionId,
-			options,
-		);
-	}
-
-	// markdownCommitMethods
-	_verifyMarkdownCommitResult(
-		blockIds: readonly string[],
-		markdown: string,
-	): { valid: boolean; reason?: string } {
-		return markdownCommitMethods._verifyMarkdownCommitResult.call(
-			this,
-			blockIds,
-			markdown,
-		);
-	}
-
-	_buildMarkdownScopedReplacementOps(
-		blockIds: readonly string[],
-		text: string,
-	): DocumentOp[] {
-		return markdownCommitMethods._buildMarkdownScopedReplacementOps.call(
-			this,
-			blockIds,
-			text,
-		);
-	}
-
-	_summarizeCommitFallbackOps(
-		kind: "scoped-replacement" | "plain-markdown",
-		ops: readonly DocumentOp[],
-		targetBlockCount?: number,
-	): {
-		kind: "scoped-replacement" | "plain-markdown";
-		opsCount: number;
-		insertedBlockCount: number;
-		deletedBlockCount: number;
-		targetBlockCount?: number;
-	} {
-		return markdownCommitMethods._summarizeCommitFallbackOps.call(
-			this,
-			kind,
-			ops,
-			targetBlockCount,
-		);
+		this._setState({
+			activeGeneration: {
+				...activeGeneration,
+				...overrides,
+				suggestionIds:
+					overrides.suggestionIds ??
+					activeGeneration.suggestionIds ??
+					[],
+			},
+		});
 	}
 
 	_recordCommitDebug(
@@ -832,24 +706,19 @@ export class AIControllerImpl
 			NonNullable<NonNullable<GenerationState["debug"]>["commit"]>
 		>,
 	): void {
-		return markdownCommitMethods._recordCommitDebug.call(this, overrides);
-	}
-
-	_applySuggestedMarkdownPlaceholderReplacement(
-		blockId: string,
-		text: string,
-		sessionId?: string,
-		replaceTargetBlock?: boolean,
-		replaceBlockIds?: readonly string[],
-	): DocumentOp[] | null {
-		return markdownCommitMethods._applySuggestedMarkdownPlaceholderReplacement.call(
-			this,
-			blockId,
-			text,
-			sessionId,
-			replaceTargetBlock,
-			replaceBlockIds,
-		);
+		const debug = this._state.activeGeneration?.debug;
+		if (!debug) return;
+		this._resolveActiveGeneration({
+			debug: {
+				...debug,
+				commit: {
+					attempted: false,
+					succeeded: false,
+					...debug.commit,
+					...overrides,
+				},
+			},
+		});
 	}
 
 	// workingSetMethods
@@ -926,34 +795,6 @@ export class AIControllerImpl
 			this,
 			target,
 			surface,
-		);
-	}
-
-	_buildTextBlockGenerationOps(
-		blockId: string,
-		text: string,
-		insertionOffset?: number,
-	): DocumentOp[] {
-		return workingSetValidationMethods._buildTextBlockGenerationOps.call(
-			this,
-			blockId,
-			text,
-			insertionOffset,
-		);
-	}
-
-	_buildMarkdownBlockGenerationOps(
-		blockId: string,
-		text: string,
-		replaceTargetBlock?: boolean,
-		replaceBlockIds?: readonly string[],
-	): DocumentOp[] {
-		return workingSetValidationMethods._buildMarkdownBlockGenerationOps.call(
-			this,
-			blockId,
-			text,
-			replaceTargetBlock,
-			replaceBlockIds,
 		);
 	}
 

@@ -1,4 +1,4 @@
-import { selectionToRange } from "@input/pen-core";
+import { renderSelectionTargetText } from "@input/pen-core";
 import { exportMarkdownForBlocks } from "@input/pen-markdown";
 import type { Editor, SelectionState, TextSelection } from "@input/pen-types";
 import type { StructuredTargetInspection } from "./structuredTargets";
@@ -212,49 +212,9 @@ export function resolveSelectionText(
 	selection: TextSelection,
 	viewMode: DocumentContextViewMode,
 ): string {
-	const range = selectionToRange(editor.internals.doc, selection);
-	const blockIds = range.blockRange;
-	const parts = blockIds.map((blockId, index) => {
-		const block = editor.getBlock(blockId);
-		if (!block) return "";
-
-		let rawOffset = 0;
-		let text = "";
-		const startOffset = index === 0 ? range.start.offset : 0;
-		const endOffset =
-			index === blockIds.length - 1
-				? range.end.offset
-				: Number.POSITIVE_INFINITY;
-
-		for (const delta of block.textDeltas()) {
-			const length = delta.insert.length;
-			const rawStart = rawOffset;
-			const rawEnd = rawOffset + length;
-			rawOffset = rawEnd;
-
-			if (endOffset <= rawStart || startOffset >= rawEnd) {
-				continue;
-			}
-
-			const sliceStart = Math.max(0, startOffset - rawStart);
-			const sliceEnd = Math.min(length, endOffset - rawStart);
-			if (sliceEnd <= sliceStart) {
-				continue;
-			}
-
-			const suggestion = delta.attributes?.suggestion as
-				{ action?: string } | undefined;
-			if (viewMode === "resolved" && suggestion?.action === "delete") {
-				continue;
-			}
-
-			text += delta.insert.slice(sliceStart, sliceEnd);
-		}
-
-		return text;
+	return renderSelectionTargetText(editor, selection, {
+		resolved: viewMode === "resolved",
 	});
-
-	return parts.join("\n");
 }
 
 export function resolveSelectedText(

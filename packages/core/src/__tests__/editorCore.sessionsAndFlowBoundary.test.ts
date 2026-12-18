@@ -1,3 +1,4 @@
+import type { AssetProvider, EditorPresetContext } from "@input/pen-types";
 import { yjsAdapter } from "@input/pen-yjs";
 import { createDefaultSchema } from "./fixtures/testSchema";
 import {
@@ -8,7 +9,12 @@ import {
 } from "@input/pen-core";
 import { describe, expect, it } from "vitest";
 
-import { createDocumentSession, createHeadlessEditor } from "../index";
+import {
+	assetProviderFacet,
+	createDocumentSession,
+	createHeadlessEditor,
+	resolveEditorSchema,
+} from "../index";
 import { createEditor } from "./editorCore.testHelpers";
 
 const flowDisallowedWidget = defineBlock("widget", {
@@ -28,28 +34,85 @@ const flowPolicySchema = mergeSchemas(
 );
 
 describe("@input/pen-core createEditor: sessions, profiles, and the flow mutation boundary", () => {
-	it("installs extensions from presets before user extensions", () => {
-		let presetInstalled = false;
-		const editor = createEditor({
+	it.each(["structured", "flow"] as const)(
+		"API1 resolves a %s preset once and installs it before user extensions",
+		async (profile) => {
+			const seen: string[] = [];
+			const activated: string[] = [];
+			const orderProbe = (name: string) =>
+				defineExtension({
+					name,
+					async activateClient() {
+						activated.push(name);
+					},
+				});
+			const editor = createHeadlessEditor({
+				documentProfile: profile === "flow" ? "flow" : undefined,
+				preset: {
+					resolve({ documentProfile }) {
+						seen.push(documentProfile);
+						return {
+							schema: flowPolicySchema,
+							extensions: [orderProbe("preset")],
+						};
+					},
+				},
+				extensions: [orderProbe("host")],
+			});
+			await editor.whenReady();
+			expect(seen).toEqual([profile]);
+			expect(editor.schema).toBe(flowPolicySchema);
+			expect(activated).toEqual(["preset", "host"]);
+			await editor.destroy();
+		},
+	);
+
+	it("API1 uses the stored profile for schema lookup and respects an explicit schema", async () => {
+		const adapter = yjsAdapter();
+		const document = adapter.createDocument();
+		adapter.setDocumentProfile?.(document, "flow");
+		const schema = createDefaultSchema();
+		const seen: string[] = [];
+		const options = {
+			document,
+			documentProfile: "structured" as const,
 			preset: {
-				resolve() {
-					return {
-						extensions: [
-							defineExtension({
-								name: "preset-test-extension",
-								activateClient: async () => {
-									presetInstalled = true;
-								},
-							}),
-						],
-					};
+				resolve(context: EditorPresetContext) {
+					seen.push(context.documentProfile);
+					return { schema: flowPolicySchema };
 				},
 			},
+		};
+		expect(resolveEditorSchema(options)).toBe(flowPolicySchema);
+		const editor = createHeadlessEditor({ ...options, schema });
+		expect(editor.documentProfile).toBe("flow");
+		expect(editor.schema).toBe(schema);
+		expect(seen).toEqual(["flow", "flow"]);
+		await editor.destroy();
+	});
+
+	it("API10 exposes the host assets provider and keeps bare headless editors opt-in", async () => {
+		const assets: AssetProvider = {
+			async upload() {
+				throw new Error("Unexpected upload");
+			},
+			resolve: (ref) => ref.url,
+			async delete() {},
+		};
+		const editor = createHeadlessEditor({
+			assets,
+			useDefaultExtensions: true,
+			extensions: [
+				defineExtension({
+					name: "default-assets",
+					facets: [assetProviderFacet.of({ ...assets })],
+				}),
+			],
 		});
-
-		expect(presetInstalled).toBe(true);
-
-		editor.destroy();
+		expect(editor.facet(assetProviderFacet)).toBe(assets);
+		expect(editor.firstBlock()).toBeNull();
+		expect(editor.undoManager.canUndo()).toBe(false);
+		await editor.destroy();
 	});
 
 	it("supports multiple editors sharing one document session", () => {

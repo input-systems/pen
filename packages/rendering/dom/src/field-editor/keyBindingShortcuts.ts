@@ -1,38 +1,7 @@
-import { collectEditorKeyBindings, isCollapsed } from "@input/pen-core";
+import { isCollapsed } from "@input/pen-core";
 import type { Editor, KeyBindingContext } from "@input/pen-types";
-import { matchesKey } from "./keymap";
 
-export function tryHandleHistoryOverrideBinding(
-	editor: Editor,
-	event: KeyboardEvent,
-): boolean {
-	if (!isUndoShortcut(event) && !isRedoShortcut(event)) {
-		return false;
-	}
-
-	return runMatchingKeyBinding(editor, event);
-}
-
-/** Runs the first in-context binding for `event` that reports it handled it. */
-export function runMatchingKeyBinding(
-	editor: Editor,
-	event: KeyboardEvent,
-): boolean {
-	const bindings = collectEditorKeyBindings(editor);
-	for (const binding of bindings) {
-		if (
-			matchesBindingContext(editor, binding.context) &&
-			matchesKey(binding.key, event) &&
-			binding.handler(editor, event)
-		) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-function matchesBindingContext(
+export function matchesBindingContext(
 	editor: Editor,
 	context: KeyBindingContext | undefined,
 ): boolean {
@@ -48,22 +17,15 @@ function matchesBindingContext(
 		return false;
 	}
 
-	if (context.hasSelection !== undefined) {
-		const hasSelection =
-			selection?.type === "text"
-				? !isCollapsed(selection)
-				: selection !== null;
-		if (hasSelection !== context.hasSelection) {
-			return false;
-		}
-	}
-
-	if (context.collapsed !== undefined) {
-		const collapsed = selection?.type === "text" && isCollapsed(selection);
-		if (collapsed !== context.collapsed) {
-			return false;
-		}
-	}
+	const collapsed = selection?.type === "text" && isCollapsed(selection);
+	const hasSelection = selection !== null && !collapsed;
+	if (
+		context.hasSelection !== undefined &&
+		hasSelection !== context.hasSelection
+	)
+		return false;
+	if (context.collapsed !== undefined && collapsed !== context.collapsed)
+		return false;
 
 	if (
 		context.withinLayout &&
@@ -108,32 +70,4 @@ function isWithinLayout(
 	}
 
 	return false;
-}
-
-export function isSelectAllShortcut(event: KeyboardEvent): boolean {
-	return (
-		event.key.toLowerCase() === "a" &&
-		!event.shiftKey &&
-		!event.altKey &&
-		(event.metaKey || event.ctrlKey)
-	);
-}
-
-export function isUndoShortcut(event: KeyboardEvent): boolean {
-	return (
-		event.key.toLowerCase() === "z" &&
-		!event.shiftKey &&
-		!event.altKey &&
-		(event.metaKey || event.ctrlKey)
-	);
-}
-
-export function isRedoShortcut(event: KeyboardEvent): boolean {
-	const key = event.key.toLowerCase();
-	const usesMod = event.metaKey || event.ctrlKey;
-	return (
-		usesMod &&
-		!event.altKey &&
-		((key === "z" && event.shiftKey) || (key === "y" && !event.shiftKey))
-	);
 }

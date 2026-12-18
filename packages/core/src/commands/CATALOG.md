@@ -1,6 +1,6 @@
 # Built-in command catalog
 
-Frozen names from `spec/rules/commands.md`. Caret (except verticals), text, structure, table, and history handlers live in this directory. `installEditorCommandRegistry` wires `createCommandRegistry` + `builtinCommandHandlers` onto `createEditor`.
+Frozen names from `spec/rules/commands.md`. Caret, text, structure, table, and history handlers live in this directory. `createEditor` registers `builtinCommandHandlers()` alongside extension providers. The editor owns the command registry via a static facet. It reads the resulting `commandsFacet` table at dispatch time.
 
 Field-editor keydown (`handleFieldEditorKeyDown`) and beforeinput (`DIRECT_HANDLERS`, expanded backend) dispatch those handlers through `getCommandRegistry(editor).dispatch`. Local `apply*` / `moveCaretAcrossBlocks` functions remain as compatibility exports and no-registry fallbacks. `pen.caretUp` / `pen.caretDown` have handlers: geometry via `setVerticalCaretMeasure` (G5), logical block-edge crossing when no measure is registered. Field-editor ArrowUp/Down dispatch these directly.
 
@@ -32,7 +32,7 @@ Param `{ extend: boolean }` unless noted.
 | `pen.caretDocEnd` | `{ extend }` | core | Last normal position in document order. |
 | `pen.caretWordLeft` | `{ extend }` | core | `previousWordBoundary` via `textSegmentation.ts`. |
 | `pen.caretWordRight` | `{ extend }` | core | `nextWordBoundary` via `textSegmentation.ts`. |
-| `pen.selectAll` | `void` | core | T1 via `escalateSelectAll`. |
+| `pen.selectAll` | `SelectAllBehavior \| undefined` | core | T1 via `escalateSelectAll`. The host selects the entry rung. |
 | `pen.selectBlock` | `{ blockId }` | core | BlockSelection of the named block. |
 
 ## Text (`text.ts`)

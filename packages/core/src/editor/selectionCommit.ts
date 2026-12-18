@@ -395,7 +395,9 @@ function readdressThroughStructural(
 		) {
 			current = {
 				blockId: change.targetBlockId,
-				offset: change.joinOffset + current.offset,
+				offset:
+					change.joinOffset +
+					Math.max(0, current.offset - (change.sourceOffset ?? 0)),
 			};
 			continue;
 		}
@@ -403,13 +405,10 @@ function readdressThroughStructural(
 			change.type === "block-split" &&
 			current.blockId === change.blockId
 		) {
-			if (current.offset > change.offset) {
-				current = {
-					blockId: change.newBlockId,
-					offset: current.offset - change.offset,
-				};
-			} else if (current.offset === change.offset && assoc === 1) {
-				current = { blockId: change.newBlockId, offset: 0 };
+			const offset = current.offset - change.offset;
+			// A point on the split follows its associated side.
+			if (assoc === 1 ? offset >= 0 : offset > 0) {
+				current = { blockId: change.newBlockId, offset };
 			}
 		}
 	}

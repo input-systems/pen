@@ -15,9 +15,8 @@ export function CommandsPage() {
 			<p>
 				<code>Editor</code> has no <code>dispatch</code> or{" "}
 				<code>canDispatch</code> method. <code>createEditor</code>{" "}
-				installs a registry of the 31 built-in handlers. Hosts reach it
-				with <code>getCommandRegistry(editor)</code>. The command
-				tokens,
+				installs the built-in handlers. Hosts reach the registry with{" "}
+				<code>getCommandRegistry(editor)</code>. The command tokens,
 				<code>defineCommand</code>, <code>commandHandler</code>, and{" "}
 				<code>createCommandRegistry</code> export from{" "}
 				<code>@input/pen-core</code>.
@@ -25,13 +24,11 @@ export function CommandsPage() {
 
 			<h2>Command registry</h2>
 			<p>
-				<code>createCommandRegistry</code> takes an editor, an optional{" "}
-				<code>apply</code> / <code>setSelection</code> pair, and a list
-				of <code>commandHandler(...)</code> providers. It resolves those
-				providers once, by command name. <code>createEditor</code>{" "}
-				passes <code>builtinCommandHandlers()</code> and wires apply /
-				selection back onto the editor. <code>getCommandRegistry</code>{" "}
-				returns that installed instance.
+				<code>createEditor</code> combines built-in and extension
+				handlers in <code>commandsFacet</code> (
+				<code>pen.commands</code>). The installed registry reads that
+				table on every dispatch and probe. It sends edits and selection
+				changes back to the editor.
 			</p>
 			<pre>
 				<code>{`import { getCommandRegistry, insertText } from "@input/pen-core";
@@ -45,12 +42,10 @@ const registry = getCommandRegistry(editor);
 registry?.dispatch(insertText, { text: "Hello" });`}</code>
 			</pre>
 			<p>
-				<code>commandsFacet</code> (<code>pen.commands</code>) groups{" "}
-				<code>CommandHandlerRegistration</code> values by command name.
-				The installed registry does not read that facet. Contributing{" "}
-				<code>commandHandler</code> through{" "}
-				<code>extension.facets</code> does not change what{" "}
-				<code>getCommandRegistry(editor)</code> dispatches.
+				For an isolated registry, pass an explicit list of providers to{" "}
+				<code>createCommandRegistry</code>. It records the intents and
+				calls the supplied <code>apply</code> and{" "}
+				<code>setSelection</code> callbacks.
 			</p>
 
 			<h2>Dispatch and precedence</h2>
@@ -101,76 +96,42 @@ registry?.dispatch(insertText, { text: "Hello" });`}</code>
 
 			<h2>Registering or overriding</h2>
 			<p>
-				<code>defineCommand(name)</code> is a <code>{"{ name }"}</code>{" "}
-				token.{" "}
-				<code>commandHandler(command, handler, precedence?)</code> wraps
-				a handler as a <code>pen.commands</code> provider (default
-				precedence <code>default</code>). Pass extra providers into{" "}
-				<code>createCommandRegistry</code> after the built-ins. A{" "}
-				<code>high</code> handler that returns <code>false</code> falls
-				through; one that returns a result wins.
+				Use <code>defineCommand(name)</code> for a new command. To
+				override an existing command, register a handler on its token in
+				an extension. This example inserts a separator on Enter in a
+				heading. Returning <code>false</code> leaves other blocks to the
+				built-in handler.
 			</p>
 			<pre>
 				<code>{`import {
-  builtinCommandHandlers,
   commandHandler,
-  createCommandRegistry,
+  defineExtension,
+  getCommandRegistry,
   splitBlock,
 } from "@input/pen-core";
 import { createEditor } from "@input/pen";
 
-const editor = createEditor();
-
-const registry = createCommandRegistry({
-  editor,
-  providers: [
-    ...builtinCommandHandlers(),
-    commandHandler(
-      splitBlock,
-      (current) => {
-        const selection = current.selection;
-        if (selection?.type !== "text") {
-          return false;
-        }
-        const block = current.getBlock(selection.focus.blockId);
-        if (!block || block.type !== "heading") {
-          return false;
-        }
-        return {
-          ops: [
-            {
-              type: "splice-text",
-              blockId: block.id,
-              from: selection.focus.offset,
-				to: selection.focus.offset,
-				insert: "|",
-            },
-          ],
-        };
-      },
-      "high",
-    ),
+const headingSeparator = defineExtension({
+  name: "heading-separator",
+  facets: [
+    commandHandler(splitBlock, (editor) => {
+      const selection = editor.selection;
+      if (selection?.type !== "text") return false;
+      const block = editor.getBlock(selection.focus.blockId);
+      if (block?.type !== "heading") return false;
+      editor.replaceSelection(" | ");
+      return true;
+    }, "high"),
   ],
-  apply: (ops, options) => {
-    editor.apply(ops, options);
-  },
 });
 
-const canSplit = registry.canDispatch(splitBlock, undefined);
-void canSplit;
-void registry.dispatch(splitBlock, undefined);`}</code>
+const editor = createEditor({ extensions: [headingSeparator] });
+const registry = getCommandRegistry(editor);
+registry?.dispatch(splitBlock, undefined);`}</code>
 			</pre>
-			<p>
-				That registry is not the one <code>createEditor</code>{" "}
-				installed. There is no host API that appends providers to the
-				installed instance. Until install reads{" "}
-				<code>pen.commands</code>, an override is a registry you
-				construct and dispatch yourself.
-			</p>
 
 			<h2>Built-in catalog</h2>
 			<p>
-				Thirty-three frozen names, all thirty-three with a core handler.{" "}
 				<code>pen.caretUp</code> and <code>pen.caretDown</code> need
 				geometry that core, being headless, does not have: register{" "}
 				<code>setVerticalCaretMeasure</code> after{" "}
@@ -178,9 +139,7 @@ void registry.dispatch(splitBlock, undefined);`}</code>
 				Without it they still cross block boundaries logically, and a
 				mid-block press is a handled no-op that emits{" "}
 				<code>caret-geometry-unavailable</code> rather than failing
-				silently. Field-editor ArrowUp / ArrowDown still move on a
-				parallel path ahead of the keymap; that path is what these
-				handlers exist to replace.
+				silently.
 			</p>
 			<table>
 				<caption>
@@ -278,7 +237,10 @@ void registry.dispatch(splitBlock, undefined);`}</code>
 							<code>selectAll</code>
 						</td>
 						<td>
-							<code>void</code>. Escalation ladder T1.
+							<code>SelectAllBehavior | undefined</code>. Use{" "}
+							<code>block-first</code> or{" "}
+							<code>document-first</code> to choose the first step
+							of T1.
 						</td>
 					</tr>
 					<tr>
@@ -488,7 +450,7 @@ void registry.dispatch(splitBlock, undefined);`}</code>
 
 			<h2>Keymaps</h2>
 			<p>
-				Two tables have not fully met. The command catalog keymap is{" "}
+				The platform keymap comes from{" "}
 				<code>resolveDefaultKeymap(platform)</code> in{" "}
 				<code>@input/pen-core</code>: each row is a key string, a{" "}
 				<code>Command</code> token, an optional param, and an optional
@@ -527,31 +489,22 @@ void toggleBold;
 void hostKeys;`}</code>
 			</pre>
 			<p>
-				Host-contributed bindings go through{" "}
-				<code>extension.facets</code> as <code>keymapFacet</code> (
-				<code>pen.keymap</code>) providers. A <code>KeyBinding</code>{" "}
-				has <code>key</code> and <code>handler(editor, event)</code>,
-				not a command token. <code>keymapFacet.of</code> takes a{" "}
-				<code>KeyBinding[]</code> and an optional precedence (
-				<code>highest</code> / <code>high</code> / <code>default</code>{" "}
-				/ <code>low</code> / <code>lowest</code>).{" "}
-				<code>defaultPreset()</code> installs{" "}
-				<code>richTextShortcutsExtension</code> from{" "}
-				<code>@input/pen-shortcuts</code> unless{" "}
-				<code>shortcuts: false</code> is passed. Read the merged list
-				with <code>editor.facet(keymapFacet)</code>.
+				Contribute a <code>KeyBinding[]</code> with{" "}
+				<code>keymapFacet.of</code>. For a matching key, the field tries{" "}
+				<code>highest</code>, <code>high</code> and <code>default</code>{" "}
+				bindings first, then the platform keymap, then <code>low</code>{" "}
+				and <code>lowest</code> bindings, then block-specific schema
+				bindings. The first handler to return <code>true</code> wins.
+				Select all, undo and redo follow this order even when the editor
+				handles the shortcut on the document.
 			</p>
 			<p>
-				The field editor now walks <code>resolveDefaultKeymap</code> and{" "}
-				<code>dispatch</code>es the matching command. A miss — including{" "}
-				<code>pen.caretUp</code> / <code>pen.caretDown</code> — falls
-				through to <code>keymapFacet</code> (
-				<code>KeyBinding.handler</code>, not a command token). Those two
-				tables are not one. Until they are, a host chord stays on{" "}
-				<code>keymapFacet</code>; a host that needs an editing action
-				the default keymap does not cover calls{" "}
-				<code>getCommandRegistry(editor)?.dispatch(...)</code>.{" "}
-				<code>Editor</code> still has no <code>dispatch</code> method.
+				A binding that delegates to a command can set{" "}
+				<code>KeyBinding.command</code>. If that handler declines, the
+				platform keymap skips that command to avoid a second dispatch.
+				During composition, only Escape reaches the keymap. A visible
+				inline completion gets the first chance to handle unmodified
+				Tab.
 			</p>
 		</>
 	);

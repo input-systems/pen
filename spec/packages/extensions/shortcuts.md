@@ -22,7 +22,7 @@ Add optional runtime behavior on top of the editor core without changing the can
 
 ## Data Flow / Runtime Model
 
-`richTextShortcutsExtension()` publishes bindings on `keymapFacet` (`pen.keymap`). Bare `createEditor()` does not include these shortcuts; `defaultPreset()` does.
+`richTextShortcutsExtension()` publishes bindings on `keymapFacet` (`pen.keymap`). Installed command handlers get first refusal (D2). The default mark commands format noncollapsed selections through core’s logical ranges (N1). The field editor retains pending typing marks for a collapsed caret. `defaultPreset()` includes these bindings.
 
 ## Integration Notes
 

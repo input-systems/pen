@@ -85,7 +85,7 @@
 				"scan.blocksMapReads": 59,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 10,
+				"scan.textFullReads": 8,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 1,
 				"notifier.deliveries": 2
@@ -101,7 +101,7 @@
 				"scan.blocksMapReads": 54,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 8,
+				"scan.textFullReads": 4,
 				"scheduler.measureNow": 0,
 				"notifier.deliveries": 1
 			},
@@ -117,7 +117,7 @@
 				"scan.blocksMapReads": 88,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 8,
+				"scan.textFullReads": 4,
 				"scheduler.measureNow": 1,
 				"dom.blocksTouched": 2,
 				"notifier.deliveries": 9
@@ -134,7 +134,7 @@
 				"scan.blocksMapReads": 96,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 2,
+				"scan.textFullReads": 0,
 				"scheduler.measureNow": 1,
 				"dom.blocksTouched": 1,
 				"notifier.deliveries": 6
@@ -152,7 +152,7 @@
 				"scan.blocksMapReads": 173,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 20,
+				"scan.textFullReads": 14,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 2,
 				"notifier.deliveries": 12
@@ -170,7 +170,7 @@
 				"scan.blocksMapReads": 353,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 20,
+				"scan.textFullReads": 14,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 3,
 				"notifier.deliveries": 13
@@ -185,7 +185,7 @@
 				"scan.blocksMapReads": 144,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 7,
+				"scan.textFullReads": 5,
 				"scheduler.measureNow": 0,
 				"notifier.deliveries": 2
 			}
@@ -226,7 +226,7 @@
 				"scan.blocksMapReads": 59,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 10,
+				"scan.textFullReads": 8,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 1,
 				"notifier.deliveries": 2
@@ -242,7 +242,7 @@
 				"scan.blocksMapReads": 54,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 8,
+				"scan.textFullReads": 4,
 				"scheduler.measureNow": 0,
 				"notifier.deliveries": 1
 			},
@@ -258,7 +258,7 @@
 				"scan.blocksMapReads": 88,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 8,
+				"scan.textFullReads": 4,
 				"scheduler.measureNow": 1,
 				"dom.blocksTouched": 2,
 				"notifier.deliveries": 9
@@ -275,7 +275,7 @@
 				"scan.blocksMapReads": 96,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 2,
+				"scan.textFullReads": 0,
 				"scheduler.measureNow": 1,
 				"dom.blocksTouched": 1,
 				"notifier.deliveries": 6
@@ -293,7 +293,7 @@
 				"scan.blocksMapReads": 173,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 20,
+				"scan.textFullReads": 14,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 2,
 				"notifier.deliveries": 12
@@ -311,7 +311,7 @@
 				"scan.blocksMapReads": 353,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 20,
+				"scan.textFullReads": 14,
 				"scheduler.measureNow": 0,
 				"dom.blocksTouched": 3,
 				"notifier.deliveries": 13
@@ -326,7 +326,7 @@
 				"scan.blocksMapReads": 144,
 				"scan.documentWalks": 0,
 				"scan.orderArrayReads": 0,
-				"scan.textFullReads": 7,
+				"scan.textFullReads": 5,
 				"scheduler.measureNow": 0,
 				"notifier.deliveries": 2
 			}
@@ -1489,6 +1489,32 @@
 			"reason": "SCALE6: skip collapse checks for containers with no children. Empty blockquotes save three block-map reads each on mount, and empty list items retain their previous cost.",
 			"moved": [
 				"vanilla/scale-5k/mount/scan.blocksMapReads: 97694 !== 98444"
+			]
+		},
+		{
+			"date": "2026-12-18",
+			"reason": "N1 selection clamping now uses block.length() instead of reading every inline delta for each endpoint.",
+			"moved": [
+				"vanilla/scale-1k/keystroke/scan.textFullReads: 8 !== 10",
+				"vanilla/scale-1k/caretRight/scan.textFullReads: 4 !== 8",
+				"vanilla/scale-1k/caretDown/scan.textFullReads: 4 !== 8",
+				"vanilla/scale-1k/shiftDown/scan.textFullReads: 0 !== 2",
+				"vanilla/scale-1k/enterParagraph/scan.textFullReads: 14 !== 20",
+				"vanilla/scale-1k/enterNumbered/scan.textFullReads: 14 !== 20",
+				"vanilla/scale-1k/remoteInsert/scan.textFullReads: 5 !== 7"
+			]
+		},
+		{
+			"date": "2026-12-18",
+			"reason": "N1 selection clamping now uses block.length() instead of reading every inline delta for each endpoint.",
+			"moved": [
+				"vanilla/scale-5k/keystroke/scan.textFullReads: 8 !== 10",
+				"vanilla/scale-5k/caretRight/scan.textFullReads: 4 !== 8",
+				"vanilla/scale-5k/caretDown/scan.textFullReads: 4 !== 8",
+				"vanilla/scale-5k/shiftDown/scan.textFullReads: 0 !== 2",
+				"vanilla/scale-5k/enterParagraph/scan.textFullReads: 14 !== 20",
+				"vanilla/scale-5k/enterNumbered/scan.textFullReads: 14 !== 20",
+				"vanilla/scale-5k/remoteInsert/scan.textFullReads: 5 !== 7"
 			]
 		}
 	]

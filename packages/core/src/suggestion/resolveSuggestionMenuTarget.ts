@@ -5,7 +5,7 @@ import { isCollapsed } from "../selection/helpers";
 const DEFAULT_LOOKBEHIND = 80;
 
 /** Whether a trigger may sit after a non-whitespace character. */
-export type SuggestionMenuBoundary = "any" | "whitespace";
+export type SuggestionMenuBoundary = "any" | "whitespace" | "block-start";
 
 /**
  * Match constraints for {@link resolveSuggestionMenuTarget}.
@@ -27,6 +27,8 @@ export interface SuggestionMenuTrigger {
 	 * `"whitespace"` requires start-of-prefix or a whitespace character before
 	 * the trigger (an atom is not whitespace) and anchors on the last trigger
 	 * that satisfies it, so later trigger characters belong to the query.
+	 * `"block-start"` requires the trigger at logical offset zero. Unless
+	 * lookbehind is explicitly limited it checks the full prefix.
 	 * `"any"` anchors on the last trigger regardless.
 	 * @default "any"
 	 */
@@ -99,10 +101,48 @@ export function resolveSuggestionMenuTarget(
 	}
 
 	const offset = selection.focus.offset;
-	const lookbehind = trigger.lookbehind ?? DEFAULT_LOOKBEHIND;
+	const atStart = trigger.boundary === "block-start";
+	const lookbehind =
+		trigger.lookbehind ?? (atStart ? offset : DEFAULT_LOOKBEHIND);
 	const prefixStartOffset = Math.max(0, offset - lookbehind);
 	const { text, atoms } = logicalInline(block);
 	const textBefore = text.slice(prefixStartOffset, offset);
+	const triggerIndex = findTriggerIndex(
+		textBefore,
+		prefixStartOffset,
+		trigger,
+	);
+	if (triggerIndex < 0) {
+		return null;
+	}
+
+	const query = textBefore.slice(triggerIndex + trigger.char.length);
+	const startOffset = prefixStartOffset + triggerIndex;
+	const queryStartOffset = startOffset + trigger.char.length;
+	if (queryRangeContainsAtom(atoms, queryStartOffset, offset)) {
+		return null;
+	}
+	if (!matchesQuery(query, trigger)) return null;
+
+	return {
+		blockId: selection.focus.blockId,
+		startOffset,
+		endOffset: offset,
+		query,
+		trigger: trigger.char,
+	};
+}
+
+function findTriggerIndex(
+	textBefore: string,
+	prefixStartOffset: number,
+	trigger: SuggestionMenuTrigger,
+): number {
+	if (trigger.boundary === "block-start") {
+		return prefixStartOffset === 0 && textBefore.startsWith(trigger.char)
+			? 0
+			: -1;
+	}
 	let triggerIndex = textBefore.lastIndexOf(trigger.char);
 	if (trigger.boundary === "whitespace") {
 		// a trigger char inside the query ("@ada@example") is query text, so
@@ -114,45 +154,26 @@ export function resolveSuggestionMenuTarget(
 			);
 		}
 	}
-	if (triggerIndex < 0) {
-		return null;
-	}
+	return triggerIndex;
+}
 
-	const query = textBefore.slice(triggerIndex + trigger.char.length);
-	const startOffset = prefixStartOffset + triggerIndex;
-	const queryStartOffset = startOffset + trigger.char.length;
-	if (queryRangeContainsAtom(atoms, queryStartOffset, offset)) {
-		return null;
-	}
+function matchesQuery(query: string, trigger: SuggestionMenuTrigger): boolean {
 	if (!trigger.allowSpaces && /\s/.test(query)) {
-		return null;
+		return false;
 	}
 	if (trigger.closingChar && query.includes(trigger.closingChar)) {
-		return null;
+		return false;
 	}
-	if (query.length < (trigger.minQueryLength ?? 0)) {
-		return null;
-	}
-	if (
-		trigger.maxQueryLength !== undefined &&
-		query.length > trigger.maxQueryLength
-	) {
-		return null;
-	}
-	if (trigger.queryPattern) {
-		trigger.queryPattern.lastIndex = 0;
-		if (!trigger.queryPattern.test(query)) {
-			return null;
-		}
-	}
-
-	return {
-		blockId: selection.focus.blockId,
-		startOffset,
-		endOffset: offset,
-		query,
-		trigger: trigger.char,
-	};
+	const {
+		minQueryLength = 0,
+		maxQueryLength = Infinity,
+		queryPattern,
+	} = trigger;
+	if (query.length < minQueryLength || query.length > maxQueryLength)
+		return false;
+	if (!queryPattern) return true;
+	queryPattern.lastIndex = 0;
+	return queryPattern.test(query);
 }
 
 function queryRangeContainsAtom(

@@ -52,7 +52,7 @@ function compareToolbarDisplays(
 	b: ReturnType<Editor["schema"]["allBlockDisplays"]>[number],
 ): number {
 	const capabilityDelta =
-		getCapabilityOrder(a, editor) - getCapabilityOrder(b, editor);
+		getCapabilityOrder(a) - getCapabilityOrder(b);
 	if (capabilityDelta !== 0) {
 		return capabilityDelta;
 	}
@@ -71,7 +71,6 @@ function compareToolbarDisplays(
 
 function getCapabilityOrder(
 	display: ReturnType<Editor["schema"]["allBlockDisplays"]>[number],
-	editor: Editor,
 ): number {
 	const capability = getFlowCapabilityFromSchema(display);
 	if (!capability) {

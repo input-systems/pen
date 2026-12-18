@@ -9,12 +9,16 @@ import type { AutocompleteProviderRegistry } from "./providers/registry";
 import type { AutocompleteProviderDescriptor } from "./providers/types";
 import type {
 	AutocompleteAcceptanceStrategy,
+	AutocompleteController,
 	AutocompleteControllerSnapshot,
 	AutocompleteControllerState,
 	AutocompleteParagraphGap,
 } from "./types";
 
-export type AutocompleteControllerHost = {
+export type AutocompleteControllerHost = Pick<
+	AutocompleteController,
+	"dismiss" | "acceptVisibleSuggestion"
+> & {
 	readonly _editor: Editor;
 	readonly _model: ModelAdapter | undefined;
 	_debounceMs: number;

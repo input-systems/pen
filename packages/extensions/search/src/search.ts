@@ -1,7 +1,7 @@
 import {
-	foldAndNormalize,
+	findLiteralTextRanges,
+	getInlineTextRuns,
 	localeFacet,
-	nextGraphemeBoundary,
 	wordRangeAt,
 } from "@input/pen-core";
 import type { BlockHandle, DiagnosticEvent, DocumentOp, Editor } from "@input/pen-types";
@@ -201,47 +201,28 @@ export function buildReplaceOps(
 		return [];
 	}
 
-	if (match.kind === "block") {
-		return [
-			{
-				type: "splice-text",
-				blockId: match.blockId,
-				from: match.from,
-				to: match.from + match.to - match.from,
-				insert: "",
-			},
-			{
-				type: "splice-text",
-				blockId: match.blockId,
-				from: match.from,
-				to: match.from,
-				insert: replaceText,
-			},
-		];
-	}
-
-	if (match.kind === "table-cell") {
-		return [
-			{
-				type: "splice-text",
-				blockId: match.blockId,
-				cell: { row: match.row ?? 0, col: match.col ?? 0 },
-				from: match.from,
-				to: match.to,
-				insert: "",
-			},
-			{
-				type: "splice-text",
-				blockId: match.blockId,
-				cell: { row: match.row ?? 0, col: match.col ?? 0 },
-				from: match.from,
-				to: match.from,
-				insert: replaceText,
-			},
-		];
-	}
-
-	return [];
+	const target = {
+		blockId: match.blockId,
+		...(match.kind === "table-cell"
+			? { cell: { row: match.row ?? 0, col: match.col ?? 0 } }
+			: {}),
+	};
+	return [
+		{
+			type: "splice-text",
+			...target,
+			from: match.from,
+			to: match.to,
+			insert: "",
+		},
+		{
+			type: "splice-text",
+			...target,
+			from: match.from,
+			to: match.from,
+			insert: replaceText,
+		},
+	];
 }
 
 export function buildReplaceAllOps(
@@ -249,66 +230,20 @@ export function buildReplaceAllOps(
 	replaceText: string,
 ): DocumentOp[] {
 	const matchesByTarget = new Map<string, SearchMatch[]>();
-
 	for (const match of matches) {
-		const targetMatches = matchesByTarget.get(getMatchTargetKey(match)) ?? [];
-		targetMatches.push(match);
-		matchesByTarget.set(getMatchTargetKey(match), targetMatches);
+		const key = getMatchTargetKey(match);
+		const group = matchesByTarget.get(key);
+		if (group) group.push(match);
+		else matchesByTarget.set(key, [match]);
 	}
 
 	const ops: DocumentOp[] = [];
-
-	for (const [, blockMatches] of matchesByTarget) {
-		const sortedMatches = [...blockMatches].sort((left, right) => {
-			return right.from - left.from;
-		});
-		const firstMatch = sortedMatches[0];
-		if (!firstMatch) {
-			continue;
-		}
-
-		for (const match of sortedMatches) {
-			if (match.kind === "block") {
-				ops.push(
-					{
-						type: "splice-text",
-						blockId: match.blockId,
-						from: match.from,
-				to: match.from + match.to - match.from,
-				insert: "",
-					},
-					{
-						type: "splice-text",
-						blockId: match.blockId,
-						from: match.from,
-				to: match.from,
-				insert: replaceText,
-					},
-				);
-				continue;
-			}
-
-			ops.push(
-				{
-					type: "splice-text",
-					blockId: match.blockId,
-					cell: { row: match.row ?? 0, col: match.col ?? 0 },
-					from: match.from,
-					to: match.to,
-					insert: "",
-				},
-				{
-					type: "splice-text",
-					blockId: match.blockId,
-					cell: { row: match.row ?? 0, col: match.col ?? 0 },
-					from: match.from,
-					to: match.from,
-					insert: replaceText,
-				},
-			);
-		}
+	for (const group of matchesByTarget.values()) {
+		// Editing right to left keeps earlier offsets valid as the text changes.
+		group.sort((left, right) => right.from - left.from);
+		for (const match of group)
+			ops.push(...buildReplaceOps(match, replaceText));
 	}
-
 	return ops;
 }
 
@@ -349,17 +284,16 @@ function findMatchesInBlock(
 ): { matches: SearchMatch[]; exceeded: boolean } {
 	const matches: SearchMatch[] = [];
 
-	const text = handle.textContent();
-	if (text) {
+	for (const { text, from: offset } of getInlineTextRuns(handle)) {
 		const textResult = collectMatchesInText(
 			text,
 			execution,
-			startIndex,
+			startIndex + matches.length,
 			(from, to, matchedText, index) => ({
 				kind: "block",
 				blockId: handle.id,
-				from,
-				to,
+				from: offset + from,
+				to: offset + to,
 				text: matchedText,
 				index,
 			}),
@@ -399,29 +333,28 @@ function findMatchesInGridCells(
 	for (let row = 0; row < rowCount; row += 1) {
 		for (let col = 0; col < columnCount; col += 1) {
 			const cell = table.tableCell(row, col);
-			const cellText = cell?.textContent() ?? "";
-			if (!cellText) {
-				continue;
-			}
-			const cellResult = collectMatchesInText(
-				cellText,
-				execution,
-				startIndex + matches.length,
-				(from, to, matchedText, index) => ({
-					kind: "table-cell",
-					blockId: handle.id,
-					row,
-					col,
-					from,
-					to,
-					text: matchedText,
-					index,
-					cellText,
-				}),
-			);
-			matches.push(...cellResult.matches);
-			if (cellResult.exceeded) {
-				return { matches, exceeded: true };
+			if (!cell) continue;
+			const runs = getInlineTextRuns(cell);
+			const cellText = runs.map(({ text }) => text).join("");
+			for (const { text, from: offset } of runs) {
+				const cellResult = collectMatchesInText(
+					text,
+					execution,
+					startIndex + matches.length,
+					(from, to, matchedText, index) => ({
+						kind: "table-cell",
+						blockId: handle.id,
+						row,
+						col,
+						from: offset + from,
+						to: offset + to,
+						text: matchedText,
+						index,
+						cellText,
+					}),
+				);
+				matches.push(...cellResult.matches);
+				if (cellResult.exceeded) return { matches, exceeded: true };
 			}
 		}
 	}
@@ -555,9 +488,10 @@ function collectLiteralMatches(
 	) => SearchMatch,
 ): SearchMatch[] {
 	const matches: SearchMatch[] = [];
-	const ranges = execution.options.caseSensitive
-		? findExactRanges(text, execution.query)
-		: findFoldedRanges(text, execution.query, execution.locale);
+	const ranges = findLiteralTextRanges(text, execution.query, {
+		locale: execution.locale,
+		caseSensitive: execution.options.caseSensitive,
+	});
 
 	for (const range of ranges) {
 		if (
@@ -618,88 +552,6 @@ function isWholeWordMatch(
 		isWordSegmentBoundary(text, from, locale) &&
 		isWordSegmentBoundary(text, to, locale)
 	);
-}
-
-function findExactRanges(
-	text: string,
-	query: string,
-): Array<{ from: number; to: number }> {
-	const ranges: Array<{ from: number; to: number }> = [];
-	let searchFrom = 0;
-
-	while (searchFrom <= text.length - query.length) {
-		const index = text.indexOf(query, searchFrom);
-		if (index === -1) {
-			break;
-		}
-		ranges.push({ from: index, to: index + query.length });
-		searchFrom = index + query.length;
-	}
-
-	return ranges;
-}
-
-function findFoldedRanges(
-	text: string,
-	query: string,
-	locale: string,
-): Array<{ from: number; to: number }> {
-	const foldedQuery = foldAndNormalize(query, locale);
-	if (!foldedQuery) {
-		return [];
-	}
-
-	const { folded, originAt } = foldTextWithOriginMap(text, locale);
-	const ranges: Array<{ from: number; to: number }> = [];
-	let searchFrom = 0;
-
-	while (searchFrom <= folded.length - foldedQuery.length) {
-		const index = folded.indexOf(foldedQuery, searchFrom);
-		if (index === -1) {
-			break;
-		}
-
-		const from = originAt[index] ?? 0;
-		const to = originAt[index + foldedQuery.length] ?? text.length;
-		if (to > from) {
-			ranges.push({ from, to });
-			searchFrom = index + foldedQuery.length;
-			continue;
-		}
-
-		searchFrom = index + 1;
-	}
-
-	return ranges;
-}
-
-function foldTextWithOriginMap(
-	text: string,
-	locale: string,
-): { folded: string; originAt: number[] } {
-	const foldedWhole = foldAndNormalize(text, locale);
-	if (foldedWhole.length === text.length) {
-		const originAt = new Array<number>(foldedWhole.length + 1);
-		for (let index = 0; index <= foldedWhole.length; index += 1) {
-			originAt[index] = index;
-		}
-		return { folded: foldedWhole, originAt };
-	}
-
-	let folded = "";
-	const originAt: number[] = [];
-	let offset = 0;
-	while (offset < text.length) {
-		const next = nextGraphemeBoundary(text, offset, locale);
-		const piece = foldAndNormalize(text.slice(offset, next), locale);
-		for (let index = 0; index < piece.length; index += 1) {
-			originAt.push(offset);
-		}
-		folded += piece;
-		offset = next;
-	}
-	originAt.push(text.length);
-	return { folded, originAt };
 }
 
 function escapeRegExp(value: string): string {

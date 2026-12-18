@@ -64,22 +64,3 @@ export function readTextAnchor(editor: Editor): Point | null {
 	}
 	return selection.anchor;
 }
-
-export function documentOrderedTextPoints(
-	editor: Editor,
-	selection: TextSelection,
-): { start: Point; end: Point } | null {
-	const anchorIndex = editor.documentState.preorderIndexOf(selection.anchor.blockId);
-	const focusIndex = editor.documentState.preorderIndexOf(selection.focus.blockId);
-	if (anchorIndex < 0 || focusIndex < 0) {
-		return null;
-	}
-	if (
-		anchorIndex < focusIndex ||
-		(anchorIndex === focusIndex &&
-			selection.anchor.offset <= selection.focus.offset)
-	) {
-		return { start: selection.anchor, end: selection.focus };
-	}
-	return { start: selection.focus, end: selection.anchor };
-}

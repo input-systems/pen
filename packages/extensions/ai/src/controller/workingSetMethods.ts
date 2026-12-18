@@ -1,4 +1,4 @@
-import { selectionToRange } from "@input/pen-core";
+import { getSelectionBlockRange } from "@input/pen-core";
 import { exportDocumentRangeAsMarkdown } from "@input/pen-tools";
 import type { ToolRuntime } from "@input/pen-types";
 import { buildMutationReceipt } from "../runtime/mutationReceipt";
@@ -17,7 +17,7 @@ import {
 	readWorkingSetToolContext,
 } from "../runtime/generationTarget";
 import type { GenerationTarget } from "../helpers";
-import { resolveSelectionText } from "../helpers";
+import { createSelectionSignature, resolveSelectionText } from "../helpers";
 import type { AIControllerImpl } from "./aiController";
 
 export const workingSetMethods = {
@@ -55,15 +55,14 @@ export const workingSetMethods = {
 		scope?: "document" | "block",
 		selectionScope: AISelectionWorkingSetScope = "partial",
 	): Promise<AIWorkingSetEnvelope | null> {
-		const selectionSignature = this._createSelectionSignature(
+		const selectionSignature = createSelectionSignature(
 			this._editor.selection,
 		);
 		if (target.type === "selection") {
-			const selectionRange = selectionToRange(
-				this._editor.internals.doc,
+			const trackedBlockIds = getSelectionBlockRange(
+				this._editor.documentState,
 				target.selection,
 			);
-			const trackedBlockIds = [...new Set(selectionRange.blockRange)];
 			const viewMode = this._state.suggestMode ? "raw" : "resolved";
 			const selectionContext: AISelectionWorkingSetContext =
 				selectionScope === "whole-blocks"

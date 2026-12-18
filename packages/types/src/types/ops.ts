@@ -33,6 +33,7 @@ export interface MutationGroupMetadata {
 	source?: string;
 }
 
+/** Split or merge metadata used to repair anchors across structural edits. */
 export type StructuralOriginTag =
 	| {
 			kind: "split";
@@ -44,6 +45,10 @@ export type StructuralOriginTag =
 			kind: "merge";
 			targetBlockId: string;
 			sourceBlockId: string;
+			/** A range replacement moves only the suffix starting at this offset. */
+			sourceOffset?: number;
+			/** Destination offset after replacing the target's selected suffix. */
+			joinOffset?: number;
 	  };
 
 export interface ApplyOptions {

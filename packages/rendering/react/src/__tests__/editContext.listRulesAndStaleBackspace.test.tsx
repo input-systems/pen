@@ -3,8 +3,6 @@
 import React, { act } from "react";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
-import { createDecorationSet } from "@input/pen-core";
-import { defineExtension } from "@input/pen-core";
 import { domSelectionToEditor } from "@input/pen-dom/field-editor/selectionBridge";
 import { Pen } from "../primitives/index";
 import { FakeEditContext } from "./utils/fakeEditContext";
@@ -13,11 +11,9 @@ import {
 	createEditor,
 	createKeyEvent,
 	createSelectAllEvent,
-	createUndoSelectionDeletionEditor,
 	flushAnimationFrames,
 	getFieldEditor,
 	setNativeSelectionRange,
-	SLOW_BEFOREINPUT_TEST_TIMEOUT_MS,
 } from "./utils/selectionDeletionTestHelpers";
 describe("@input/pen-react EditContext: list rules and stale backspace", () => {
 	it("converts '3. ' into a numbered list item via EditContext textupdate", async () => {

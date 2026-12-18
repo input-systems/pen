@@ -36,7 +36,7 @@ describe("FE9 EditContext trusted typing caret", () => {
 	});
 
 	it("FE9: ordinary typing keeps the trusted typing caret against a stale range", () => {
-		const { editor, fieldEditor, blockId, editContext, text } = mountField(
+		const { fieldEditor, blockId, editContext, text } = mountField(
 			"hello world",
 			{ editContext: true },
 		);

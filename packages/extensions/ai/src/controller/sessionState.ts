@@ -52,53 +52,51 @@ import {
 	shouldReplacePreviousGeneratedBlocks,
 } from "../helpers";
 
-export interface AIControllerSessionState {
-	_recordInlinePromptSubmissionCheckpoint(
+export abstract class AIControllerSessionState {
+	abstract _recordInlinePromptSubmissionCheckpoint(
 		sessionId: string,
 		prompt: string,
 	): void;
-	_runSelectionGeneration(
+	abstract _runSelectionGeneration(
 		prompt: string,
 		selection: TextSelection,
 		commandId?: string,
 		maxSteps?: number,
 		context?: GenerationExecutionContext,
 	): Promise<GenerationState>;
-	_runDocumentGeneration(
+	abstract _runDocumentGeneration(
 		prompt: string,
 		preferredBlockId?: string | null,
 		commandId?: string,
 		maxSteps?: number,
 		context?: GenerationExecutionContext,
 	): Promise<GenerationState>;
-	_runBlockGeneration(
+	abstract _runBlockGeneration(
 		prompt: string,
 		blockId: string,
 		commandId?: string,
 		maxSteps?: number,
 		context?: GenerationExecutionContext,
 	): Promise<GenerationState>;
-	cancelActiveGeneration(): void;
-	_recordInlineHistorySnapshot(
+	abstract cancelActiveGeneration(): void;
+	abstract _recordInlineHistorySnapshot(
 		previousState: AIControllerState,
 		nextState: AIControllerState,
 	): void;
-	_createInlineTurnUndoBeforeSnapshot(
+	abstract _createInlineTurnUndoBeforeSnapshot(
 		sessionId: string,
 		turnId: string,
 	): AIInlineHistorySnapshot;
-	clearStreamingReviewPreview(sessionId?: string): void;
-	_navigateInlineHistory(
+	abstract clearStreamingReviewPreview(sessionId?: string): void;
+	abstract _navigateInlineHistory(
 		direction: AIInlineHistoryDirection,
 		options?: { shortcutOnly?: boolean },
 	): boolean;
-	_canHandleInlineHistoryShortcut(
+	abstract _canHandleInlineHistoryShortcut(
 		direction: AIInlineHistoryDirection,
 		options?: { shortcutOnly?: boolean },
 	): boolean;
-}
 
-export class AIControllerSessionState {
 	readonly _editor: Editor;
 
 	readonly _listeners = new Set<() => void>();

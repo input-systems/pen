@@ -1,8 +1,8 @@
 import type {
-	DocumentRange,
 	StreamingTarget,
 	ToolRuntime,
 } from "@input/pen-types";
+import type { RewriteRange } from "./rewriteRange";
 import type { AIContentFormat } from "../runtime/contracts";
 import type { RequestRouterDecision } from "../runtime/router";
 import type {
@@ -67,7 +67,7 @@ export interface GenerationExecutionState {
 	currentText: string;
 	streamingTarget: StreamingTarget | null;
 	blockStreamingStarted: boolean;
-	selectionRange: DocumentRange | null;
+	selectionRange: RewriteRange | null;
 	selectionSourceText: string;
 	shouldReplaceMarkdownTarget: boolean;
 	streamingSink: GenerationStreamingSink;

@@ -3,13 +3,15 @@ import type { AutocompleteControllerHost } from "./autocompleteControllerHost";
 import {
 	clearVisibleSuggestionAfterAccept,
 	startPrefetchForAcceptedContinuation,
-	clearSequence,
 } from "./autocompleteControllerContinuation";
 import {
 	buildContext,
 	getFieldEditor,
-	runRequest,
-} from "./autocompleteControllerRequest";
+	invalidateForPolicyChange,
+	recordPolicyInvalidation,
+	resolveCurrentBlockFailure,
+} from "./autocompleteControllerContext";
+import { runRequest } from "./autocompleteControllerRequest";
 import {
 	areBlockPoliciesEqual,
 	cloneAutocompleteControllerState,
@@ -20,11 +22,8 @@ import {
 	clearDebounceTimer,
 	emit,
 	getProviderDescriptorsSnapshot,
-	invalidateForPolicyChange,
 	invalidateProviderDescriptorsSnapshot,
 	invalidateSnapshot,
-	recordPolicyInvalidation,
-	resolveCurrentBlockFailure,
 	setBlockedReason,
 	setState,
 } from "./autocompleteControllerState";
@@ -170,21 +169,6 @@ export function acceptVisibleSuggestion(
 		recordPolicyInvalidation(controller, policyFailure, "showing");
 		return false;
 	}
-	return acceptFullVisibleSuggestion(controller, {
-		activateContinuation: true,
-	});
-}
-
-export function acceptFullVisibleSuggestion(
-	controller: AutocompleteControllerHost,
-	options?: {
-		activateContinuation?: boolean;
-	},
-): boolean {
-	const sequence = controller._continuation.sequence;
-	if (!sequence) {
-		return false;
-	}
 	const candidate = sequence.candidate;
 	if (
 		candidate.inlineText.length === 0 &&
@@ -218,11 +202,12 @@ export function acceptFullVisibleSuggestion(
 		origin: { type: "ai", groupId: requestId },
 		undoGroupId: requestId,
 	});
-	const acceptedBlock = controller._editor.getBlock(blockId);
-	const firstNextBlock = acceptedBlock?.next ?? null;
-	const secondNextBlock = firstNextBlock?.next ?? null;
-	logAutocompleteEvent(
-		`accept applied summary requestId=${requestId} appendedBlockCount=${candidate.appendedBlocks.length} opTypes=${acceptanceResult.ops.map((op) => op.type).join(",")} currentBlockType=${acceptedBlock?.type ?? "missing"} currentBlockText=${previewAutocompleteTextForLog(acceptedBlock?.textContent() ?? "")} nextBlockType=${firstNextBlock?.type ?? "none"} nextBlockText=${previewAutocompleteTextForLog(firstNextBlock?.textContent() ?? "")} nextNextBlockType=${secondNextBlock?.type ?? "none"} nextNextBlockText=${previewAutocompleteTextForLog(secondNextBlock?.textContent() ?? "")}`,
+	logAcceptedBlocks(
+		controller,
+		blockId,
+		requestId,
+		candidate.appendedBlocks.length,
+		acceptanceResult,
 	);
 	const nextCaretBlockId = acceptanceResult.selection.blockId;
 	const nextCaretOffset = acceptanceResult.selection.offset;
@@ -232,6 +217,34 @@ export function acceptFullVisibleSuggestion(
 			acceptCount: controller._state.metrics.acceptCount + 1,
 		},
 	});
+	focusAcceptedText(controller, acceptanceResult.selection);
+
+	if (controller._prefetchAfterAccept) {
+		const continuation = {
+			sourceRequestId: requestId,
+			blockId: nextCaretBlockId,
+			startOffset: nextCaretOffset,
+			continuationDepth,
+		};
+		controller._continuation.setPendingAcceptedContinuation(
+			continuation,
+			controller._editor,
+		);
+		clearVisibleSuggestionAfterAccept(controller);
+		startPrefetchForAcceptedContinuation(controller, continuation);
+	} else {
+		dismiss(controller, "accept");
+	}
+	return true;
+}
+
+function focusAcceptedText(
+	controller: AutocompleteControllerHost,
+	{
+		blockId: nextCaretBlockId,
+		offset: nextCaretOffset,
+	}: { blockId: string; offset: number },
+): void {
 	const fieldEditor = getFieldEditor(controller);
 	controller._editor.selectText(
 		nextCaretBlockId,
@@ -239,18 +252,8 @@ export function acceptFullVisibleSuggestion(
 		nextCaretOffset,
 	);
 	if (fieldEditor) {
-		const programmaticFieldEditor = fieldEditor as typeof fieldEditor & {
-			commitProgrammaticTextSelection?: (
-				blockId: string,
-				anchorOffset: number,
-				focusOffset: number,
-			) => void;
-		};
-		if (
-			typeof programmaticFieldEditor.commitProgrammaticTextSelection ===
-			"function"
-		) {
-			programmaticFieldEditor.commitProgrammaticTextSelection(
+		if (fieldEditor.commitProgrammaticTextSelection) {
+			fieldEditor.commitProgrammaticTextSelection(
 				nextCaretBlockId,
 				nextCaretOffset,
 				nextCaretOffset,
@@ -268,28 +271,25 @@ export function acceptFullVisibleSuggestion(
 			fieldEditor.focus();
 		}
 	}
+}
 
-	if (options?.activateContinuation && controller._prefetchAfterAccept) {
-		controller._continuation.setPendingAcceptedContinuation(
-			{
-				sourceRequestId: requestId,
-				blockId: nextCaretBlockId,
-				startOffset: nextCaretOffset,
-				continuationDepth,
-			},
-			controller._editor,
-		);
-		clearVisibleSuggestionAfterAccept(controller);
-		startPrefetchForAcceptedContinuation(controller, {
-			sourceRequestId: requestId,
-			blockId: nextCaretBlockId,
-			startOffset: nextCaretOffset,
-			continuationDepth,
-		});
-	} else {
-		dismiss(controller, "accept");
-	}
-	return true;
+function logAcceptedBlocks(
+	controller: AutocompleteControllerHost,
+	blockId: string,
+	requestId: string,
+	appendedBlockCount: number,
+	acceptanceResult: ReturnType<
+		typeof materializeStructuredCandidateAcceptance
+	>,
+): void {
+	const acceptedBlock = controller._editor.getBlock(blockId);
+	const firstNextBlock = acceptedBlock?.next;
+	const secondNextBlock = firstNextBlock?.next;
+	const preview = (block: typeof firstNextBlock) =>
+		previewAutocompleteTextForLog(block?.textContent() ?? "");
+	logAutocompleteEvent(
+		`accept applied summary requestId=${requestId} appendedBlockCount=${appendedBlockCount} opTypes=${acceptanceResult.ops.map((op) => op.type).join(",")} currentBlockType=${acceptedBlock?.type ?? "missing"} currentBlockText=${preview(acceptedBlock)} nextBlockType=${firstNextBlock?.type ?? "none"} nextBlockText=${preview(firstNextBlock)} nextNextBlockType=${secondNextBlock?.type ?? "none"} nextNextBlockText=${preview(secondNextBlock)}`,
+	);
 }
 
 export function hasVisibleSuggestion(
@@ -415,7 +415,7 @@ export function dismiss(
 	controller._abortController = null;
 	controller._prefetchAbortController?.abort();
 	controller._prefetchAbortController = null;
-	clearSequence(controller);
+	controller._continuation.clearSequence();
 	controller._continuation.clearContinuations();
 	setState(controller, {
 		status: "idle",

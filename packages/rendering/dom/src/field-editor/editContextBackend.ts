@@ -803,7 +803,7 @@ export class EditContextBackend extends FieldInputBackendBase {
 		if (!this.editContext || !this.element || !this.ytext) return;
 		// C1: keys reach the IME while it composes; neither the reader nor
 		// the buffer selection is touched until the composition closes.
-		if (this.composition) return;
+		if (this.composition || event.defaultPrevented) return;
 		if (isNavigationSelectionKey(event)) {
 			this.trustedTypingCaret = null;
 		}
@@ -823,16 +823,13 @@ export class EditContextBackend extends FieldInputBackendBase {
 			writeEditContextSelection(this.editContext, range.start, range.end);
 		}
 
-		const handled = handleFieldEditorKeyDown({
+		handleFieldEditorKeyDown({
 			event,
 			editor: this.editor,
 			fieldEditor: this.fieldEditor,
 			ytext: this.ytext,
 			range,
 		});
-		if (handled) {
-			event.preventDefault();
-		}
 	};
 
 	protected resolveEditContextSelectionRange(): EditContextRange {

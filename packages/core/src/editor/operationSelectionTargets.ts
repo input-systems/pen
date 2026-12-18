@@ -1,4 +1,16 @@
-import type { Editor, ModelOperationRangeTarget } from "@input/pen-types";
+import type {
+	Editor,
+	ModelOperationRangeTarget,
+	TextSelection,
+} from "@input/pen-types";
+import { sliceInlineDeltas } from "../ops/recipes";
+import {
+	createTextSelection,
+	getSelectionBlockRange,
+	getTextSelectionSlices,
+	textSelectionSlices,
+} from "../selection/helpers";
+import { textFromDeltas } from "../text/inlineTextRuns";
 
 export type { ModelOperationRangeTarget };
 
@@ -6,70 +18,49 @@ export function resolveSelectionTargetBlockIds(
 	editor: Editor,
 	target: ModelOperationRangeTarget,
 ): string[] {
-	const scopedBlockIds = (
-		"blockIds" in target ? target.blockIds : undefined
-	)?.filter(
-		(blockId, index, allBlockIds) =>
-			allBlockIds.indexOf(blockId) === index &&
-			editor.getBlock(blockId) != null,
+	if (target.kind === "scoped-range" && target.blockIds.length > 0) {
+		return [...new Set(target.blockIds)].filter(
+			(id) => editor.getBlock(id) != null,
+		);
+	}
+	return getSelectionBlockRange(
+		editor.documentState,
+		createTextSelection(target),
 	);
-	if ((scopedBlockIds?.length ?? 0) > 0) {
-		return [...(scopedBlockIds ?? [])];
-	}
-
-	const blockOrder = editor.documentState.blockOrder;
-	const anchorIndex = blockOrder.indexOf(target.anchor.blockId);
-	const focusIndex = blockOrder.indexOf(target.focus.blockId);
-	if (anchorIndex < 0 || focusIndex < 0) {
-		return [];
-	}
-	const [startIndex, endIndex] =
-		anchorIndex <= focusIndex
-			? [anchorIndex, focusIndex]
-			: [focusIndex, anchorIndex];
-	return blockOrder
-		.slice(startIndex, endIndex + 1)
-		.filter((blockId) => editor.getBlock(blockId) != null);
 }
 
+export function renderTextSlices(
+	slices: ReturnType<typeof getTextSelectionSlices>,
+	resolved = false,
+): string {
+	return slices
+		.map(({ block, from, to }) =>
+			textFromDeltas(
+				sliceInlineDeltas(block.inlineDeltas(), from, to),
+				resolved,
+			),
+		)
+		.join("\n");
+}
+
+/** Slice at logical offsets before removing inline nodes or pending deletions. */
 export function renderSelectionTargetText(
 	editor: Editor,
-	target: ModelOperationRangeTarget,
-	options?: {
-		resolved?: boolean;
-	},
+	target: ModelOperationRangeTarget | TextSelection,
+	options?: { resolved?: boolean },
 ): string {
-	const blockIds = resolveSelectionTargetBlockIds(editor, target);
-	if (blockIds.length === 0) {
-		return target.sourceText;
-	}
-	const blockOrder = editor.documentState.blockOrder;
-	const anchorIndex = blockOrder.indexOf(target.anchor.blockId);
-	const focusIndex = blockOrder.indexOf(target.focus.blockId);
-	const anchorBeforeFocus =
-		anchorIndex < focusIndex ||
-		(anchorIndex === focusIndex &&
-			target.anchor.offset <= target.focus.offset);
-	const startPoint = anchorBeforeFocus ? target.anchor : target.focus;
-	const endPoint = anchorBeforeFocus ? target.focus : target.anchor;
-
-	return blockIds
-		.map((blockId, index) => {
-			const block = editor.getBlock(blockId);
-			if (!block) {
-				return "";
-			}
-			const fullText = options?.resolved
-				? block.textContent({ resolved: true })
-				: block.textContent();
-			const startOffset = index === 0 ? startPoint.offset : 0;
-			const endOffset =
-				index === blockIds.length - 1
-					? endPoint.offset
-					: fullText.length;
-			return fullText.slice(startOffset, endOffset);
-		})
-		.join("\n");
+	const selection = "kind" in target ? createTextSelection(target) : target;
+	const slices =
+		"kind" in target && target.kind === "scoped-range"
+			? textSelectionSlices(
+					resolveSelectionTargetBlockIds(editor, target).map((id) =>
+						editor.getBlock(id)!,
+					),
+					selection,
+				)
+			: getTextSelectionSlices(editor, selection);
+	if (!slices.length && "sourceText" in target) return target.sourceText;
+	return renderTextSlices(slices, options?.resolved);
 }
 
 export function renderSelectionTargetBlockText(

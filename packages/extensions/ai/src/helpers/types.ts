@@ -241,7 +241,7 @@ export function resolveSessionAnchor(
 	if (selection?.type !== "text") {
 		return undefined;
 	}
-	const range = selectionToRange(editor.internals.doc, selection);
+	const range = selectionToRange(editor.documentState, selection);
 	return {
 		blockId: range.start.blockId,
 		from: range.start.offset,
@@ -256,9 +256,7 @@ export function resolveSessionSelectionSnapshot(
 	return {
 		anchor: { ...selection.anchor },
 		focus: { ...selection.focus },
-		blockRange: [
-			...getSelectionBlockRange(editor.internals.doc, selection),
-		],
+		blockRange: getSelectionBlockRange(editor.documentState, selection),
 		isMultiBlock: isMultiBlock(selection),
 	};
 }

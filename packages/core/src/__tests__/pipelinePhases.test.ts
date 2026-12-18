@@ -1,4 +1,3 @@
-import { defineExtension } from "@input/pen-core";
 import { describe, expect, it } from "vitest";
 
 import { createDefaultSchema } from "./fixtures/testSchema";

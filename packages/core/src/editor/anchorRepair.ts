@@ -57,7 +57,10 @@ function structuralMoves(summary: ChangeSummary): ContentMove[] {
 		if (change.type === "blocks-merged") {
 			moves.push({
 				fromBlockId: change.sourceBlockId,
-				fromRange: { from: 0, to: Number.MAX_SAFE_INTEGER },
+				fromRange: {
+					from: change.sourceOffset ?? 0,
+					to: Number.MAX_SAFE_INTEGER,
+				},
 				toBlockId: change.targetBlockId,
 				toOffset: change.joinOffset,
 			});

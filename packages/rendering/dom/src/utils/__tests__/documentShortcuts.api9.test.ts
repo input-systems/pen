@@ -77,10 +77,35 @@ async function setup(
 		focusTarget.dispatchEvent(event);
 		return event;
 	};
-	return { editor, press };
+	return { editor, press, root, fieldEditor };
 }
 
 describe("API9: table-cell keyboard is passed by the surface that renders cells", () => {
+	it("FE6: Enter activates the mounted cell exactly once and only falls back without a surface", async () => {
+		const { press, root, fieldEditor } = await setup(handleTableCellSelectionKeyDown);
+		const table = document.createElement("div");
+		table.dataset.blockId = "t1";
+		const cell = document.createElement("div");
+		cell.dataset.cellRow = "0";
+		cell.dataset.cellCol = "0";
+		const surface = document.createElement("div");
+		surface.dataset.penFieldEditorSurface = "";
+		root.append(table);
+		table.append(cell);
+		cell.append(surface);
+		const activateCell = vi.fn();
+		const activateCellFromElement = vi.fn();
+		Object.assign(fieldEditor, { activateCell, activateCellFromElement });
+
+		expect(press("Enter").defaultPrevented).toBe(true);
+		expect(activateCellFromElement).toHaveBeenCalledExactlyOnceWith("t1", 0, 0, surface);
+		expect(activateCell).not.toHaveBeenCalled();
+
+		surface.remove();
+		expect(press("F2").defaultPrevented).toBe(true);
+		expect(activateCell).toHaveBeenCalledExactlyOnceWith("t1", 0, 0);
+	});
+
 	it("API9: a cell selection's keys reach the cellSelectionKeyDown the binding was given", async () => {
 		const handler = vi.fn<CellSelectionKeyDownHandler>(() => true);
 		const { press } = await setup(handler);

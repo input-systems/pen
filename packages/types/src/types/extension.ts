@@ -17,7 +17,9 @@ export interface Extension {
   readonly dependencies?: readonly string[];
   readonly facets?: readonly FacetProvider[];
 
+  /** @remarks Host-implemented. Server hosts call this hook. Pen editors run activateClient even when headless. */
   activateServer?(ctx: ServerExtensionContext): Promise<void>;
+  /** @remarks Host-implemented. Server hosts pair this hook with activateServer. Pen never calls it. */
   deactivateServer?(): Promise<void>;
 
   activateClient?(ctx: ClientExtensionContext): Promise<void>;

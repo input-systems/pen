@@ -3,7 +3,6 @@ import {
 	getSelectionBlockRange,
 	isCollapsed,
 	isMultiBlock,
-	selectionToRange,
 } from "@input/pen-core";
 import { generateId, type Editor, type TextSelection } from "@input/pen-types";
 import type {
@@ -19,14 +18,16 @@ export function resolveContextualPromptAnchor(
 	target: AISessionTarget,
 ): NonNullable<AISession["contextualPrompt"]>["anchor"] {
 	if (target.kind === "selection") {
-		const range = selectionToRange(editor.internals.doc, target.selection);
+		const selectionSnapshot = resolveSessionSelectionSnapshot(
+			editor,
+			target.selection,
+		);
 		return {
 			kind: "text-range",
-			selectionSnapshot: resolveSessionSelectionSnapshot(
-				editor,
-				target.selection,
-			),
-			focusBlockId: range.start.blockId,
+			selectionSnapshot,
+			focusBlockId:
+				selectionSnapshot.blockRange[0] ??
+				target.selection.anchor.blockId,
 			status: "valid",
 			lastResolvedRect: null,
 		};
@@ -183,15 +184,12 @@ export function resolveSessionTarget(
 		selection?.type === "text" &&
 		!isCollapsed(selection)
 	) {
-		const range = selectionToRange(editor.internals.doc, selection);
-		const selectionSnapshot = resolveSessionSelectionSnapshot(
-			editor,
-			selection,
-		);
 		return {
 			kind: "selection",
-			selection: recreateTextSelection(editor, selectionSnapshot),
-			blockId: range.start.blockId,
+			selection: createTextSelection(selection),
+			blockId:
+				getSelectionBlockRange(editor.documentState, selection)[0] ??
+				selection.anchor.blockId,
 		};
 	}
 	const blockId =
@@ -213,7 +211,7 @@ export function selectionMatchesSnapshot(
 		return false;
 	}
 
-	const blockRange = getSelectionBlockRange(editor.internals.doc, selection);
+	const blockRange = getSelectionBlockRange(editor.documentState, selection);
 	return (
 		selection.anchor.blockId === snapshot.anchor.blockId &&
 		selection.anchor.offset === snapshot.anchor.offset &&

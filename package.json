@@ -12,7 +12,7 @@
     "test:e2e": "playwright test",
     "typecheck": "turbo run typecheck",
     "lint:format": "node scripts/lint-format.mjs",
-    "lint:eslint": "eslint . --max-warnings 1215",
+    "lint:eslint": "eslint . --max-warnings 0",
     "lint": "pnpm lint:format && pnpm lint:eslint",
     "verify": "node scripts/verify.mjs",
     "changeset-check": "node scripts/changeset-check.mjs",

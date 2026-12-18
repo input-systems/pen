@@ -1,12 +1,19 @@
 import { autocompleteExtension } from "@input/pen-ai/autocomplete";
 import {
+	commandHandler,
 	createEditor,
 	createHeadlessEditor,
 	createPseudoLocaleCatalog,
 	buildLazyNormalPositionSnapshot,
+	defineExtension,
 	fieldEditorHostFacet,
 	getEditorSelectionRecord,
+	historyRedo,
+	historyUndo,
 	isCollapsed as selectionIsCollapsed,
+	keymapFacet,
+	selectAll,
+	toggleMark,
 } from "@input/pen-core";
 import { wrapYjsDocument, yjsAdapter } from "@input/pen-yjs";
 import { mountEditor } from "@input/pen-dom";
@@ -269,10 +276,53 @@ function col2MultiplayerExtensions() {
 	];
 }
 
+/** K1/K3: each successful override appends its own key exactly once. */
+function shortcutExtensions() {
+	const route = new URLSearchParams(location.search).get("shortcut");
+	if (route !== "binding" && route !== "command") return [];
+	const shortcuts = {
+		a: selectAll,
+		b: toggleMark,
+		z: historyUndo,
+		y: historyRedo,
+	};
+	return [
+		defineExtension({
+			name: "conformance-shortcuts",
+			facets: Object.entries(shortcuts).map(([key, command]) => {
+				const handler = (editor: Editor) => {
+					const block = editor.firstBlock()!;
+					const end = block.length();
+					editor.apply(
+						[
+							{
+								type: "splice-text",
+								blockId: block.id,
+								from: end,
+								to: end,
+								insert: key,
+							},
+						],
+						{ origin: "user" },
+					);
+					return true;
+				};
+				return route === "binding"
+					? keymapFacet.of(
+							[{ key: `Mod-${key}`, handler }],
+							"highest",
+						)
+					: commandHandler(command, handler, "highest");
+			}),
+		}),
+	];
+}
+
 function sessionExtensions() {
 	const extensions = [
 		...(ax3AutocompleteExtensions() ?? []),
 		...(col2MultiplayerExtensions() ?? []),
+		...shortcutExtensions(),
 	];
 	return extensions.length > 0 ? extensions : undefined;
 }

@@ -144,6 +144,57 @@ describe("@input/pen-react slash menu: navigation and catalog copy", () => {
 		editor.destroy();
 	});
 
+	it("N6 only confirms a live trigger at the logical start of a block", async () => {
+		const editor = createSlashMenuEditor();
+		const blockId = editor.firstBlock()!.id;
+		const menu: { current?: ReturnType<typeof useSlashMenu> } = {};
+		function Harness() {
+			menu.current = useSlashMenu(editor);
+			return null;
+		}
+		const root = createRoot(document.createElement("div"));
+		await act(async () => {
+			root.render(<Harness />);
+			editor.apply([
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: "/head",
+				},
+			]);
+			editor.selectText(blockId, 5, 5);
+		});
+		expect(menu.current?.open).toBe(true);
+		const confirm = menu.current!.confirm;
+		await act(async () => {
+			editor.setSelection(null);
+			expect(confirm()).toBe(false);
+		});
+		const props = { id: "ada", label: "Ada" };
+		await act(async () => {
+			editor.apply([
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: { nodeType: "mention", props },
+				},
+			]);
+			editor.selectText(blockId, 6, 6);
+			expect(confirm()).toBe(false);
+		});
+		expect(menu.current?.open).toBe(false);
+		expect(editor.firstBlock()?.inlineDeltas()).toEqual([
+			{ insert: { type: "mention", props } },
+			{ insert: "/head" },
+		]);
+		await act(async () => root.unmount());
+		editor.destroy();
+	});
+
 	it("opens after selection sync when slash text commits before a text selection exists", async () => {
 		const editor = createSlashMenuEditor();
 		const blockId = editor.firstBlock()!.id;

@@ -69,29 +69,30 @@ Important rules:
 
 The current AI runtime resolves most rewrite behavior into explicit editor targets before streaming begins.
 
-Durable document edits always go through `edit_document`. Streaming generation lanes (selection rewrite, cursor continuation) still write text deltas. Prompt routing, mutation posture, op budgets, undo grouping, and the apply path are shared.
+Document transforms go through `edit_document`. Selection rewrites use the original range and its source content to determine what can be replaced.
 
 - Chat and document-scope prompts route to `tool-loop` / `tool-edit`. The model is offered `edit_document` and assistant text is never applied as a mutation.
-- Selection-rewrite and cursor-continuation keep their text streaming strategies (`text-fast-apply`, `markdown-full-replace`).
+- Selection rewrites and cursor continuations support streamed text and buffered Markdown. The mutation mode and target determine whether deltas become a preview, a suggestion or a direct edit.
 
 `@input/pen-playground` exposes `?mutation=direct|suggestions` and `?editStreaming=preview|atomic`.
 
-- Inline edits operate on live or pinned selections and stage reviewable suggestions against that selection.
+- Inline edits operate on live or pinned selections. Buffered partial rewrites use core’s `replaceRangeOps()` with logical offsets (N1). One grouped AI edit preserves unchanged inline nodes and their marks. Staged edits use the same operations through the suggestion runner. Merging a block with unresolved suggestions into a staged replacement is declined to preserve the existing review.
 - Chat rewrites that target a title, paragraph, or whole document are resolved into synthetic but explicit range targets rather than open-ended document narration.
 - The preferred rewrite path is `rewrite-selection` with a target kind of either `selection` or `scoped-range`.
 - `scoped-range` is used for synthetic scopes such as `heading`, `paragraph`, `block`, or `document` where the runtime still wants selection-like provenance and diff behavior.
 - A live selection that covers whole Markdown-roundtrippable blocks — one or several — resolves to a `scoped-range` of scope `block` in markdown. This includes paragraphs, headings, lists, blockquotes, code blocks, tables, dividers, and images. A `selection` target commits as a text splice into its first block, which would flatten formatting and every block the model returns into that block; the block scope requests, previews, and commits the reply as a block-range replacement instead. A selection ending at offset 0 of a block stops at that boundary and leaves the block out of the scope. Partial selections stay `selection` targets because they have text around them to keep, as do selections containing block types outside the round-trippable subset; their working set and egress inventory contain only the selected text, not the surrounding blocks.
-- A single-block streaming rewrite holds its write head as one `assoc: 1` `editor.anchors` mint at the selection end, repaired on content-move commits and resolved before each delta splices (ST2), with an `assoc: -1` mint at the selection start for the range the first delta marks deleted. The delete gets that one delta: once text sits at the head, deleting from the start again would swallow the arriving text too.
+- Buffered rewrites track their start and end with inward-facing anchors and repair them on content moves (AN14). Typing just outside the target survives. Changes to the selected inline content, including marks and atoms, invalidate the replacement. Structural endpoints retain their block identities.
+- Before a streaming suggestion replaces a single-block selection it checks the live range and its contents, just like a buffered rewrite. Only the first delta marks the selected range as deleted. Subsequent deltas follow one `assoc: 1` write head repaired on content moves (AN14, ST2). A lost position or a declined write stops the suggestion with an invalid receipt (RS3).
 - An inline turn re-anchors on what the reply landed as: a `selection` target on the text it spliced, a `scoped-range` target on the blocks it staged. The turn re-anchors when it enters review; accepting re-anchors its session and contextual prompt with it. A block-range replacement deletes its own target blocks, so an anchor left there dies with them and leaves the session pointing at a block that is gone — a host positioning its prompt UI from that anchor drops it wherever its own fallback points.
 - A remote edit does not cancel a run. Cancellation on an external commit is for the local user taking the block back, and every update arriving through `applyUpdate` normalizes to `origin: "collaborator"` (COL1), so peers are excluded along with `ai`, `system`, and `extension`.
 - Conflict detection uses target provenance such as selection signatures, block revisions, synced generation, and source-text checks before final apply. Alignment compares folded text via core `foldAndNormalize()`, not `toLowerCase()`.
-- Multi-block markdown rewrites stream as staged suggestions by default so users can review, accept, reject, and undo them. Hosts without a review UI can set `mutationPreference: "direct"` on `aiExtension()` to land AI edits immediately; suggest mode and the review lane always stage regardless.
+- Multi-block markdown rewrites stream as staged suggestions by default so users can review, accept, reject, and undo them. Hosts without a review UI can set `mutationPreference: "direct"` on `aiExtension()` to land AI edits immediately; suggest mode and the review lane always stage regardless. A scoped Markdown import is parsed once. A failed import keeps the existing scope. An explicitly empty typed replacement can remove the scope. A declined write cannot produce a successful mutation receipt.
 - Structural prompts (convert to list, tables, restructuring) route through the tool loop with every other durable mutation. Document-scope prompts on small documents build their working set as annotated markdown — each block prefixed with a `<!-- block:<id> <type> -->` comment — so the model can address any block precisely.
 - Documents larger than `AI_ANNOTATED_WORKING_SET_MAX_BLOCKS` still take the tool loop; the bound only gates whether the working set annotates the whole document.
 
 ## Edit Channel
 
-A durable AI edit is an `edit_document` tool call. Prompt routing, mutation posture, op budgets, undo grouping, and the apply path are shared with the rest of the AI runtime. Selection-rewrite and cursor-continuation lanes keep writing text deltas; they are generation, not an edit plan.
+Document-edit tool calls share routing, mutation policy, budgets and undo grouping. Selection rewrites and cursor continuations use their own generation targets.
 
 `@input/pen-playground` exposes `?mutation=direct|suggestions` and `?editStreaming=preview|atomic`.
 

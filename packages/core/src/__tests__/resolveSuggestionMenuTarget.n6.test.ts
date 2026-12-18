@@ -49,6 +49,43 @@ function insertMentionThen(editor: Editor, blockId: string, after: string) {
 }
 
 describe("N6 resolveSuggestionMenuTarget logical offsets", () => {
+	it("N6: block-start requires a leading slash with no atom in its query", () => {
+		const editor = createEditor();
+		const block = editor.firstBlock()!;
+		const slash = {
+			char: "/",
+			boundary: "block-start",
+			allowSpaces: true,
+		} as const;
+		insertMentionThen(editor, block.id, "/head");
+		editor.selectText(block.id, block.length(), block.length());
+		expect(resolveSuggestionMenuTarget(editor, slash)).toBeNull();
+
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId: block.id,
+					from: 0,
+					to: 0,
+					insert: "/a/b c",
+				},
+			],
+			{ origin: "user" },
+		);
+		editor.selectText(block.id, 0, 0);
+		expect(resolveSuggestionMenuTarget(editor, slash)).toBeNull();
+		editor.selectText(block.id, 6, 6);
+		expect(resolveSuggestionMenuTarget(editor, slash)).toMatchObject({
+			startOffset: 0,
+			endOffset: 6,
+			query: "a/b c",
+		});
+		editor.selectText(block.id, 7, 7);
+		expect(resolveSuggestionMenuTarget(editor, slash)).toBeNull();
+		editor.destroy();
+	});
+
 	it("N6: matches a trigger in ordinary stored text", () => {
 		const editor = createEditor();
 		const blockId = editor.firstBlock()!.id;

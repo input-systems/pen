@@ -262,6 +262,89 @@ describe("clipboard JSON-flavor paste", () => {
 		target.destroy();
 	});
 
+	it("IOP7 / IOP9 keeps a mention-only line after pasting a heading before it", async () => {
+		const editor = createBareEditor();
+		const blockId = editor.firstBlock()!.id;
+		const props = { id: "ada", label: "Ada" };
+		editor.apply([
+			{
+				type: "splice-text",
+				blockId,
+				from: 0,
+				to: 0,
+				insert: { nodeType: "mention", props },
+			},
+		]);
+		editor.selectText(blockId, 0, 0);
+		await executePasteTransfer({
+			source: "paste",
+			editor,
+			dataTransfer: createClipboardData({
+				[PEN_CLIPBOARD_JSON_MIME]: serializePenClipboardPayload([
+					{ type: "heading", props: { level: 2 }, content: "Title" },
+				]),
+			}),
+			fieldEditor: createFieldEditorStub(),
+		});
+		expect(editor.firstBlock()?.id).toBe(blockId);
+		expect(editor.getBlock(blockId)?.inlineDeltas()).toEqual([
+			{ insert: "Title" },
+			{ insert: { type: "mention", props } },
+		]);
+		editor.destroy();
+	});
+
+	it("IOP1 keeps a formatted soft break in its paragraph", async () => {
+		const editor = createBareEditor();
+		const deltas = [{ insert: "bold\nnext", attributes: { bold: true } }];
+		editor.selectText(editor.firstBlock()!.id, 0, 0);
+		await executePasteTransfer({
+			source: "paste",
+			editor,
+			dataTransfer: createClipboardData({
+				[PEN_CLIPBOARD_JSON_MIME]: serializePenClipboardPayload([
+					{ type: "paragraph", props: {}, deltas, isPartial: true },
+				]),
+			}),
+			fieldEditor: createFieldEditorStub(),
+		});
+		expect(editor.blockCount()).toBe(1);
+		expect(editor.firstBlock()?.inlineDeltas()).toEqual(deltas);
+		editor.destroy();
+	});
+
+	it.each([true, false])(
+		"IOP7 retains atom attributes on paste (partial = %s)",
+		async (isPartial) => {
+			const editor = createBareEditor();
+			const blockId = editor.firstBlock()!.id;
+			const deltas = [
+				{
+					insert: {
+						type: "mention",
+						props: { id: "ada", label: "Ada" },
+					},
+					attributes: { bold: true },
+				},
+				{ insert: "next", attributes: { italic: true } },
+				{ insert: "end" },
+			];
+			editor.selectText(blockId, 0, 0);
+			await executePasteTransfer({
+				source: "paste",
+				editor,
+				dataTransfer: createClipboardData({
+					[PEN_CLIPBOARD_JSON_MIME]: serializePenClipboardPayload([
+						{ type: "paragraph", props: {}, deltas, isPartial },
+					]),
+				}),
+				fieldEditor: createFieldEditorStub(),
+			});
+			expect(editor.firstBlock()!.inlineDeltas()).toEqual(deltas);
+			editor.destroy();
+		},
+	);
+
 	it("IOP7: cut then paste keeps an inline atom in the Pen JSON flavor", async () => {
 		const editor = createBareEditor();
 		const blockId = editor.firstBlock()!.id;

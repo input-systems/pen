@@ -13,6 +13,7 @@ import {
 } from "@input/pen-core";
 import type { FieldEditorTableNavigationController } from "../field-editor/controller";
 import { getAdjacentVisibleBlockId } from "./parentIdTree";
+import { DATA_ATTRS } from "./dataAttributes";
 import { closestDomElement, isDomHTMLElement } from "./domNodes";
 
 export function handleTableCellSelectionKeyDown(options: {
@@ -335,29 +336,31 @@ function activateCellEditing(
 	if (!resolvedCoord) {
 		return;
 	}
-	const cellSurface = root.querySelector(
-		`[data-block-id="${blockId}"] [data-cell-row="${resolvedCoord.row}"][data-cell-col="${resolvedCoord.col}"] [data-pen-field-editor-surface]`,
-	) as HTMLElement | null;
+	const cell = root.querySelector(
+		`[data-block-id="${blockId}"] [data-cell-row="${resolvedCoord.row}"][data-cell-col="${resolvedCoord.col}"]`,
+	);
+	activateTableCell(fieldEditor, blockId, resolvedCoord.row, resolvedCoord.col, cell);
+}
 
-	if (cellSurface) {
-		fieldEditor.activateCellFromElement?.(
-			blockId,
-			resolvedCoord.row,
-			resolvedCoord.col,
-			cellSurface,
-		) ??
-			fieldEditor.activateCell?.(
-				blockId,
-				resolvedCoord.row,
-				resolvedCoord.col,
-			);
-	} else {
-		fieldEditor.activateCell?.(
-			blockId,
-			resolvedCoord.row,
-			resolvedCoord.col,
-		);
+/**
+ * Start editing the rendered cell when available (FE6). Both activation
+ * methods return void, so the fallback depends on availability alone.
+ */
+export function activateTableCell(
+	fieldEditor: Pick<FieldEditorTableNavigationController, "activateCell" | "activateCellFromElement">,
+	blockId: string,
+	row: number,
+	col: number,
+	cell: EventTarget | null,
+): void {
+	const surface = isDomHTMLElement(cell)
+		? cell.querySelector<HTMLElement>(`[${DATA_ATTRS.fieldEditorSurface}]`)
+		: null;
+	if (surface && fieldEditor.activateCellFromElement) {
+		fieldEditor.activateCellFromElement(blockId, row, col, surface);
+		return;
 	}
+	fieldEditor.activateCell?.(blockId, row, col);
 }
 
 function clearCellContent(

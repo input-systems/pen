@@ -4,15 +4,13 @@ import {
 	caretRight,
 	caretUp,
 	getInlineCompletionController,
-	historyRedo,
-	historyUndo,
 	isCollapsed,
 	isMultiBlock,
+	selectAll,
 } from "@input/pen-core";
 import type { Editor } from "@input/pen-types";
 import type { FieldEditorKeyboardController } from "./controller";
 import {
-	activateFieldEditorFromSelection,
 	dispatchEditorCommand,
 	keymapContextFromSelection,
 	syncEditorTextSelection,
@@ -21,13 +19,10 @@ import type { SelectionRange } from "./commands";
 import { getAutocompleteController } from "../utils/autocompleteController";
 import { markForAccelerator, reportCellMarkDecline } from "./cellMarkDecline";
 import {
-	isRedoShortcut,
-	isSelectAllShortcut,
-	isUndoShortcut,
-	runMatchingKeyBinding,
-	tryHandleHistoryOverrideBinding,
-} from "./keyBindingShortcuts";
-import { dispatchKeymapEvent } from "./keymap";
+	dispatchKeymapEvent,
+	documentCommands,
+	historyCommands,
+} from "./keymap";
 import { closestDomElement } from "../utils/domNodes";
 import { resolveEditedCellText } from "./selectionReader";
 import {
@@ -35,7 +30,7 @@ import {
 	isNavigationSelectionKey,
 } from "./contenteditableDomHelpers";
 
-export function handleFieldEditorKeyDown(options: {
+interface FieldKeyInput {
 	event: KeyboardEvent;
 	editor: Editor;
 	fieldEditor: FieldEditorKeyboardController;
@@ -47,25 +42,28 @@ export function handleFieldEditorKeyDown(options: {
 		delete(offset: number, length: number): void;
 	};
 	range: SelectionRange | null;
-}): boolean {
-	const { event, editor, fieldEditor, ytext, range } = options;
+}
+
+export function handleFieldEditorKeyDown(options: FieldKeyInput): boolean {
+	const { event, editor, fieldEditor } = options;
 	const blockId = fieldEditor.focusBlockId;
-	if (!blockId) return false;
+	if (!blockId || event.defaultPrevented) return false;
+	if (event.isComposing || fieldEditor.isComposing) {
+		// C1: Escape can dismiss an extension without syncing the composing
+		// range or cancelling the IME's own key.
+		return dispatchKeymapEvent(editor, event, { composing: true });
+	}
+	const handled = dispatchFieldKey(options, blockId);
+	if (handled && !event.defaultPrevented) event.preventDefault();
+	return handled;
+}
+
+function dispatchFieldKey(options: FieldKeyInput, blockId: string): boolean {
+	const { event, editor, fieldEditor, range } = options;
 	const autocomplete = getAutocompleteController(editor);
 
 	if (shouldDismissAutocompleteOnKeyDown(event, autocomplete)) {
 		autocomplete?.dismiss("typing");
-	}
-
-	if (!event.defaultPrevented && handleHistoryShortcut(editor, event)) {
-		return true;
-	}
-
-	if (
-		!event.defaultPrevented &&
-		handleSelectAllShortcut(editor, event, fieldEditor)
-	) {
-		return true;
 	}
 
 	if (fieldEditor.activeCellCoord) {
@@ -80,6 +78,16 @@ export function handleFieldEditorKeyDown(options: {
 		}
 	}
 
+	prepareFieldSelection(editor, event, blockId, range);
+	return dispatchFieldShortcut(options, autocomplete);
+}
+
+function prepareFieldSelection(
+	editor: Editor,
+	event: KeyboardEvent,
+	blockId: string,
+	range: SelectionRange | null,
+): void {
 	if (range && editor.selection?.type !== "cell") {
 		syncEditorTextSelection(editor, blockId, range);
 	}
@@ -90,83 +98,67 @@ export function handleFieldEditorKeyDown(options: {
 	if (keyDocument) {
 		ensureLineEdgeMeasure(editor, keyDocument);
 	}
+}
 
-	// K5: a visible ghost owns Tab, so the keymap's list indent must not win
-	// it. Shift-Tab goes to the keymap first so outdent works under a ghost.
-	if (isTabOrShiftTab(event) && !event.shiftKey) {
+function dispatchFieldShortcut(
+	{ editor, event, fieldEditor }: FieldKeyInput,
+	autocomplete: ReturnType<typeof getAutocompleteController>,
+): boolean {
+	// K5: a visible ghost owns Tab. Shift-Tab tries the keymap first.
+	const tab = isTabOrShiftTab(event);
+	if (tab && !event.shiftKey) {
 		const accepted = acceptVisibleInlineCompletion(
 			event,
 			editor,
 			fieldEditor,
 			autocomplete,
 		);
-		if (accepted !== null) {
-			return accepted;
-		}
+		if (accepted !== null) return accepted;
 	}
 
-	if (
-		dispatchKeymapEvent(editor, event, {
-			composing: event.isComposing === true,
-			context: keymapContextFromSelection(
-				editor.selection,
-				!!fieldEditor.activeCellCoord,
-			),
-		})
-	) {
-		event.preventDefault();
-		activateFieldEditorFromSelection(editor, fieldEditor);
-		return true;
-	}
+	const handled = dispatchKeymapEvent(editor, event, {
+		fieldEditor,
+		composing: false,
+		context: keymapContextFromSelection(
+			editor.selection,
+			!!fieldEditor.activeCellCoord,
+		),
+	});
+	if (handled) return true;
 
-	if (isTabOrShiftTab(event)) {
+	if (tab) {
 		const accepted = acceptVisibleInlineCompletion(
 			event,
 			editor,
 			fieldEditor,
 			autocomplete,
 		);
-		if (accepted !== null) {
-			return accepted;
-		}
-
-		if (!event.shiftKey) {
-			if (autocomplete?.request({ explicit: true })) {
-				event.preventDefault();
-				return true;
-			}
-		}
+		if (accepted !== null) return accepted;
+		return (
+			!event.shiftKey &&
+			autocomplete?.request({ explicit: true }) === true
+		);
 	}
 
-	// History already ran above; an undo/redo key never reaches here.
-	if (!event.defaultPrevented && runMatchingKeyBinding(editor, event)) {
-		return true;
-	}
+	return consumesUnboundKey(editor, event, fieldEditor);
+}
 
+function consumesUnboundKey(
+	editor: Editor,
+	event: KeyboardEvent,
+	fieldEditor: FieldEditorKeyboardController,
+): boolean {
 	if (
 		fieldEditor.activeCellCoord &&
 		declineCellMarkAccelerator(editor, event)
-	) {
+	)
 		return true;
-	}
-
-	if (event.isComposing === true) {
-		return false;
-	}
-	if (isNavigationSelectionKey(event)) {
-		event.preventDefault();
-		return true;
-	}
-
-	return false;
+	return isNavigationSelectionKey(event);
 }
 
 function isTabOrShiftTab(event: KeyboardEvent): boolean {
 	return (
-		event.key === "Tab" &&
-		!event.metaKey &&
-		!event.ctrlKey &&
-		!event.altKey
+		event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey
 	);
 }
 
@@ -405,20 +397,13 @@ export function handleEditorKeyBindings(
 	event: KeyboardEvent,
 	options?: { includeSelectAll?: boolean },
 ): boolean {
-	if (event.defaultPrevented) {
-		return false;
-	}
-
-	const includeSelectAll = options?.includeSelectAll ?? true;
-	if (handleHistoryShortcut(editor, event)) {
-		return true;
-	}
-
-	if (includeSelectAll && handleSelectAllShortcut(editor, event)) {
-		return true;
-	}
-
-	return runMatchingKeyBinding(editor, event);
+	return dispatchKeymapEvent(editor, event, {
+		composing: event.isComposing,
+		commands:
+			options?.includeSelectAll === false
+				? historyCommands
+				: documentCommands,
+	});
 }
 
 export function handleSelectAllShortcut(
@@ -426,50 +411,21 @@ export function handleSelectAllShortcut(
 	event: KeyboardEvent,
 	fieldEditor?: FieldEditorKeyboardController,
 ): boolean {
-	if (!isSelectAllShortcut(event)) {
-		return false;
-	}
-
-	editor.selectAll(fieldEditor?.selectAllBehavior, { origin: "keyboard" });
-	if (fieldEditor) {
-		activateFieldEditorFromSelection(editor, fieldEditor);
-	}
-	return true;
+	return dispatchKeymapEvent(editor, event, {
+		composing: event.isComposing,
+		commands: [selectAll],
+		fieldEditor,
+		requireDefault: true,
+	});
 }
 
 export function handleHistoryShortcut(
 	editor: Editor,
 	event: KeyboardEvent,
 ): boolean {
-	if (tryHandleHistoryOverrideBinding(editor, event)) {
-		return true;
-	}
-
-	if (isUndoShortcut(event)) {
-		if (
-			dispatchEditorCommand(editor, historyUndo, undefined, {
-				origin: "user",
-				fromKeymap: true,
-			})
-		) {
-			return true;
-		}
-		editor.undoManager.undo();
-		return true;
-	}
-
-	if (isRedoShortcut(event)) {
-		if (
-			dispatchEditorCommand(editor, historyRedo, undefined, {
-				origin: "user",
-				fromKeymap: true,
-			})
-		) {
-			return true;
-		}
-		editor.undoManager.redo();
-		return true;
-	}
-
-	return false;
+	return dispatchKeymapEvent(editor, event, {
+		composing: event.isComposing,
+		commands: historyCommands,
+		requireDefault: true,
+	});
 }

@@ -6,8 +6,9 @@ import {
 	type KeyBinding,
 	type SchemaRegistry,
 } from "@input/pen-types";
+import type { DefaultKeymapBinding } from "../commands/defaultKeymap";
 import { keymapFacet } from "../facets/coreFacets";
-import { sortExtensions } from "../facets/registry";
+import { defaultBindingIndex, sortExtensions } from "../facets/registry";
 import { EventEmitter } from "./events";
 
 export class ExtensionManagerImpl {
@@ -120,7 +121,7 @@ export class ExtensionManagerImpl {
 		}
 	}
 
-	async deactivateAll(editor: Editor): Promise<void> {
+	async deactivateAll(_editor?: Editor): Promise<void> {
 		const reversed = [...this._sorted].reverse();
 		const pending: Promise<void>[] = [];
 		for (const ext of reversed) {
@@ -220,18 +221,33 @@ export class ExtensionManagerImpl {
 	}
 }
 
+export function collectEditorKeyBindings(editor: Editor): readonly KeyBinding[];
 export function collectEditorKeyBindings(
 	editor: Editor,
-): readonly KeyBinding[] {
-	return mergeKeyBindings(editor.schema, editor.facet(keymapFacet));
+	defaults: readonly DefaultKeymapBinding[],
+): readonly (KeyBinding | DefaultKeymapBinding)[];
+export function collectEditorKeyBindings(
+	editor: Editor,
+	defaults?: readonly DefaultKeymapBinding[],
+): readonly (KeyBinding | DefaultKeymapBinding)[] {
+	const contributed = editor.facet(keymapFacet);
+	const bindings: (KeyBinding | DefaultKeymapBinding)[] = mergeKeyBindings(
+		editor.schema,
+		contributed,
+	);
+	if (defaults?.length) {
+		const index = defaultBindingIndex(editor, keymapFacet, contributed);
+		bindings.splice(index, 0, ...defaults);
+	}
+
+	return bindings;
 }
 
 function mergeKeyBindings(
 	registry: SchemaRegistry,
 	extensionBindings: readonly KeyBinding[],
-): readonly KeyBinding[] {
-	const bindings: KeyBinding[] = [...extensionBindings];
-
+): KeyBinding[] {
+	const bindings = [...extensionBindings];
 	for (const schema of registry.allBlocks()) {
 		if (schema.keyBindings) {
 			for (const binding of schema.keyBindings) {

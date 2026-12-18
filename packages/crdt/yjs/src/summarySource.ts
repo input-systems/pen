@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import type { StructuralOriginTag as EditorStructuralOriginTag } from "@input/pen-types";
 
 import {
 	APPS,
@@ -27,18 +28,8 @@ export type YArrayDeltaOp = {
 
 export type YArrayDelta = readonly YArrayDeltaOp[];
 
-export type StructuralOriginTag =
-	| {
-			kind: "split";
-			blockId: string;
-			newBlockId: string;
-			offset: number;
-	  }
-	| {
-			kind: "merge";
-			targetBlockId: string;
-			sourceBlockId: string;
-	  };
+/** The editor's split or merge metadata as carried by a Yjs transaction. */
+export type StructuralOriginTag = EditorStructuralOriginTag;
 
 export interface RawCommitDelta {
 	readonly originTag: unknown;

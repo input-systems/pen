@@ -373,7 +373,7 @@ function processNeutrals(
 	types: T[],
 ): void {
 	for (let iI = 0, prev = outerType; iI <= isolates.length; iI++) {
-		let from = iI ? isolates[iI - 1]!.to : rFrom;
+		const from = iI ? isolates[iI - 1]!.to : rFrom;
 		let to = iI < isolates.length ? isolates[iI]!.from : rTo;
 		for (let i = from; i < to; ) {
 			if (types[i] !== T.NI) {

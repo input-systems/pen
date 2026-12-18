@@ -1,7 +1,8 @@
 import {
 	isCollapsed,
 	renderSelectionTargetBlockText,
-	resolveSelectionTargetBlockIds,
+	createTextSelection,
+	getSelectionBlockRange,
 } from "@input/pen-core";
 import {
 	isScopedSelectionTarget,
@@ -119,8 +120,7 @@ export function resolveRequestedOperationForSession(
 		activeBlockId &&
 		(promptIntent === "rewrite" ||
 			(promptIntent === "local-edit" &&
-				(editor.getBlock(activeBlockId)?.textContent().length ?? 0) >
-					0) ||
+				(editor.getBlock(activeBlockId)?.length() ?? 0) > 0) ||
 			explicitTarget === "block")
 	) {
 		if (!canUseLocalBlockTextOperation(editor, activeBlockId)) {
@@ -321,15 +321,10 @@ export function resolveSelectionForRequestedOperation(
 	) {
 		return null;
 	}
-	return recreateTextSelection(editor, {
-		anchor: operation.target.anchor,
-		focus: operation.target.focus,
-		blockRange: resolveSelectionTargetBlockIds(editor, operation.target),
-		isMultiBlock:
-			resolveSelectionTargetBlockIds(editor, operation.target).length >
-				1 ||
-			operation.target.anchor.blockId !== operation.target.focus.blockId,
-	});
+	const selection = createTextSelection(operation.target);
+	return getSelectionBlockRange(editor.documentState, selection).length
+		? selection
+		: null;
 }
 
 export function resolveBlockIdForRequestedOperation(

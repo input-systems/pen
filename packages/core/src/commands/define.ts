@@ -5,7 +5,7 @@ import type {
 	Precedence,
 } from "@input/pen-types";
 
-const PEN_COMMANDS_FACET = "pen.commands";
+import { commandsFacet } from "../facets/coreFacets";
 
 export const BUILTIN_COMMAND_PRECEDENCE: Precedence = "default";
 
@@ -23,20 +23,22 @@ export function commandHandler<P>(
 	handler: CommandHandler<P>,
 	precedence: Precedence = BUILTIN_COMMAND_PRECEDENCE,
 ): FacetProvider {
-	const provider: CommandHandlerProviderRecord = {
-		facetName: PEN_COMMANDS_FACET,
-		precedence,
+	const registration = {
 		command: command as Command<unknown>,
 		handler: handler as CommandHandler<unknown>,
 	};
-	return provider;
+	// Keep the inspectable command/handler pair on the actual facet provider.
+	return Object.assign(
+		commandsFacet.of(registration, precedence),
+		registration,
+	);
 }
 
 export function isCommandHandlerProvider(
 	provider: FacetProvider,
 ): provider is CommandHandlerProviderRecord {
 	return (
-		provider.facetName === PEN_COMMANDS_FACET &&
+		provider.facetName === commandsFacet.name &&
 		"command" in provider &&
 		"handler" in provider
 	);

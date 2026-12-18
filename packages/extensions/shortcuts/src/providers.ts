@@ -11,8 +11,7 @@ export const PEN_KEYMAP_FACET_NAME = "pen.keymap" as const;
  * Wrap key bindings as keymap facet providers, one provider per
  * binding, so an extension can hand them to `facets` directly. A
  * binding's `priority` becomes its precedence; bindings without one
- * default to 300, which places them below the built-in rich-text
- * shortcuts.
+ * default to 300, the same tier as standard formatting shortcuts.
  */
 export function shortcutsToKeymapProviders(
 	bindings: readonly KeyBinding[],

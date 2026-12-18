@@ -1,32 +1,22 @@
 import type { Editor, SelectionOrigin, SelectionState } from "@input/pen-types";
 
-import { builtinCommandHandlers } from "./builtin";
-import { createCommandRegistry, type CommandRegistry } from "./registry";
-
-const registries = new WeakMap<Editor, CommandRegistry>();
+import {
+	commandRegistryFacet,
+	createCommandRegistry,
+	type CommandRegistry,
+} from "./registry";
 
 export function applyCommandSelection(
 	editor: Editor,
 	selection: SelectionState,
 	origin: SelectionOrigin = "programmatic",
 ): void {
-	const write = editor as Editor & {
-		setSelection(
-			next: SelectionState,
-			options?: { origin?: SelectionOrigin },
-		): void;
-	};
-	write.setSelection(selection, { origin });
+	editor.setSelection(selection, { origin });
 }
 
-export function installEditorCommandRegistry(editor: Editor): CommandRegistry {
-	const existing = registries.get(editor);
-	if (existing) {
-		return existing;
-	}
+export function editorCommandProvider(editor: Editor) {
 	const registry = createCommandRegistry({
 		editor,
-		providers: builtinCommandHandlers(),
 		apply: (ops, options) => {
 			editor.apply(ops, options);
 		},
@@ -34,12 +24,11 @@ export function installEditorCommandRegistry(editor: Editor): CommandRegistry {
 			applyCommandSelection(editor, selection, origin);
 		},
 	});
-	registries.set(editor, registry);
-	return registry;
+	return commandRegistryFacet.of(registry, "highest");
 }
 
 export function getCommandRegistry(
 	editor: Editor,
 ): CommandRegistry | undefined {
-	return registries.get(editor);
+	return editor.facet?.(commandRegistryFacet);
 }

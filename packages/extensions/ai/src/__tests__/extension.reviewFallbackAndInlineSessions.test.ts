@@ -365,7 +365,7 @@ describe("aiExtension: review fallback and inline sessions", () => {
 				toolsExtension(),
 				aiExtension({
 					model: {
-						async *stream(options) {
+						async *stream() {
 							streamCount += 1;
 							yield {
 								type: "text-delta" as const,

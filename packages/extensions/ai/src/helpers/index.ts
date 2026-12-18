@@ -18,7 +18,7 @@ export type {
 	GenerationTarget,
 } from "./types";
 export {
-	buildSelectionReplacementOps,
+	createSelectionSignature,
 	resolveBlockInsertionOffset,
 	resolveCommonSelectionMarks,
 	resolveSelectionText,
@@ -64,7 +64,6 @@ export {
 	closeInlineSessionPrompt,
 	createDefaultSessionCommitMetrics,
 	resolvePreviousGeneratedBlockIds,
-	resolveReplacementDeleteBlockIds,
 	shouldReplacePreviousGeneratedBlocks,
 } from "./sessionExecution";
 export {

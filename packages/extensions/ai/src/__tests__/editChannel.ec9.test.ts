@@ -162,7 +162,7 @@ describe("EC9: a stale read is corrected, not cancelled", () => {
 	it("EC9: a props-only change that leaves rendered markdown identical is not refused", async () => {
 		let passes = 0;
 		const editor = createChatEditor({
-			async *stream(request) {
+			async *stream() {
 				passes += 1;
 				if (passes === 1) {
 					const selection = editor.selection;

@@ -315,6 +315,46 @@ describe("edit_document (EC)", () => {
 		).toBe(true);
 	});
 
+	it("EC18 / N1: format_text uses logical positions and cannot match across a mention", async () => {
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId: "intro",
+					from: 0,
+					to: editor.getBlock("intro")!.length(),
+					insert: [
+						"hello ",
+						{
+							nodeType: "mention",
+							props: { label: "Ada", id: "ada" },
+						},
+						"world",
+					],
+				},
+			],
+			{ origin: "user" },
+		);
+		const format = (matchText: string) =>
+			edit({
+				operations: [
+					{
+						operation: "format_text",
+						blockId: "intro",
+						matchText,
+						marks: { bold: {} },
+					},
+				],
+			});
+		expect((await format("hello world")).ok).toBe(false);
+		expect((await format("world")).ok).toBe(true);
+		expect(editor.getBlock("intro")!.inlineDeltas()).toEqual([
+			{ insert: "hello " },
+			{ insert: { type: "mention", props: { label: "Ada", id: "ada" } } },
+			{ insert: "world", attributes: { bold: true } },
+		]);
+	});
+
 	it("EC18: format_text colors one word; mark props land and id and text stay", async () => {
 		const beforeText = editor.getBlock("closing")!.textContent();
 		const result = await edit({

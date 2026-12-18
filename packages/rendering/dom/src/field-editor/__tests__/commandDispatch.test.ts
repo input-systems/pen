@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { splitBlock } from "@input/pen-core";
+import { describe, expect, it, vi } from "vitest";
+import { getCommandRegistry, splitBlock } from "@input/pen-core";
 import { handleFieldEditorKeyDown } from "../keyHandling";
 import {
 	getYText,
@@ -28,6 +28,28 @@ function expectCaretOnNewBlock(
 }
 
 describe("field-editor command registry dispatch", () => {
+	it("B1: a declined formatBold command is attempted once over a text range", () => {
+		const { editor, blockIds } = seedParagraphs(["Hello"]);
+		const blockId = blockIds[0]!;
+		editor.selectText(blockId, 0, 5);
+		const dispatch = vi
+			.spyOn(getCommandRegistry(editor)!, "dispatch")
+			.mockReturnValue(false);
+		const { controller, activations } = recordingController(blockId);
+
+		runDirectHandler("formatBold", {
+			editor,
+			blockId,
+			controller,
+			range: { start: 0, end: 5 },
+		});
+
+		expect(dispatch).toHaveBeenCalledTimes(1);
+		expect(dispatch.mock.calls[0]?.[0].name).toBe("pen.toggleMark");
+		expect(activations).toEqual([]);
+		editor.destroy();
+	});
+
 	it("Enter splits through the core registry and keeps authority on the new block", () => {
 		const {
 			editor,

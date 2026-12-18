@@ -1,3 +1,4 @@
+import type { Command } from "./commands";
 import type { Editor } from "./editor";
 import type { DocumentOp } from "./ops";
 
@@ -13,6 +14,8 @@ export interface KeyBinding {
 	priority?: number;
 	context?: KeyBindingContext;
 	description?: string;
+	/** Command this binding dispatches, so a decline does not repeat it via the default keymap. */
+	command?: Command<unknown>;
 	handler: (editor: Editor, event: KeyboardEvent) => boolean;
 }
 

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import {
 	foldAndNormalize,
-	isCollapsed,
+	resolveSuggestionMenuTarget,
 	localeFacet,
 	orderSlashMenuItemsByGroup,
 } from "@input/pen-core";
@@ -51,13 +51,7 @@ export interface SlashMenuActions {
 export function useSlashMenu(
 	editor: Editor,
 ): SlashMenuState & SlashMenuActions {
-	const [state, setState] = useState<SlashMenuState>({
-		open: false,
-		query: "",
-		items: [],
-		selectedIndex: 0,
-		target: null,
-	});
+	const [state, setState] = useState<SlashMenuState>(getClosedSlashMenuState);
 	const editorRef = useRef(editor);
 	editorRef.current = editor;
 
@@ -70,15 +64,7 @@ export function useSlashMenu(
 			const target = getSlashTarget(editorRef.current);
 			if (!target) {
 				setState((prev) =>
-					prev.open
-						? {
-								open: false,
-								query: "",
-								items: [],
-								selectedIndex: 0,
-								target: null,
-							}
-						: prev,
+					prev.open ? getClosedSlashMenuState() : prev,
 				);
 				return;
 			}
@@ -141,97 +127,88 @@ export function useSlashMenu(
 		const ed = editorRef.current;
 		const selection = ed.selection;
 
-		if (selection?.type === "text") {
-			const blockId = selection.anchor.blockId;
-			const block = ed.getBlock(blockId);
-			let insertedOrConvertedBlockId: string | null = null;
+		const triggerRange = getSlashTarget(ed);
+		if (
+			selection?.type !== "text" ||
+			(state.target && triggerRange?.blockId !== state.target.blockId)
+		) {
+			setState(getClosedSlashMenuState());
+			return false;
+		}
+		const blockId = selection.anchor.blockId;
+		const block = ed.getBlock(blockId);
+		if (!block) return false;
 
-			if (block) {
-				const trigger = getSlashTarget(ed);
-				const triggerRange =
-					trigger && trigger.blockId === blockId ? trigger : null;
-				// the trigger is menu state that happens to live in the
-				// document, so it never survives confirm; what is left over
-				// decides whether the block is replaced or kept. Measured in
-				// the logical domain the splice uses, where an inline atom
-				// inside the query counts as one.
-				const triggerLength = triggerRange
-					? triggerRange.endOffset - triggerRange.startOffset
-					: 0;
-				const lengthOutsideTrigger = block.length() - triggerLength;
-				const isTableInsert = item.type === "table";
-				const tableActivationTarget = isTableInsert
-					? getTableActivationTarget(undefined)
-					: null;
-				const tableProps = isTableInsert
-					? getStarterTableProps()
-					: undefined;
+		let insertedOrConvertedBlockId: string;
+		// The trigger is consumed on confirmation. Preserve any other content.
+		const triggerLength = triggerRange
+			? triggerRange.endOffset - triggerRange.startOffset
+			: 0;
+		const lengthOutsideTrigger = block.length() - triggerLength;
+		const isTableInsert = item.type === "table";
+		const tableActivationTarget = isTableInsert
+			? getTableActivationTarget(undefined)
+			: null;
+		const tableProps = isTableInsert ? getStarterTableProps() : undefined;
 
-				const ops: DocumentOp[] = [];
-				if (triggerRange && triggerLength > 0) {
-					ops.push({
-						type: "splice-text",
+		const ops: DocumentOp[] = [];
+		if (triggerRange && triggerLength > 0) {
+			ops.push({
+				type: "splice-text",
+				blockId,
+				from: triggerRange.startOffset,
+				to: triggerRange.endOffset,
+				insert: "",
+			});
+		}
+
+		if (lengthOutsideTrigger === 0) {
+			if (block.type !== item.type) {
+				ops.push(
+					...getConvertBlockOps(ed, {
 						blockId,
-						from: triggerRange.startOffset,
-						to: triggerRange.endOffset,
-						insert: "",
-					});
-				}
-
-				if (lengthOutsideTrigger === 0) {
-					if (block.type !== item.type) {
-						ops.push(
-							...getConvertBlockOps(ed, {
-								blockId,
-								newType: item.type,
-								newProps: tableProps,
-							}),
-						);
-					}
-					insertedOrConvertedBlockId = blockId;
-				} else {
-					const newBlockId = generateId();
-					ops.push(
-						getInsertSiblingBlockOp(ed, {
-							siblingBlockId: blockId,
-							blockId: newBlockId,
-							blockType: item.type,
-							props: tableProps ?? {},
-						}),
-					);
-					insertedOrConvertedBlockId = newBlockId;
-				}
-
-				if (ops.length > 0) {
-					ed.apply(ops, { origin: "user", undoGroup: true });
-				}
-
-				if (
-					isTableInsert &&
-					insertedOrConvertedBlockId &&
-					tableActivationTarget
-				) {
-					const defaultCols = createDefaultTableColumns(2);
-					ed.apply(
-						[
-							{
-								type: "set-props",
-								blockId: insertedOrConvertedBlockId,
-								props: { columns: defaultCols },
-							},
-						],
-						{ origin: "user", undoGroup: true },
-					);
-					// W3.R8: activate in this turn; the table's mount ack
-					// attaches the cell once it renders (P4).
-					const fieldEditor = getAttachedFieldEditor(ed);
-					fieldEditor?.activateCell?.(
-						insertedOrConvertedBlockId!,
-						tableActivationTarget.row,
-						tableActivationTarget.col,
-					);
-				}
+						newType: item.type,
+						newProps: tableProps,
+					}),
+				);
 			}
+			insertedOrConvertedBlockId = blockId;
+		} else {
+			const newBlockId = generateId();
+			ops.push(
+				getInsertSiblingBlockOp(ed, {
+					siblingBlockId: blockId,
+					blockId: newBlockId,
+					blockType: item.type,
+					props: tableProps ?? {},
+				}),
+			);
+			insertedOrConvertedBlockId = newBlockId;
+		}
+
+		if (ops.length > 0) {
+			ed.apply(ops, { origin: "user", undoGroup: true });
+		}
+
+		if (isTableInsert && tableActivationTarget) {
+			const defaultCols = createDefaultTableColumns(2);
+			ed.apply(
+				[
+					{
+						type: "set-props",
+						blockId: insertedOrConvertedBlockId,
+						props: { columns: defaultCols },
+					},
+				],
+				{ origin: "user", undoGroup: true },
+			);
+			// The table attaches this cell when its surface mounts.
+			const fieldEditor = getAttachedFieldEditor(ed);
+			fieldEditor?.activateCell?.(
+				insertedOrConvertedBlockId,
+				tableActivationTarget.row,
+				tableActivationTarget.col,
+			);
 		}
 
 		setState(getClosedSlashMenuState());
@@ -246,27 +223,14 @@ export function useSlashMenu(
 }
 
 function getSlashTarget(editor: Editor): SlashMenuTarget | null {
-	const selection = editor.selection;
-	if (!selection || selection.type !== "text" || !isCollapsed(selection)) {
-		return null;
-	}
-
-	if (selection.anchor.blockId !== selection.focus.blockId) {
-		return null;
-	}
-
-	const block = editor.getBlock(selection.anchor.blockId);
-	const text = block?.textContent() ?? "";
-	if (!text.startsWith("/")) {
-		return null;
-	}
-
-	return {
-		blockId: selection.anchor.blockId,
-		startOffset: 0,
-		endOffset: selection.focus.offset,
-		query: text.slice(1, selection.focus.offset),
-	};
+	const target = resolveSuggestionMenuTarget(editor, {
+		char: "/",
+		boundary: "block-start",
+		allowSpaces: true,
+	});
+	if (!target) return null;
+	const { blockId, startOffset, endOffset, query } = target;
+	return { blockId, startOffset, endOffset, query };
 }
 
 function getClosedSlashMenuState(): SlashMenuState {

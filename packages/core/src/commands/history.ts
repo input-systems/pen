@@ -5,6 +5,7 @@ import type {
 	UndoManager,
 } from "@input/pen-types";
 
+import { isUndoManager } from "../editor/undoManager";
 import { undoManagerFacet } from "../facets/controllerFacets";
 import { commandHandler, defineCommand } from "./define";
 
@@ -46,17 +47,4 @@ function resolveUndoManager(editor: Editor): UndoManager | null {
 		// facet not installed; fall through to editor.undoManager
 	}
 	return isUndoManager(editor.undoManager) ? editor.undoManager : null;
-}
-
-function isUndoManager(value: unknown): value is UndoManager {
-	if (!value || typeof value !== "object") {
-		return false;
-	}
-	const manager = value as Partial<UndoManager>;
-	return (
-		typeof manager.undo === "function" &&
-		typeof manager.redo === "function" &&
-		typeof manager.canUndo === "function" &&
-		typeof manager.canRedo === "function"
-	);
 }

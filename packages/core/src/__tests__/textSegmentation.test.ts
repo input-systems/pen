@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+	findLiteralTextRanges,
 	foldAndNormalize,
 	nextGraphemeBoundary,
 	nextWordBoundary,
@@ -148,7 +149,32 @@ describe("textSegmentation", () => {
 		});
 	});
 
+	it("LOC5: overlap is opt-in and empty queries and partial folds give no ranges", () => {
+		const options = { locale: "en" };
+		const first = { from: 0, to: 2 };
+		expect([...findLiteralTextRanges("aaa", "aa", options)]).toEqual([
+			first,
+		]);
+		expect([
+			...findLiteralTextRanges("aaa", "aa", {
+				...options,
+				overlap: true,
+			}),
+		]).toEqual([first, { from: 1, to: 3 }]);
+		expect([...findLiteralTextRanges("abc", "", options)]).toEqual([]);
+		expect([...findLiteralTextRanges("İ", "i", options)]).toEqual([]);
+	});
+
 	describe("HOST4 Segmenter fallback", () => {
+		it("LOC5: search recovers the original accent and surrogate offsets without Segmenter", () => {
+			deleteSegmenter();
+			expect([
+				...findLiteralTextRanges("😀Cafe\u0301x", "café", {
+					locale: "en",
+				}),
+			]).toEqual([{ from: 2, to: 7 }]);
+		});
+
 		it("HOST4 LOC4 F2: without Segmenter, character ops use code points, never code units", () => {
 			deleteSegmenter();
 

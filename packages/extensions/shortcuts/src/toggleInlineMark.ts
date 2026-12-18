@@ -1,14 +1,11 @@
 import {
 	fieldEditorHostFacet,
+	getCommandRegistry,
 	isCollapsed,
-	selectionToRange,
+	toggleMark,
+	type CommandDispatchContext,
 } from "@input/pen-core";
-import type {
-	DocumentOp,
-	Editor,
-	FieldEditor,
-	TextSelection,
-} from "@input/pen-types";
+import type { Editor, FieldEditor } from "@input/pen-types";
 
 /**
  * Toggle an inline mark over the current text selection, returning
@@ -23,104 +20,42 @@ import type {
  * schema, or a collapsed toggle has no rich-text field editor to hold
  * the pending mark.
  */
-export function toggleInlineMark(editor: Editor, markType: string): boolean {
+export function toggleInlineMark(
+	editor: Editor,
+	markType: string,
+	context?: CommandDispatchContext,
+): boolean {
 	const selection = editor.selection;
 	if (!selection || selection.type !== "text") return false;
 	if (!editor.schema.resolveInline(markType)) return false;
 
 	const fieldEditor = getAttachedFieldEditor(editor);
-	if (isCollapsed(selection)) {
-		if (
-			!fieldEditor ||
-			fieldEditor.inputMode !== "richtext" ||
-			!fieldEditor.togglePendingMark
-		) {
-			return false;
-		}
-		return fieldEditor.togglePendingMark(markType);
+	if (dispatchMark(editor, markType, fieldEditor, undefined, context))
+		return true;
+	if (!isCollapsed(selection) || fieldEditor?.inputMode !== "richtext") {
+		return false;
 	}
-
-	const segments = getSelectionSegments(editor, selection);
-	if (segments.length === 0) return false;
-
-	fieldEditor?.clearPendingMarks?.();
-
-	const hasMark = hasMarkAcrossSegments(editor, segments, markType);
-	editor.apply(buildFormatTextOps(segments, markType, hasMark ? null : true), {
-		origin: "user",
-	});
-	return true;
+	return fieldEditor.togglePendingMark?.(markType) ?? false;
 }
 
 function getAttachedFieldEditor(editor: Editor): FieldEditor | null {
 	return (editor.facet(fieldEditorHostFacet) as FieldEditor | null) ?? null;
 }
 
-function isInlineMarkEditableBlock(editor: Editor, blockId: string): boolean {
-	const block = editor.getBlock(blockId);
-	if (!block) return false;
-
-	const schema = editor.schema.resolve(block.type);
-	if (!schema) return false;
-	if (schema.fieldEditor && schema.fieldEditor !== "richtext") return false;
-	return schema.content === "inline";
-}
-
-function getBlockTextLength(editor: Editor, blockId: string): number {
-	return editor.getBlock(blockId)?.textContent().length ?? 0;
-}
-
-function getSelectionSegments(
+function dispatchMark(
 	editor: Editor,
-	selection: TextSelection,
-): Array<{ blockId: string; start: number; end: number }> {
-	const range = selectionToRange(editor.internals.doc, selection);
-	const blockIds = range.blockRange;
-	const segments: Array<{ blockId: string; start: number; end: number }> = [];
-
-	for (let index = 0; index < blockIds.length; index++) {
-		const blockId = blockIds[index]!;
-		if (!isInlineMarkEditableBlock(editor, blockId)) continue;
-
-		const blockLength = getBlockTextLength(editor, blockId);
-		const start = index === 0 ? range.start.offset : 0;
-		const end =
-			index === blockIds.length - 1 ? range.end.offset : blockLength;
-		if (end > start) {
-			segments.push({ blockId, start, end });
-		}
-	}
-
-	return segments;
-}
-
-function hasMarkAcrossSegments(
-	editor: Editor,
-	segments: Array<{ blockId: string; start: number; end: number }>,
-	markType: string,
+	mark: string,
+	fieldEditor: FieldEditor | null,
+	value?: Record<string, unknown> | null,
+	context?: CommandDispatchContext,
 ): boolean {
-	if (segments.length === 0) return false;
-
-	for (const segment of segments) {
-		const block = editor.getBlock(segment.blockId);
-		if (!block) return false;
-
-		const deltas = block.textDeltas();
-		let offset = 0;
-
-		for (const delta of deltas) {
-			const len = delta.insert.length;
-			const segStart = offset;
-			const segEnd = offset + len;
-			offset = segEnd;
-
-			if (segEnd <= segment.start || segStart >= segment.end) continue;
-			if (!delta.attributes?.[markType]) {
-				return false;
-			}
-		}
-	}
-
+	const handled = getCommandRegistry(editor)?.dispatch(
+		toggleMark,
+		{ mark, value },
+		context,
+	);
+	if (!handled) return false;
+	fieldEditor?.clearPendingMarks?.();
 	return true;
 }
 
@@ -144,32 +79,11 @@ export function setInlineMark(
 	if (!selection || selection.type !== "text") return false;
 	if (!editor.schema.resolveInline(markType)) return false;
 
-	const fieldEditor = getAttachedFieldEditor(editor);
-	if (isCollapsed(selection)) {
-		return false;
-	}
-
-	const segments = getSelectionSegments(editor, selection);
-	if (segments.length === 0) return false;
-
-	fieldEditor?.clearPendingMarks?.();
-
-	editor.apply(buildFormatTextOps(segments, markType, value), {
-		origin: "user",
-	});
-	return true;
-}
-
-function buildFormatTextOps(
-	segments: Array<{ blockId: string; start: number; end: number }>,
-	markType: string,
-	nextValue: Record<string, unknown> | true | null,
-): DocumentOp[] {
-	return segments.map((segment) => ({
-		type: "format-text",
-		blockId: segment.blockId,
-		from: segment.start,
-		to: segment.end,
-		marks: { [markType]: nextValue },
-	}));
+	if (isCollapsed(selection)) return false;
+	return dispatchMark(
+		editor,
+		markType,
+		getAttachedFieldEditor(editor),
+		value,
+	);
 }

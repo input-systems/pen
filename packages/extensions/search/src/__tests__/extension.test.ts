@@ -116,6 +116,50 @@ describe("@input/pen-search extension", () => {
 		editor.destroy();
 	});
 
+	it("N1: replacing matches across formatting runs never consumes an atom", () => {
+		const editor = createEditor({
+			schema: defaultSchema,
+			extensions: [searchExtension()],
+		});
+		const blockId = editor.firstBlock()!.id;
+		const props = { id: "ada", label: "Ada" };
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: ["world", { nodeType: "mention", props }, "world"],
+				},
+				{
+					type: "format-text",
+					blockId,
+					from: 6,
+					to: 8,
+					marks: { bold: true },
+				},
+			],
+			{ origin: "user" },
+		);
+		const controller = getSearchController(editor)!;
+		controller.setQuery("worldworld");
+		expect(controller.getState().matches).toHaveLength(0);
+		controller.setQuery("world");
+		expect(controller.getState().matches).toMatchObject([
+			{ index: 0, from: 0, to: 5 },
+			{ index: 1, from: 6, to: 11 },
+		]);
+		controller.setReplaceText("x");
+		controller.replaceAll();
+		expect(editor.firstBlock()!.inlineDeltas()).toMatchObject([
+			{ insert: "x" },
+			{ insert: { type: "mention", props } },
+			{ insert: "x" },
+		]);
+		editor.destroy();
+	});
+
 	it("replaces all matches in descending offset order", () => {
 		const editor = createEditor({
 			schema: defaultSchema,

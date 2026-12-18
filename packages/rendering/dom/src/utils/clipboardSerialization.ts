@@ -95,65 +95,16 @@ export function writePenClipboard(
 		});
 }
 
-function deltaInsertLength(insert: Delta["insert"]): number {
-	if (typeof insert === "string") {
-		return insert.length;
-	}
-	return 1;
+export function deltasToPlainText(deltas: readonly Delta[]): string {
+	return deltas
+		.map(({ insert }) => (typeof insert === "string" ? insert : ""))
+		.join("");
 }
 
 function isEmbedInsert(
 	insert: Delta["insert"],
 ): insert is { type: string; props?: Record<string, unknown> } {
 	return typeof insert === "object" && insert !== null && "type" in insert;
-}
-
-export function sliceDeltas(
-	deltas: readonly Delta[],
-	from: number,
-	to: number,
-): Delta[] {
-	const result: Delta[] = [];
-	let offset = 0;
-
-	for (const delta of deltas) {
-		const len = deltaInsertLength(delta.insert);
-		const segStart = offset;
-		const segEnd = offset + len;
-
-		if (segEnd <= from || segStart >= to) {
-			offset += len;
-			continue;
-		}
-
-		if (isEmbedInsert(delta.insert)) {
-			result.push({
-				insert: delta.insert,
-				...(delta.attributes ? { attributes: delta.attributes } : {}),
-			});
-			offset += len;
-			continue;
-		}
-
-		if (typeof delta.insert !== "string" || len === 0) {
-			offset += len;
-			continue;
-		}
-
-		const sliceStart = Math.max(from - segStart, 0);
-		const sliceEnd = Math.min(to - segStart, len);
-		const sliced = delta.insert.slice(sliceStart, sliceEnd);
-
-		if (sliced) {
-			result.push({
-				insert: sliced,
-				...(delta.attributes ? { attributes: delta.attributes } : {}),
-			});
-		}
-		offset += len;
-	}
-
-	return result;
 }
 
 function atomInterchangeText(
@@ -169,31 +120,24 @@ function atomInterchangeText(
 	const toText = inlineSchema.serialize?.toText;
 	const toMarkdown = inlineSchema.serialize?.toMarkdown;
 	const toHTML = inlineSchema.serialize?.toHTML;
+	if (format === "html" && toHTML) return toHTML("", props);
+	if (format === "markdown" && toMarkdown) return toMarkdown("", props);
 	const plain = toText?.(props) ?? toMarkdown?.("", props) ?? "";
-
-	if (format === "html") {
-		if (toHTML) {
-			return toHTML("", props);
-		}
-		return plain ? escapeHtmlText(plain) : "";
-	}
-	if (format === "markdown") {
-		return toMarkdown?.("", props) ?? toText?.(props) ?? "";
-	}
-	return plain;
+	return format === "html" ? escapeHtmlText(plain) : plain;
 }
 
 export function serializeDeltasToFormat(
 	deltas: readonly Delta[],
 	editor: Editor,
 	format: "html" | "markdown" | "text",
+	atomFormat: "html" | "markdown" | "text" = format,
 ): string {
 	if (deltas.length === 0) return "";
 
 	let result = "";
 	for (const delta of deltas) {
 		if (isEmbedInsert(delta.insert)) {
-			result += atomInterchangeText(editor, delta.insert, format);
+			result += atomInterchangeText(editor, delta.insert, atomFormat);
 			continue;
 		}
 		if (typeof delta.insert !== "string") continue;

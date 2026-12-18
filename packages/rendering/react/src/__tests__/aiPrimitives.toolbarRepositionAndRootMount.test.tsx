@@ -3,9 +3,7 @@
 import React, { act } from "react";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
-import { createEditor, toolRuntimeFacet } from "@input/pen-core";
-import type { ToolRuntime } from "@input/pen-types";
-import { defineExtension } from "@input/pen-core";
+import { createEditor } from "@input/pen-core";
 import { aiExtension, getAIController } from "@input/pen-ai";
 import { undoExtension } from "@input/pen-undo";
 import { deltaStreamExtension } from "@input/pen-ai/stream";
@@ -20,39 +18,6 @@ import { mockMutableSelectionToolbarRect } from "./utils/selectionToolbarRectMoc
 (
 	globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-
-function testStreamingToolExtension() {
-	let toolRuntime: ToolRuntime | null = null;
-
-	return defineExtension({
-		name: "test-streaming-tool",
-		dependencies: ["tools"],
-		activateClient: async ({ editor }) => {
-			toolRuntime =
-				(editor.facet(toolRuntimeFacet) as ToolRuntime | null) ?? null;
-			toolRuntime?.registerTool({
-				name: "test_search",
-				description: "Test streaming search tool",
-				inputSchema: {
-					type: "object",
-					required: ["query"],
-					properties: {
-						query: { type: "string" },
-					},
-				},
-				async *handler(input: unknown) {
-					const { query } = input as { query: string };
-					yield `searching:${query}`;
-					yield { matches: 2, query };
-				},
-			});
-		},
-		deactivateClient: async () => {
-			toolRuntime?.unregisterTool("test_search");
-			toolRuntime = null;
-		},
-	});
-}
 
 describe("@input/pen-react AI primitives: toolbar reposition and root mount", () => {
 	it("uses editor selection geometry while the native selection is collapsed", () => {

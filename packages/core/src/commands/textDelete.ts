@@ -27,9 +27,9 @@ import {
 	isEditableTextBlock,
 	logicalInline,
 	readTextFocus,
-	replaceRangeOps,
 	textSelectionResult,
 } from "./helpers";
+import { applyTextReplacement } from "./rangeReplace";
 import { applyConvert } from "./textConvert";
 import type { DeleteGranularity } from "./textParams";
 
@@ -108,22 +108,7 @@ export function handleDelete(
 	}
 
 	if (!isCollapsed(selection)) {
-		const replacement = replaceRangeOps(editor, selection, "");
-		if (!replacement) {
-			return false;
-		}
-		if (replacement.ops.length > 0) {
-			editor.apply(replacement.ops, {
-				origin: "user",
-				structural: replacement.structural,
-			});
-		}
-		return {
-			selection: collapsedAt(
-				replacement.caret.blockId,
-				replacement.caret.offset,
-			),
-		};
+		return applyTextReplacement(editor, selection, "");
 	}
 
 	return deleteCollapsed(editor, selection, direction, granularity);

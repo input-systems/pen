@@ -1,3 +1,4 @@
+import { findLiteralTextRanges, getInlineTextRuns } from "@input/pen-core";
 import type { Editor, ToolDefinition } from "@input/pen-types";
 import {
 	DEFAULT_SEARCH_MAX_RESULTS,
@@ -5,7 +6,7 @@ import {
 	normalizeToolResultLimit,
 } from "../constants/toolSchemas";
 import { listDocumentBlockHandles } from "../utils/documentContext";
-import { foldAndNormalize, resolveEditorLocale } from "../utils/editorLocale";
+import { resolveEditorLocale } from "../utils/editorLocale";
 
 export function searchDocumentTool(editor: Editor): ToolDefinition {
 	return {
@@ -49,35 +50,29 @@ export function searchDocumentTool(editor: Editor): ToolDefinition {
 			}> = [];
 
 			const locale = resolveEditorLocale(editor);
-			const searchStr = caseSensitive
-				? query
-				: foldAndNormalize(query, locale);
-
+			const options = { locale, caseSensitive, overlap: true };
 			for (const handle of listDocumentBlockHandles(editor)) {
-				const text = handle.textContent({ resolved: true });
-				const compareText = caseSensitive
-					? text
-					: foldAndNormalize(text, locale);
-				let offset = 0;
-
-				while (results.length < maxResults) {
-					const idx = compareText.indexOf(searchStr, offset);
-					if (idx === -1) break;
-					results.push({
-						blockId: handle.id,
-						offset: idx,
-						length: query.length,
-						snippet: text.slice(
-							Math.max(0, idx - 30),
-							Math.min(text.length, idx + query.length + 30),
-						),
-					});
-					offset = idx + 1;
+				for (const run of getInlineTextRuns(handle, {
+					resolved: true,
+				})) {
+					for (const { from, to } of findLiteralTextRanges(
+						run.text,
+						query,
+						options,
+					)) {
+						results.push({
+							blockId: handle.id,
+							offset: run.from + from,
+							length: to - from,
+							snippet: run.text.slice(
+								Math.max(0, from - 30),
+								to + 30,
+							),
+						});
+						if (results.length >= maxResults) return results;
+					}
 				}
-
-				if (results.length >= maxResults) break;
 			}
-
 			return results;
 		},
 	};

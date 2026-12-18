@@ -16,6 +16,7 @@ type DefineExtensionConfig<TConfig = void> = Omit<
 	"version" | "setup"
 > & {
 	version?: string;
+	/** @deprecated Pen never calls setup. Use activateClient and deactivateClient for the editor lifecycle. */
 	setup?: TConfig extends void
 		? (editor: Editor) => ExtensionCleanup | void
 		: (editor: Editor, config: TConfig) => ExtensionCleanup | void;

@@ -7,22 +7,15 @@ import {
 	acceptAllSuggestions,
 	acceptSuggestion,
 	aiExtension,
-	getAIInlineHistoryController,
 	getAIController,
 	rejectSuggestion,
 } from "../index";
 import {
 	readAllSuggestions,
-	readBlockSuggestionMeta,
 	readSuggestionsFromBlock,
 } from "../suggestions/persistent";
 import { defaultSchema } from "@input/pen-schema";
-import {
-	createDeferred,
-	scriptedModel,
-	testStreamingToolExtension,
-	waitForPreview,
-} from "./extension.testUtils";
+import { scriptedModel } from "./extension.testUtils";
 
 describe("aiExtension: suggest mode and generation", () => {
 	it("marks inserted and deleted text in suggest mode", () => {

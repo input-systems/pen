@@ -11,7 +11,9 @@ export interface OrderedFacetProvider {
 	record: FacetProviderRecord;
 	input: unknown;
 	hasInput: boolean;
+	dirty?: boolean;
 	extensionOrder: number;
+	extension?: string;
 	arrayIndex: number;
 	precedence: Precedence;
 }
@@ -35,6 +37,7 @@ export interface FacetComputeState {
 export interface FacetSettleInput {
 	readonly commitId?: number;
 	readonly emptyCommit?: boolean;
+	readonly documentReplaced?: boolean;
 	readonly selectionVersion?: number;
 }
 
@@ -61,9 +64,10 @@ export function settleFacets(
 	input: FacetSettleInput,
 ): void {
 	const documentChanged =
-		input.commitId !== undefined &&
-		input.commitId !== state.lastCommitId &&
-		input.emptyCommit !== true;
+		input.documentReplaced === true ||
+		(input.commitId !== undefined &&
+			input.commitId !== state.lastCommitId &&
+			input.emptyCommit !== true);
 	const selectionChanged =
 		input.selectionVersion !== undefined &&
 		input.selectionVersion !== state.lastSelectionVersion;
@@ -107,9 +111,13 @@ function settleSlot(
 	changedFacets: Set<string>,
 ): boolean {
 	const compareInput = slot.spec.compareInput ?? Object.is;
-	let inputsChanged = false;
+	let inputs: unknown[] | undefined;
+	let failed = false;
 
-	for (const provider of slot.providers) {
+	// Publish inputs together with their output. A failed calculation leaves
+	// its providers dirty even if an upstream facet won't change again.
+	for (let index = 0; index < slot.providers.length; index++) {
+		const provider = slot.providers[index];
 		if (
 			!providerNeedsRecompute(
 				provider,
@@ -120,21 +128,74 @@ function settleSlot(
 		) {
 			continue;
 		}
-		const next = readProviderInput(state, provider);
-		if (provider.hasInput && compareInput(provider.input, next)) continue;
-		provider.input = next;
-		provider.hasInput = true;
-		inputsChanged = true;
+		provider.dirty = true;
+		let next: unknown;
+		try {
+			next = readProviderInput(state, provider);
+			if (provider.hasInput && compareInput(provider.input, next)) {
+				provider.dirty = false;
+				continue;
+			}
+		} catch (error) {
+			failed = true;
+			reportFacetError(state, slot, error, provider);
+			continue;
+		}
+		inputs ??= collectInputs(slot);
+		inputs[index] = next;
 	}
 
-	if (!inputsChanged) return false;
+	if (failed || !inputs) return false;
+	return publishSlot(state, slot, inputs);
+}
 
-	const nextOutput = slot.spec.combine(collectInputs(slot));
+function publishSlot(
+	state: FacetComputeState,
+	slot: FacetSlot,
+	inputs: unknown[],
+): boolean {
 	const compareOutput = slot.spec.compareOutput ?? Object.is;
-	if (slot.hasOutput && compareOutput(slot.output, nextOutput)) return false;
+	let nextOutput: unknown;
+	let changed: boolean;
+	try {
+		nextOutput = slot.spec.combine(inputs);
+		changed = !slot.hasOutput || !compareOutput(slot.output, nextOutput);
+	} catch (error) {
+		reportFacetError(state, slot, error);
+		return false;
+	}
+	for (let index = 0; index < slot.providers.length; index++) {
+		const provider = slot.providers[index];
+		if (!provider.dirty) continue;
+		provider.input = inputs[index];
+		provider.dirty = false;
+	}
+	if (!changed) return false;
 	slot.output = nextOutput;
 	slot.hasOutput = true;
 	return true;
+}
+
+function reportFacetError(
+	state: FacetComputeState,
+	slot: FacetSlot,
+	error: unknown,
+	provider?: OrderedFacetProvider,
+): void {
+	state.editor?.internals?.emit("diagnostic", {
+		code: "PEN_EXT_007",
+		level: "error",
+		source: "extension",
+		message: `Facet "${slot.spec.name}" failed to recompute`,
+		remediation:
+			"Check the facet's compute, combine and comparison callbacks.",
+		facet: slot.spec.name,
+		...(provider && {
+			extension: provider.extension,
+			providerIndex: provider.arrayIndex,
+		}),
+		error,
+	});
 }
 
 function providerNeedsRecompute(
@@ -143,14 +204,13 @@ function providerNeedsRecompute(
 	selectionChanged: boolean,
 	changedFacets: Set<string>,
 ): boolean {
+	if (provider.dirty) return true;
 	if (provider.record.kind !== "computed") return false;
-	for (const dep of provider.record.deps) {
-		if (dep === "document" && documentChanged) return true;
-		if (dep === "selection" && selectionChanged) return true;
-		const name = facetDepName(dep);
-		if (name && changedFacets.has(name)) return true;
-	}
-	return false;
+	return provider.record.deps.some((dep) => {
+		if (dep === "document") return documentChanged;
+		if (dep === "selection") return selectionChanged;
+		return changedFacets.has(dep.name);
+	});
 }
 
 function readProviderInput(

@@ -1,5 +1,26 @@
-import type { DocumentRange, TextSelection, PenDocument } from "@input/pen-types";
+import type {
+	DocumentRange,
+	DocumentState,
+	TextSelection,
+	PenDocument,
+	Point,
+} from "@input/pen-types";
 import { documentPreorderBlockIdsFromDoc } from "./documentPreorder";
+
+/** Block order decides the first endpoint except within one block (N1). */
+export function orderTextPoints(
+	anchor: Point,
+	focus: Point,
+	firstBlockId: string,
+) {
+	const forward =
+		anchor.blockId === focus.blockId
+			? anchor.offset <= focus.offset
+			: anchor.blockId === firstBlockId;
+	return forward
+		? { start: anchor, end: focus }
+		: { start: focus, end: anchor };
+}
 
 export class DocumentRangeImpl implements DocumentRange {
 	readonly start: { blockId: string; offset: number };
@@ -7,42 +28,37 @@ export class DocumentRangeImpl implements DocumentRange {
 	private readonly _anchor: { blockId: string; offset?: number };
 	private readonly _focus: { blockId: string; offset?: number };
 	private readonly _order: readonly string[];
+	private readonly _startIndex: number;
+	private readonly _endIndex: number;
 
 	constructor(
 		anchor: { blockId: string; offset?: number },
 		focus: { blockId: string; offset?: number },
-		doc: PenDocument,
+		doc: PenDocument | DocumentState,
 	) {
 		this._anchor = anchor;
 		this._focus = focus;
-		this._order = documentPreorderBlockIdsFromDoc(doc);
+		// Keep the cached snapshot and both endpoint indices from the same commit.
+		const state = "preorderIndexOf" in doc;
+		this._order = state
+			? doc.preorderBlockIds()
+			: documentPreorderBlockIdsFromDoc(doc);
+		const anchorIdx = state
+			? doc.preorderIndexOf(anchor.blockId)
+			: this._order.indexOf(anchor.blockId);
+		const focusIdx = state
+			? doc.preorderIndexOf(focus.blockId)
+			: this._order.indexOf(focus.blockId);
+		this._startIndex = Math.min(anchorIdx, focusIdx);
+		this._endIndex = Math.max(anchorIdx, focusIdx);
 
-		const anchorIdx = this._indexOfBlock(anchor.blockId);
-		const focusIdx = this._indexOfBlock(focus.blockId);
-
-		if (
-			anchorIdx < focusIdx ||
-			(anchorIdx === focusIdx &&
-				(anchor.offset ?? 0) <= (focus.offset ?? 0))
-		) {
-			this.start = {
-				blockId: anchor.blockId,
-				offset: anchor.offset ?? 0,
-			};
-			this.end = {
-				blockId: focus.blockId,
-				offset: focus.offset ?? 0,
-			};
-		} else {
-			this.start = {
-				blockId: focus.blockId,
-				offset: focus.offset ?? 0,
-			};
-			this.end = {
-				blockId: anchor.blockId,
-				offset: anchor.offset ?? 0,
-			};
-		}
+		const { start, end } = orderTextPoints(
+			{ blockId: anchor.blockId, offset: anchor.offset ?? 0 },
+			{ blockId: focus.blockId, offset: focus.offset ?? 0 },
+			anchorIdx < focusIdx ? anchor.blockId : focus.blockId,
+		);
+		this.start = start;
+		this.end = end;
 	}
 
 	get isMultiBlock(): boolean {
@@ -50,34 +66,31 @@ export class DocumentRangeImpl implements DocumentRange {
 	}
 
 	get blockRange(): string[] {
-		const startIdx = this._indexOfBlock(this.start.blockId);
-		const endIdx = this._indexOfBlock(this.end.blockId);
-		if (startIdx < 0 || endIdx < 0) {
-			return [];
-		}
-		return this._order.slice(startIdx, endIdx + 1);
+		if (this._startIndex < 0) return [];
+		return this._order.slice(this._startIndex, this._endIndex + 1);
 	}
 
 	contains(point: { blockId: string; offset: number }): boolean {
-		const idx = this._indexOfBlock(point.blockId);
-		const startIdx = this._indexOfBlock(this.start.blockId);
-		const endIdx = this._indexOfBlock(this.end.blockId);
-
-		if (idx < startIdx || idx > endIdx) return false;
-		if (idx > startIdx && idx < endIdx) return true;
-
-		if (idx === startIdx && point.offset < this.start.offset) return false;
-		if (idx === endIdx && point.offset > this.end.offset) return false;
+		if (this._startIndex < 0) return false;
+		const idx = this._order.indexOf(point.blockId);
+		if (idx < this._startIndex || idx > this._endIndex) return false;
+		if (idx === this._startIndex && point.offset < this.start.offset)
+			return false;
+		if (idx === this._endIndex && point.offset > this.end.offset)
+			return false;
 		return true;
 	}
 
 	overlaps(other: DocumentRange): boolean {
-		const thisStartIdx = this._indexOfBlock(this.start.blockId);
-		const thisEndIdx = this._indexOfBlock(this.end.blockId);
-		const otherStartIdx = this._indexOfBlock(other.start.blockId);
-		const otherEndIdx = this._indexOfBlock(other.end.blockId);
-
-		return thisStartIdx <= otherEndIdx && otherStartIdx <= thisEndIdx;
+		// Each snapshot must still contain its own endpoints before comparing
+		// them in this range's order. A stale selection has no block range.
+		if (this._startIndex < 0 || !other.contains(other.start)) return false;
+		const otherStartIdx = this._order.indexOf(other.start.blockId);
+		const otherEndIdx = this._order.indexOf(other.end.blockId);
+		if (otherStartIdx < 0 || otherEndIdx < 0) return false;
+		return (
+			this._startIndex <= otherEndIdx && otherStartIdx <= this._endIndex
+		);
 	}
 
 	equals(other: DocumentRange): boolean {
@@ -101,9 +114,5 @@ export class DocumentRangeImpl implements DocumentRange {
 				offset: this._focus.offset ?? 0,
 			},
 		};
-	}
-
-	private _indexOfBlock(blockId: string): number {
-		return this._order.indexOf(blockId);
 	}
 }

@@ -8,6 +8,7 @@ import type {
 import {
 	deriveContentMoves,
 	getOpOriginType,
+	inlineLogicalText,
 	isCollapsed,
 	isMultiBlock,
 	repairAnchor,
@@ -246,7 +247,7 @@ function prefixStillMatches(
 	if (!block) {
 		return false;
 	}
-	return block.textContent().slice(0, offset).endsWith(requestPrefix);
+	return inlineLogicalText(block).slice(0, offset).endsWith(requestPrefix);
 }
 
 function syncHeldPoint(

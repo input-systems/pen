@@ -1,14 +1,8 @@
-import type { CommandResult, Editor, TextSelection } from "@input/pen-types";
+import type { BlockHandle, CommandResult, Editor } from "@input/pen-types";
 
-import { documentPreorderBlockIds } from "../editor/documentPreorder";
-import { isCollapsed } from "../selection/helpers";
-import {
-	collapsedAt,
-	documentOrderedTextPoints,
-	marksAtOffset,
-	replaceRangeOps,
-	usesInlineMarks,
-} from "./helpers";
+import { getTextSelectionSlices, isCollapsed } from "../selection/helpers";
+import { supportsInlineMarks } from "../schema/fieldEditorCapabilities";
+import { applyTextReplacement } from "./rangeReplace";
 import type { InsertTextParam, ToggleMarkParam } from "./textParams";
 
 export function handleInsertText(
@@ -19,34 +13,13 @@ export function handleInsertText(
 	if (!selection || selection.type !== "text") {
 		return false;
 	}
-	const block = editor.getBlock(selection.focus.blockId);
-	const marks =
-		param.marks ??
-		(block
-			? marksAtOffset(block, selection.focus.offset, editor.schema)
-			: {});
-	const replacement = replaceRangeOps(editor, selection, param.text, marks);
-	if (!replacement) {
-		return false;
-	}
-	if (replacement.ops.length === 0) {
-		return {
-			selection: collapsedAt(
-				replacement.caret.blockId,
-				replacement.caret.offset,
-			),
-		};
-	}
-	editor.apply(replacement.ops, {
-		origin: "user",
-		structural: replacement.structural,
-	});
-	return {
-		selection: collapsedAt(
-			replacement.caret.blockId,
-			replacement.caret.offset,
-		),
-	};
+	return applyTextReplacement(
+		editor,
+		selection,
+		param.text,
+		undefined,
+		param.marks,
+	);
 }
 
 export function handleInsertLineBreak(editor: Editor): CommandResult | false {
@@ -68,111 +41,37 @@ export function handleToggleMark(
 		return false;
 	}
 
-	const range = documentOrderedTextPoints(editor, selection);
-	if (!range || range.start.blockId !== range.end.blockId) {
-		return toggleMarkAcrossBlocks(editor, selection, param);
-	}
-	if (!usesInlineMarks(editor, range.start.blockId)) {
-		return false;
-	}
-
-	const hasMark = hasMarkInRange(
-		editor,
-		range.start.blockId,
-		range.start.offset,
-		range.end.offset,
-		param.mark,
+	const segments = getTextSelectionSlices(editor, selection).filter(
+		({ block, from, to }) =>
+			from < to && supportsInlineMarks(editor.schema.resolve(block.type)),
 	);
-	const nextValue =
-		param.value === undefined ? (hasMark ? null : true) : param.value;
+	if (!segments.length) return false;
+
+	let value = param.value;
+	if (value === undefined) {
+		const marked = segments.every(({ block, from, to }) =>
+			hasMarkInRange(block, from, to, param.mark),
+		);
+		value = marked ? null : true;
+	}
 	editor.apply(
-		[
-			{
-				type: "format-text",
-				blockId: range.start.blockId,
-				from: range.start.offset,
-				to: range.end.offset,
-				marks: { [param.mark]: nextValue },
-			},
-		],
-		{ origin: "user" },
-	);
-	return true;
-}
-
-function toggleMarkAcrossBlocks(
-	editor: Editor,
-	selection: TextSelection,
-	param: ToggleMarkParam,
-): CommandResult | false {
-	const range = documentOrderedTextPoints(editor, selection);
-	if (!range) {
-		return false;
-	}
-	const order = documentPreorderBlockIds(editor);
-	const startIndex = editor.documentState.preorderIndexOf(
-		range.start.blockId,
-	);
-	const endIndex = editor.documentState.preorderIndexOf(range.end.blockId);
-	if (startIndex < 0 || endIndex < 0) {
-		return false;
-	}
-
-	const segments: Array<{ blockId: string; start: number; end: number }> = [];
-	for (let index = startIndex; index <= endIndex; index += 1) {
-		const blockId = order[index];
-		if (!blockId || !usesInlineMarks(editor, blockId)) {
-			continue;
-		}
-		const block = editor.getBlock(blockId);
-		if (!block) {
-			continue;
-		}
-		const start = index === startIndex ? range.start.offset : 0;
-		const end = index === endIndex ? range.end.offset : block.length();
-		if (end > start) {
-			segments.push({ blockId, start, end });
-		}
-	}
-	if (segments.length === 0) {
-		return false;
-	}
-
-	const hasMark = segments.every((segment) =>
-		hasMarkInRange(
-			editor,
-			segment.blockId,
-			segment.start,
-			segment.end,
-			param.mark,
-		),
-	);
-	const nextValue =
-		param.value === undefined ? (hasMark ? null : true) : param.value;
-	editor.apply(
-		segments.map((segment) => ({
+		segments.map(({ block, from, to }) => ({
 			type: "format-text" as const,
-			blockId: segment.blockId,
-			from: segment.start,
-			to: segment.end,
-			marks: { [param.mark]: nextValue },
+			blockId: block.id,
+			from,
+			to,
+			marks: { [param.mark]: value },
 		})),
-		{ origin: "user" },
 	);
 	return true;
 }
 
 function hasMarkInRange(
-	editor: Editor,
-	blockId: string,
+	block: BlockHandle,
 	start: number,
 	end: number,
 	mark: string,
 ): boolean {
-	const block = editor.getBlock(blockId);
-	if (!block) {
-		return false;
-	}
 	let offset = 0;
 	let covered = false;
 	for (const delta of block.inlineDeltas()) {

@@ -311,3 +311,5 @@ rules/commands#D7
 rules/collaboration#COL7
 rules/api#API9
 rules/pipeline#ST10
+rules/architecture#I13
+rules/commands#K3

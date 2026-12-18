@@ -16,7 +16,6 @@ import { localeFacet } from "../facets/i18nFacets";
 import { isContainerBlock } from "../schema/contentType";
 import {
 	resolveFieldEditorInputMode,
-	usesInlineTextSelection,
 } from "../schema/fieldEditorCapabilities";
 import type { AtomExtent } from "../selection/normalPosition";
 
@@ -116,15 +115,6 @@ export function getBlockInputMode(
 		return "none";
 	}
 	return resolveFieldEditorInputMode(editor.schema.resolve(block.type));
-}
-
-export function usesInlineMarks(editor: Editor, blockId: string): boolean {
-	const block = editor.getBlock(blockId);
-	if (!block) {
-		return false;
-	}
-	const schema = editor.schema.resolve(block.type);
-	return usesInlineTextSelection(schema) && schema?.fieldEditor !== "code";
 }
 
 export function isListBlock(block: BlockHandle | null): block is BlockHandle {
@@ -262,18 +252,22 @@ export function getInlineNodeRange(
 }
 
 /**
- * The marks text typed at a collapsed `offset` carries, under the same
- * `InlineSchema.expand` policy as pen-dom's `resolveMarksAtPosition`: at a
- * run's end only `after`/`both` marks extend, at the block start every mark
- * but `none` does, so typing after a link or inline code is unmarked.
+ * D7 typing marks for a block or a field's inline content snapshot.
+ * At a run's end only `after`/`both` marks extend. At the block start
+ * every mark but `none` does, so typing after a link or inline code is unmarked.
  */
 export function marksAtOffset(
-	block: BlockHandle,
+	source: BlockHandle | readonly {
+		insert?: unknown;
+		attributes?: Record<string, unknown>;
+	}[],
 	offset: number,
 	schema: SchemaRegistry,
 ): Record<string, unknown> {
+	const deltas = "inlineDeltas" in source ? source.inlineDeltas() : source;
 	let current = 0;
-	for (const delta of block.inlineDeltas()) {
+	for (const delta of deltas) {
+		if (delta.insert === undefined) continue;
 		const length =
 			typeof delta.insert === "string" ? delta.insert.length : 1;
 		const start = current;

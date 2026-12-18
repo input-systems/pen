@@ -3,21 +3,15 @@
 import React, { act } from "react";
 import { describe, expect, it } from "vitest";
 import { createRoot } from "react-dom/client";
-import { createDecorationSet } from "@input/pen-core";
-import { defineExtension } from "@input/pen-core";
 import { domSelectionToEditor } from "@input/pen-dom/field-editor/selectionBridge";
 import { Pen } from "../primitives/index";
-import { FakeEditContext } from "./utils/fakeEditContext";
 import { defaultSchema } from "@input/pen-schema";
 import {
 	createEditor,
 	createKeyEvent,
-	createSelectAllEvent,
-	createUndoSelectionDeletionEditor,
 	flushAnimationFrames,
 	getFieldEditor,
 	setNativeSelectionRange,
-	SLOW_BEFOREINPUT_TEST_TIMEOUT_MS,
 } from "./utils/selectionDeletionTestHelpers";
 describe("@input/pen-react selection deletion: from editor chrome", () => {
 	it("deletes the full selected paragraph on backspace keydown in the active surface", async () => {

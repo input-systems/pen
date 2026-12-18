@@ -122,7 +122,7 @@ export function AICommandMenu(props: AICommandMenuProps) {
 			return;
 		}
 		const from = activeIndex;
-		let next = from;
+		let next: number;
 		switch (key) {
 			case "ArrowDown":
 				next = (from + 1) % commands.length;

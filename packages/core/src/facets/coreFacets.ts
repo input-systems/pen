@@ -158,7 +158,8 @@ export const commandsFacet = /* @__PURE__ */ defineFacet<
 >({
 	name: "pen.commands",
 	combine: (inputs) => {
-		const table: Record<string, CommandHandlerRegistration[]> = {};
+		const table: Record<string, CommandHandlerRegistration[]> =
+			Object.create(null);
 		for (const registration of inputs) {
 			const name = registration.command.name;
 			const handlers = table[name];

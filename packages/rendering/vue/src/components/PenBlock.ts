@@ -3,8 +3,12 @@ import {
 	resolveBlockDirection,
 	resolveSchemaA11y,
 } from "@input/pen-core";
-import { resolveUiMessage } from "@input/pen-dom";
-import { resolveBlockTextAlignment, resolveEditorUrl } from "@input/pen-dom";
+import {
+	activateTableCell,
+	resolveBlockTextAlignment,
+	resolveEditorUrl,
+	resolveUiMessage,
+} from "@input/pen-dom";
 import {
 	buildDataAttributes,
 	DATA_ATTRS,
@@ -542,31 +546,12 @@ function renderTable(
 							event.preventDefault();
 							event.stopPropagation();
 
-							const currentTarget = event.currentTarget;
-							const cellElement = isDomHTMLElement(currentTarget)
-								? (currentTarget.querySelector(
-										`[${DATA_ATTRS.fieldEditorSurface}]`,
-									) as HTMLElement | null)
-								: null;
-
-							if (
-								cellElement &&
-								typeof fieldEditor.activateCellFromElement ===
-									"function"
-							) {
-								fieldEditor.activateCellFromElement(
-									block.id,
-									rowIndex,
-									columnIndex,
-									cellElement,
-								);
-								return;
-							}
-
-							fieldEditor.activateCell?.(
+							activateTableCell(
+								fieldEditor,
 								block.id,
 								rowIndex,
 								columnIndex,
+								event.currentTarget,
 							);
 						},
 					},

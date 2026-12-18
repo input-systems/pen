@@ -1,11 +1,13 @@
 import { buildDocumentWriteOps } from "@input/pen-ingest";
 import {
 	convertBlockOps,
+	getInlineTextRuns,
 	supportsInlineMarks,
 	usesInlineTextSelection,
 } from "@input/pen-core";
 import type {
 	ApplyOptions,
+	BlockHandle,
 	DocumentOp,
 	Editor,
 	InlineSchema,
@@ -725,7 +727,7 @@ function buildFormatText(
 		return marksResult;
 	}
 
-	const range = resolveFormatRange(block.textContent(), request);
+	const range = resolveFormatRange(block, request);
 	if (!range.ok) {
 		return range;
 	}
@@ -965,7 +967,7 @@ function markApplyValue(
 }
 
 function resolveFormatRange(
-	text: string,
+	block: BlockHandle,
 	request: EditDocumentOperationInput,
 ): { ok: true; from: number; to: number } | { ok: false; reason: string } {
 	if (request.matchText === undefined || request.matchText === null) {
@@ -975,7 +977,7 @@ function resolveFormatRange(
 				reason: "invalid-occurrence: occurrence is only valid with matchText.",
 			};
 		}
-		return { ok: true, from: 0, to: text.length };
+		return { ok: true, from: 0, to: block.length() };
 	}
 	if (
 		typeof request.matchText !== "string" ||
@@ -987,7 +989,7 @@ function resolveFormatRange(
 		};
 	}
 
-	const starts = findMatchStarts(text, request.matchText);
+	const starts = findMatchStarts(block, request.matchText);
 	if (starts.length === 0) {
 		return {
 			ok: false,
@@ -1031,16 +1033,14 @@ function resolveFormatRange(
 	};
 }
 
-function findMatchStarts(text: string, matchText: string): number[] {
+function findMatchStarts(block: BlockHandle, matchText: string): number[] {
 	const starts: number[] = [];
-	let searchFrom = 0;
-	while (searchFrom <= text.length) {
-		const index = text.indexOf(matchText, searchFrom);
-		if (index === -1) {
-			break;
+	for (const { text, from } of getInlineTextRuns(block)) {
+		let index = text.indexOf(matchText);
+		while (index !== -1) {
+			starts.push(from + index);
+			index = text.indexOf(matchText, index + matchText.length);
 		}
-		starts.push(index);
-		searchFrom = index + matchText.length;
 	}
 	return starts;
 }

@@ -916,7 +916,7 @@ export class FieldEditorImpl implements FieldEditorSession {
 			const blockRange = new DocumentRangeImpl(
 				anchor,
 				focus,
-				this._editor.internals.doc,
+				this._editor.documentState,
 			).blockRange;
 			if (!blockRange.includes(this._focusBlockId)) {
 				this._focusBlockId = anchor.blockId;

@@ -16,47 +16,6 @@ const noDefaultExtensionsPreset = {
   },
 };
 
-function editorWithBlocks(ops: Parameters<ReturnType<typeof createEditor>["apply"]>[0]) {
-  const editor = createEditor({
-    schema: defaultSchema, preset: noDefaultExtensionsPreset,
-  });
-  editor.apply(ops);
-  return editor;
-}
-
-function editorWithTable(
-  insertOp: Parameters<ReturnType<typeof createEditor>["apply"]>[0][0],
-  cellOps: Parameters<ReturnType<typeof createEditor>["apply"]>[0],
-) {
-  const editor = createEditor({
-    schema: defaultSchema, preset: noDefaultExtensionsPreset,
-  });
-  editor.apply([insertOp]);
-  if (cellOps.length > 0) {
-    editor.apply(cellOps);
-  }
-  return editor;
-}
-
-function createFlowEditorFromSeededDocument(
-  seed: (editor: ReturnType<typeof createEditor>) => void,
-) {
-  const seedEditor = createEditor({
-    schema: defaultSchema, preset: noDefaultExtensionsPreset,
-  });
-  seed(seedEditor);
-
-  const document = seedEditor.internals.crdtDoc;
-  seedEditor.internals.adapter.setDocumentProfile?.(document, "flow");
-
-  const editor = createEditor({
-    schema: defaultSchema,document,
-    preset: noDefaultExtensionsPreset,
-  });
-  seedEditor.destroy();
-  return editor;
-}
-
 describe("@input/pen-interop/markdown: table round-trip", () => {
   it("import → editor → export produces equivalent markdown", () => {
     const inputBlocks: PendingBlock[] = [

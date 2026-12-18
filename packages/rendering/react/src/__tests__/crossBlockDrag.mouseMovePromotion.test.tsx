@@ -57,7 +57,6 @@ describe("@input/pen-react cross-block drag: promotion on mousemove", () => {
 			);
 		});
 
-		const fieldEditor = getFieldEditor(editor);
 		const inlineElements = container.querySelectorAll(
 			"[data-pen-inline-content]",
 		);

@@ -11,7 +11,8 @@ export type YjsAwareness = YAwareness;
 
 export function createYjsAwareness(doc: YjsCRDTDocument): Awareness {
 	const awareness = new YAwareness(doc.ydoc);
-	const callbackMap = new WeakMap<Function, Function>();
+	type Listener = (changes: AwarenessChangeEvent) => void;
+	const callbackMap = new WeakMap<Listener, Listener>();
 	let destroyed = false;
 
 	const wrappedAwareness: Awareness = {
@@ -34,16 +35,8 @@ export function createYjsAwareness(doc: YjsCRDTDocument): Awareness {
 			>;
 		},
 		on(event: "change", callback: (changes: AwarenessChangeEvent) => void) {
-			const wrapper = (changes: {
-				added: number[];
-				updated: number[];
-				removed: number[];
-			}) => {
-				callback({
-					added: changes.added,
-					updated: changes.updated,
-					removed: changes.removed,
-				});
+			const wrapper: Listener = ({ added, updated, removed }) => {
+				callback({ added, updated, removed });
 			};
 			callbackMap.set(callback, wrapper);
 			awareness.on(event, wrapper);
@@ -54,7 +47,7 @@ export function createYjsAwareness(doc: YjsCRDTDocument): Awareness {
 		) {
 			const wrapper = callbackMap.get(callback);
 			if (wrapper) {
-				awareness.off(event, wrapper as (...args: unknown[]) => void);
+				awareness.off(event, wrapper);
 				callbackMap.delete(callback);
 			}
 		},

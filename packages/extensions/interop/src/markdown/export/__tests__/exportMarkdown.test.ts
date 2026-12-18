@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  blocksToOps,
-  createEditor,
-  type PendingBlock,
-} from "@input/pen-core";
+import { createEditor } from "@input/pen-core";
 import { markdownExporter } from "../exporter";
 import { defaultSchema } from "@input/pen-schema";
 

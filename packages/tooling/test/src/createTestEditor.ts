@@ -31,18 +31,9 @@ export function buildTestEditor(
   } = options ?? {};
   const schema = providedSchema ?? defaultSchema;
 
-  let ydoc: Y.Doc;
-  let crdtDoc: ReturnType<typeof wrapYjsDocument>;
-
-  if (doc) {
-    ydoc = doc;
-    const wrapped = wrapYjsDocument(adapter, ydoc);
-    crdtDoc = wrapped;
-  } else {
-    const result = createTestDocument(blocks ?? []);
-    ydoc = result.ydoc;
-    crdtDoc = result.crdtDoc as ReturnType<typeof wrapYjsDocument>;
-  }
+  const crdtDoc = doc
+    ? wrapYjsDocument(adapter, doc)
+    : createTestDocument(blocks ?? []).crdtDoc;
 
   const editor = createEditor({
     ...editorOptions,

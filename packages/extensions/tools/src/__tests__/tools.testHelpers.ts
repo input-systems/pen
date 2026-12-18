@@ -35,6 +35,12 @@ export function createMockBlockHandle(input: {
 		props: {},
 		children: [] as unknown[],
 		textContent: () => text,
+		length() {
+			return this.textContent().length;
+		},
+		inlineDeltas() {
+			return this.textDeltas();
+		},
 		textDeltas: (): TextDelta[] => (text ? [{ insert: text }] : []),
 		tableRowCount: () => 0,
 		tableColumnCount: () => 0,
@@ -85,14 +91,10 @@ export function createReadDocumentEditor(): Editor {
 		blocks: () => blocks,
 		getBlock: (blockId: string) =>
 			blocks.find((block) => block.id === blockId) ?? null,
-		internals: {
-			doc: {
-				blockOrder: {
-					length: 3,
-					get: (index: number) => blocks[index]?.id,
-				},
-				blocks: { get: () => undefined },
-			},
+		documentState: {
+			preorderBlockIds: () => blocks.map((block) => block.id),
+			preorderIndexOf: (id: string) =>
+				blocks.findIndex((block) => block.id === id),
 		},
 		getSelection: () => ({
 			type: "text",

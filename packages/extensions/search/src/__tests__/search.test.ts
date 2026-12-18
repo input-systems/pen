@@ -22,6 +22,34 @@ describe("@input/pen-search helpers", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("N1 / SEC9: regex cannot match through an atom or replace it as a wildcard", () => {
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		const blockId = editor.firstBlock()!.id;
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: [
+						"a",
+						{ nodeType: "mention", props: { id: "ada" } },
+						"b",
+					],
+				},
+			],
+			{ origin: "user" },
+		);
+		const options = { ...DEFAULT_SEARCH_OPTIONS, regex: true };
+		expect(findDocumentMatches(editor, "a.*b", options)).toEqual([]);
+		expect(findDocumentMatches(editor, ".", options)).toMatchObject([
+			{ text: "a", from: 0, to: 1 },
+			{ text: "b", from: 2, to: 3 },
+		]);
+		editor.destroy();
+	});
+
 	it("SEC9: defaults regex matching to false", () => {
 		expect(DEFAULT_SEARCH_OPTIONS.regex).toBe(false);
 	});
@@ -204,6 +232,18 @@ describe("@input/pen-search helpers", () => {
 			}),
 		).toHaveLength(0);
 
+		editor.destroy();
+	});
+
+	it("LOC5: one contraction and one expansion can leave folded length unchanged", () => {
+		const editor = createDocumentWithText("e\u0301İx", { locale: "en" });
+		const ranges = (query: string) =>
+			findDocumentMatches(editor, query, DEFAULT_SEARCH_OPTIONS).map(
+				({ from, to }) => [from, to],
+			);
+		expect(ranges("é")).toEqual([[0, 2]]);
+		expect(ranges("İ")).toEqual([[2, 3]]);
+		expect(ranges("x")).toEqual([[3, 4]]);
 		editor.destroy();
 	});
 

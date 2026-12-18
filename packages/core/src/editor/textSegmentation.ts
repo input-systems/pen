@@ -240,3 +240,70 @@ export function foldAndNormalize(text: string, locale: string): string {
 		.replaceAll("\u03C2", "\u03C3")
 		.normalize("NFC");
 }
+
+/**
+ * Return literal matches in the original text's UTF-16 coordinates (LOC5).
+ * Case-sensitive matches are exact. Overlap is useful for reporting matches,
+ * while replacements need the default disjoint ranges.
+ */
+export function* findLiteralTextRanges(
+	text: string,
+	query: string,
+	options: { locale: string; caseSensitive?: boolean; overlap?: boolean },
+): IterableIterator<{ from: number; to: number }> {
+	const { locale, caseSensitive, overlap } = options;
+	const needle = caseSensitive ? query : foldAndNormalize(query, locale);
+	if (!needle) return;
+
+	const haystack = caseSensitive ? text : foldAndNormalize(text, locale);
+	let index = haystack.indexOf(needle);
+	if (index < 0) return;
+	const offsets = caseSensitive
+		? null
+		: foldedOffsets(text, haystack, locale);
+	while (index >= 0) {
+		const end = index + needle.length;
+		const range = originalRange(offsets, index, end);
+		if (range) yield range;
+		const next = range && !overlap ? end : index + 1;
+		index = haystack.indexOf(needle, next);
+	}
+}
+
+function originalRange(offsets: number[] | null, start: number, end: number) {
+	if (!offsets) return { from: start, to: end };
+	const from = offsets[start];
+	const to = offsets[end];
+	// A partial match inside an expansion has no original boundary.
+	if (from === undefined || to === undefined || to <= from) return null;
+	return { from, to };
+}
+
+// A contraction and an expansion can cancel out, as in "e\u0301İ" → "éi\u0307".
+// Most text needs no map. Segment once when normalized boundaries can differ.
+function foldedOffsets(
+	text: string,
+	folded: string,
+	locale: string,
+): number[] | null {
+	if (
+		text === folded ||
+		(text.length === folded.length && text.normalize("NFC") === text)
+	) {
+		return null;
+	}
+	const offsets: number[] = [0];
+	let cursor = 0;
+	const segments = resolveSegmenter(locale, "grapheme")?.segment(text);
+	// Keep combining marks with their base on hosts without Intl.Segmenter.
+	for (const part of segments ?? text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+		const segment = "segment" in part ? part.segment : part[0];
+		const size = foldAndNormalize(segment, locale).length;
+		if (size === segment.length) {
+			for (let i = 1; i < size; i++) offsets[cursor + i] = part.index + i;
+		}
+		cursor += size;
+		offsets[cursor] = part.index + segment.length;
+	}
+	return offsets;
+}

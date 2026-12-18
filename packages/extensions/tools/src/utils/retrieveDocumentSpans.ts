@@ -1,3 +1,4 @@
+import { foldAndNormalize } from "@input/pen-core";
 import type { Editor } from "@input/pen-types";
 import {
 	buildDocumentBlockSnapshots,
@@ -5,7 +6,7 @@ import {
 	type DocumentBlockSnapshot,
 	type DocumentContextViewMode,
 } from "./documentContext";
-import { foldAndNormalize, resolveEditorLocale } from "./editorLocale";
+import { resolveEditorLocale } from "./editorLocale";
 
 export interface RetrievedDocumentSpan {
 	id: string;
