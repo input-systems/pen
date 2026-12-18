@@ -50,6 +50,8 @@ Run each scenario once per matrix row. Keyboard only unless a step says otherwis
 
 Read the document from the top with the AT's browse/virtual cursor (VoiceOver rotor / NVDA browse / TalkBack explore).
 
+For vanilla `mountEditor`, also open a long document with default chrome and a distinctive paragraph several screens down in an interior `[data-pen-block-chunk]` (SCALE7). Before scrolling, navigate to the paragraph with the screen reader. Check that the paragraph is spoken, that reading by line continues across a chunk boundary in both directions, and that editing the revealed text works. Record any missing text in the textbox value as well as in browse mode.
+
 Pass when:
 
 - the editing surface is announced as a multiline textbox with its label

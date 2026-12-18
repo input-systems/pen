@@ -1,5 +1,16 @@
 # @input/pen-test
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @input/pen-core@0.6.3
+  - @input/pen-yjs@0.6.3
+  - @input/pen-interop@0.6.3
+  - @input/pen-schema@0.6.3
+  - @input/pen-types@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes

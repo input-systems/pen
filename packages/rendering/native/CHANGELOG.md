@@ -1,5 +1,21 @@
 # @input/pen-native
 
+## 0.6.3
+
+### Patch Changes
+
+- [#161](https://github.com/input-systems/pen/pull/161) [`a3b1b11`](https://github.com/input-systems/pen/commit/a3b1b11dd456bd28cb97b90aa02899be6c848db8) Thanks [@MatteoGauthier](https://github.com/MatteoGauthier)! - Set `scrollEnabled={false}` on `PenEditor` to grow with its text and keep the caret visible inside a parent scroll view.
+
+  Breaking: no
+
+- [#162](https://github.com/input-systems/pen/pull/162) [`f0029f7`](https://github.com/input-systems/pen/commit/f0029f799bec1242705748264ff4599e71641249) Thanks [@MatteoGauthier](https://github.com/MatteoGauthier)! - Align the iOS editor placeholder with the first insertion point so bullets, numbers and quote bars no longer overlap it.
+
+  Breaking: no
+
+- Updated dependencies []:
+  - @input/pen-core@0.6.3
+  - @input/pen-types@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes

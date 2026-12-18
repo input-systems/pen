@@ -191,8 +191,9 @@ test("pnpm test is src/hosts/*.test.js; Playwright specs are a separate populati
 	// 103 -> 104: suites/selection/p-listener-write.spec.ts (HOST9/P1, a `selectionChange` listener rewriting select-all).
 	// 104 -> 105: suites/selection/host9-document-shortcuts.spec.ts (HOST9, Mod-a and history on a body focus fell to).
 	// 105 -> 106: scenarios/sec3-browser-sanitizer.spec.ts (SEC3, the browser sanitizer on hostile and clobbering input in real engines).
-	// 106 -> 107: suites/input/k3-overrides.spec.ts (K1/K3, host key bindings on both field backends).
-	const expectedPlaywrightSpecs = 107;
+	// 106 -> 108: scenarios/{scale-chunks,ax1-vanilla-chunks}.spec.ts (SCALE7, AX1, distant vanilla chunks).
+	// 108 -> 109: suites/input/k3-overrides.spec.ts (K1/K3, host key bindings on both field backends).
+	const expectedPlaywrightSpecs = 109;
 	assert.equal(
 		playwrightSpecs.length,
 		expectedPlaywrightSpecs,

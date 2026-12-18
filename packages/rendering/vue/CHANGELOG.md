@@ -1,5 +1,16 @@
 # @input/pen-vue
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies [[`9d4106e`](https://github.com/input-systems/pen/commit/9d4106ec32d7ab7d8e29308c4f16ae8c87c188b1)]:
+  - @input/pen-dom@0.6.3
+  - @input/pen-core@0.6.3
+  - @input/pen-interop@0.6.3
+  - @input/pen-schema@0.6.3
+  - @input/pen-types@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes

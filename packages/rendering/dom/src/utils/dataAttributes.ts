@@ -35,6 +35,8 @@ export const DATA_ATTRS = {
 	 * out and paints a keystroke's chunk rather than the whole document.
 	 */
 	blockChunk: "data-pen-block-chunk",
+	/** SCALE7: scope deferred layout to vanilla hosts that adopt chrome. */
+	deferChunkLayout: "data-pen-defer-chunk-layout",
 	inlineContent: "data-pen-inline-content",
 	inlineAtom: "data-pen-inline-atom",
 	inlineAtomHost: "data-pen-inline-atom-host",
