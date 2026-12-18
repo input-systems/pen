@@ -114,6 +114,8 @@ private final class Viewport: UIScrollView {
     window.addSubview(viewport)
     viewport.addSubview(view)
     view.onContentHeightChange = { [weak viewport] in viewport?.measuredHeight = $0 }
+    // The test controls viewport changes directly, without the system keyboard resizing the window.
+    view.inputView = UIView()
     view.isScrollEnabled = false
     view.apply(state(text, selection: NSRange(location: text.utf16.count, length: 0)))
     window.makeKeyAndVisible()
@@ -205,6 +207,7 @@ func embeddedEditorHistory() throws {
     let (window, viewport, view) = try focusedEditor(text)
     defer { window.isHidden = true }
     let history = try #require(view.undoManager)
+    viewport.contentInset.bottom = 100
     view.insertText("a")
     view.apply(state(text + "a", revision: 2, ack: view.flush(), selection: view.selectedRange))
 
@@ -223,11 +226,16 @@ func embeddedEditorHistory() throws {
 
         let selection = NSRange(location: restored.utf16.count, length: 0)
         view.apply(state(restored, revision: revision, ack: ack, selection: selection))
+        try #require(view.isFirstResponder)
         #expect(viewport.contentOffset.y > 0)
+        view.frame.size.height = try #require(viewport.measuredHeight)
+        viewport.contentSize.height = view.frame.maxY
         view.layoutIfNeeded()
         #expect(view.selectedRange == selection)
         let end = try #require(view.selectedTextRange).end
-        #expect(viewport.bounds.contains(view.convert(view.caretRect(for: end), to: viewport)))
+        let caret = view.convert(view.caretRect(for: end), to: viewport)
+        #expect(viewport.contentSize.height >= caret.maxY)
+        #expect(viewport.bounds.inset(by: viewport.adjustedContentInset).contains(caret))
     }
 
     try check(history.undo, restores: text, revision: 3)

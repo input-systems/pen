@@ -298,7 +298,23 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         }
         caretReveal = bounds.height < height ? .afterResize : nil
         let caret = convert(caretRect(for: selection.end), to: viewport)
-        viewport.scrollRectToVisible(caret.insetBy(dx: 0, dy: -textContainerInset.bottom), animated: false)
+        let inset = viewport.adjustedContentInset
+        let visible = viewport.bounds.inset(by: inset)
+        guard !visible.isEmpty, !caret.isEmpty else { return }
+
+        // Move only as far as the host can scroll, even when it hasn't applied a new height yet.
+        let padding = min(textContainerInset.bottom, max(0, (visible.height - caret.height) / 2))
+        let target = caret.insetBy(dx: 0, dy: -padding)
+        let delta: CGFloat
+        if target.maxY > visible.maxY {
+            delta = target.maxY - visible.maxY
+        } else if target.minY < visible.minY {
+            delta = target.minY - visible.minY
+        } else {
+            return
+        }
+        let bottom = viewport.contentSize.height + inset.bottom - viewport.bounds.height
+        viewport.contentOffset.y = max(-inset.top, min(viewport.contentOffset.y + delta, bottom))
     }
 
     public override func layoutSubviews() {
