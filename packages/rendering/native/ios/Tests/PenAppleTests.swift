@@ -212,12 +212,18 @@ func embeddedEditorHistory() throws {
         view.selectedRange = NSRange()
         view.layoutIfNeeded()
         viewport.contentOffset = .zero
+        var sequence: Int?
+        view.onInput = { input in
+            if input["history"] != nil { sequence = input["seq"] as? Int }
+        }
         action()
+        let ack = try #require(sequence)
         view.layoutIfNeeded()
         #expect(viewport.contentOffset == .zero)
 
         let selection = NSRange(location: restored.utf16.count, length: 0)
-        view.apply(state(restored, revision: revision, ack: view.flush(), selection: selection))
+        view.apply(state(restored, revision: revision, ack: ack, selection: selection))
+        #expect(viewport.contentOffset.y > 0)
         view.layoutIfNeeded()
         #expect(view.selectedRange == selection)
         let end = try #require(view.selectedTextRange).end

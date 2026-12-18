@@ -144,7 +144,12 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         applyTypingAttributes(snapshot)
         hint.isHidden = hasText
         if decorationWidth == nil { setNeedsLayout() }
-        if history.complete() { requestCaretReveal() }
+        if history.complete(), viewport != nil, isFirstResponder {
+            // History can replace the text and move the selection in one frame.
+            layoutIfNeeded()
+            caretReveal = .requested
+            updateCaretVisibility()
+        }
         onRendered?(snapshot.revision)
     }
 
@@ -277,7 +282,11 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             onContentHeightChange?(height)
         }
 
-        guard let viewport else { return }
+        updateCaretVisibility(previousOffset: previousOffset)
+    }
+
+    private func updateCaretVisibility(previousOffset: CGPoint? = nil) {
+        guard let viewport, let height = measuredHeight else { return }
         if !isFirstResponder || viewport.isDragging || viewport.isDecelerating {
             caretReveal = nil
         }
