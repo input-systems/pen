@@ -1,6 +1,12 @@
 #if canImport(UIKit)
 import UIKit
 
+private enum MarkerLayout {
+    static let width: CGFloat = 30
+    static let gap: CGFloat = 6
+    static let extraHeight: CGFloat = 3
+}
+
 /// Bullets, numbering and peer cursors, drawn outside the editable UTF-16 string.
 final class PenDecorations: CALayer {
     @MainActor func draw(_ snapshot: PenSnapshot, styles: PenStyles, in view: UITextView, placeholderX: CGFloat?) {
@@ -20,8 +26,13 @@ final class PenDecorations: CALayer {
             label.foregroundColor = UIColor.secondaryLabel.resolvedColor(with: view.traitCollection).cgColor
             label.contentsScale = view.traitCollection.displayScale
             label.alignmentMode = .right
-            let start = min(caret.minX, placeholderX ?? caret.minX)
-            label.frame = CGRect(x: start - 36, y: caret.minY, width: 30, height: caret.height + 3)
+            let textStart = min(caret.minX, placeholderX ?? caret.minX)
+            label.frame = CGRect(
+                x: textStart - MarkerLayout.gap - MarkerLayout.width,
+                y: caret.minY,
+                width: MarkerLayout.width,
+                height: caret.height + MarkerLayout.extraHeight
+            )
             addSublayer(label)
         }
         for cursor in snapshot.cursors {

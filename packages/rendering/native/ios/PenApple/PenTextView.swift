@@ -154,7 +154,8 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         // UIKit positions the insertion point. Constrain long hints to the same line.
         let left = textContainerInset.left + (paragraph?.firstLineHeadIndent ?? 0)
         let right = bounds.width - textContainerInset.right
-        let width = min(hint.intrinsicContentSize.width, max(0, right - left))
+        let availableWidth = max(0, right - left)
+        let width = min(hint.intrinsicContentSize.width, availableWidth)
         let origin = paragraph?.alignment == .center ? caret.midX - width / 2 : caret.midX
         let x = max(left, min(origin, right - width))
         hint.frame = CGRect(x: x, y: caret.minY, width: width, height: caret.height)
