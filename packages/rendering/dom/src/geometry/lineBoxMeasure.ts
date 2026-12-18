@@ -240,6 +240,19 @@ function findFirstOffsetOnLine(
 	return lo;
 }
 
+// Inline code and surrounding text can share a baseline but have different
+// glyph tops. Require most of the shorter box to overlap so tightly spaced
+// lines that only overlap at their edges stay separate (G1, G5).
+function sharesTextLine(
+	line: Pick<LineBox, "top" | "bottom">,
+	rect: Rect,
+): boolean {
+	if (Math.abs(rect.top - line.top) <= LINE_TOP_EPSILON) return true;
+	const overlap =
+		Math.min(line.bottom, rect.bottom) - Math.max(line.top, rect.top);
+	return overlap > Math.min(line.bottom - line.top, rect.height) / 2;
+}
+
 function groupFragmentsIntoLineBoxes(
 	fragments: readonly LineFragment[],
 	text: string,
@@ -280,10 +293,7 @@ function groupFragmentsIntoLineBoxes(
 			}
 		}
 		const last = fragment.atom ? undefined : lines[lines.length - 1];
-		if (
-			last &&
-			Math.abs(fragment.rect.top - last.top) <= LINE_TOP_EPSILON
-		) {
+		if (last && sharesTextLine(last, fragment.rect)) {
 			last.bottom = Math.max(last.bottom, fragment.rect.bottom);
 			last.start = Math.min(last.start, fragment.start);
 			last.end = Math.max(last.end, fragment.end);
