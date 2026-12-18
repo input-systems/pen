@@ -1,19 +1,21 @@
 import {
-	fieldEditorHostFacet,
+	deriveContentMoves,
 	isCollapsed,
 	isMultiBlock,
+	repairAnchor,
 } from "@input/pen-core";
-import { deriveContentMoves, repairAnchor } from "@input/pen-core";
-import type { ChangeSummary, FieldEditor } from "@input/pen-types";
+import type { ChangeSummary } from "@input/pen-types";
 import {
 	handleModelEvent,
-	head,
 	normalizeCompletionText,
-	tail,
 } from "./autocompleteCompletionText";
+import {
+	buildContext,
+	getFieldEditor,
+	resolveContextEligibilityFailure,
+} from "./autocompleteControllerContext";
 import type { AutocompleteControllerHost } from "./autocompleteControllerHost";
 import {
-	resolveContextEligibilityFailure,
 	setBlockedReason,
 	setState,
 } from "./autocompleteControllerState";
@@ -225,91 +227,6 @@ export async function runRequest(
 	showSequenceSuggestion(controller);
 }
 
-export function buildContext(
-	controller: AutocompleteControllerHost,
-): AutocompleteRequestContext | null {
-	const selection = controller._editor.selection;
-	if (selection == null) {
-		setBlockedReason(controller, "missing-context");
-		return null;
-	}
-	if (selection.type !== "text") {
-		setBlockedReason(controller, "selection-not-text");
-		return null;
-	}
-	if (!isCollapsed(selection)) {
-		setBlockedReason(controller, "selection-not-collapsed");
-		return null;
-	}
-	if (isMultiBlock(selection)) {
-		setBlockedReason(controller, "selection-multi-block");
-		return null;
-	}
-	const fieldEditor = getFieldEditor(controller);
-	if (!fieldEditor) {
-		setBlockedReason(controller, "field-editor-unavailable");
-		return null;
-	}
-	if (!fieldEditor.isEditing) {
-		setBlockedReason(controller, "field-editor-not-editing");
-		return null;
-	}
-	if (!fieldEditor.isFocused) {
-		setBlockedReason(controller, "field-editor-not-focused");
-		return null;
-	}
-	if (fieldEditor.isComposing) {
-		setBlockedReason(controller, "field-editor-composing");
-		return null;
-	}
-	return buildContextForPosition(
-		controller,
-		selection.focus.blockId,
-		selection.focus.offset,
-	);
-}
-
-export function buildContextForPosition(
-	controller: AutocompleteControllerHost,
-	blockId: string,
-	offset: number,
-): AutocompleteRequestContext | null {
-	const block = controller._editor.getBlock(blockId);
-	if (!block) {
-		setBlockedReason(controller, "block-missing");
-		return null;
-	}
-	const blockPolicyFailure = resolveContextEligibilityFailure(
-		controller,
-		block.id,
-		block.type,
-	);
-	if (blockPolicyFailure) {
-		setBlockedReason(controller, blockPolicyFailure);
-		return null;
-	}
-	const blockText = block.textContent();
-	return {
-		editor: controller._editor,
-		blockId: block.id,
-		blockType: block.type,
-		offset,
-		prefixText: tail(
-			blockText.slice(0, offset),
-			controller._maxPrefixChars,
-		),
-		suffixText: head(blockText.slice(offset), controller._maxSuffixChars),
-		previousBlockText: tail(
-			block.prev?.textContent() ?? "",
-			controller._maxNeighborChars,
-		),
-		nextBlockText: head(
-			block.next?.textContent() ?? "",
-			controller._maxNeighborChars,
-		),
-	};
-}
-
 function shouldContinueRequest(
 	controller: AutocompleteControllerHost,
 	requestId: string,
@@ -460,15 +377,5 @@ export function shouldDismissForSelectionChange(
 	return (
 		selection.focus.blockId !== visibleSuggestion.blockId ||
 		selection.focus.offset !== visibleSuggestion.offset
-	);
-}
-
-export function getFieldEditor(
-	controller: AutocompleteControllerHost,
-): FieldEditor | null {
-	return (
-		(controller._editor.facet(
-			fieldEditorHostFacet,
-		) as FieldEditor | null) ?? null
 	);
 }

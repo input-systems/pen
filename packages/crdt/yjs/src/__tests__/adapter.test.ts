@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { yjsAdapter } from "../adapter";
-import type { YjsAdapterOptions } from "../adapter";
-import { isYjsCRDTDocument } from "../document";
 import type { YjsCRDTDocument } from "../document";
 
 describe("adapter", () => {

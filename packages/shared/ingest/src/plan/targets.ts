@@ -4,21 +4,8 @@ import type {
   TableColumnSchema,
 } from "@input/pen-types";
 
-const STRUCTURED_TARGET_KINDS = [
-  "block",
-  "table",
-] as const;
-
-export type StructuredTargetKind =
-  (typeof STRUCTURED_TARGET_KINDS)[number];
-
-const TARGET_EDITABILITIES = [
-  "editable",
-  "read-only",
-  "unsupported",
-] as const;
-
-export type TargetEditability = (typeof TARGET_EDITABILITIES)[number];
+export type StructuredTargetKind = "block" | "table";
+export type TargetEditability = "editable" | "read-only" | "unsupported";
 
 interface BaseTargetDescriptor {
   kind: StructuredTargetKind;

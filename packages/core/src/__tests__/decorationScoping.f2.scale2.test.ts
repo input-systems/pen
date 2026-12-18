@@ -1,8 +1,4 @@
-import type {
-	BlockDecoration,
-	Decoration,
-	InlineDecoration,
-} from "@input/pen-types";
+import type { BlockDecoration, InlineDecoration } from "@input/pen-types";
 import { describe, expect, it } from "vitest";
 
 import {

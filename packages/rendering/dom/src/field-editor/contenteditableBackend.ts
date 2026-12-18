@@ -563,20 +563,18 @@ export class ContentEditableBackend extends FieldInputBackendBase {
 	// ── Keyboard shortcuts ────────────────────────────────────
 
 	protected handleKeyDown = (event: KeyboardEvent): void => {
-		if (!this.ytext) return;
+		if (!this.ytext || event.defaultPrevented) return;
+		const composing = this.isComposing || event.isComposing;
+		if (composing && event.key !== "Escape") return;
 
-		const handled = handleFieldEditorKeyDown({
+		handleFieldEditorKeyDown({
 			event,
 			editor: this.editor,
 			fieldEditor: this.fieldEditor,
 			ytext: this.ytext,
 			// The authority after a reader sync, not the live DOM range (W35.R18).
-			range: this.resolveCurrentInputRange(),
+			range: composing ? null : this.resolveCurrentInputRange(),
 		});
-		if (handled) {
-			event.preventDefault();
-			return;
-		}
 	};
 
 	/**

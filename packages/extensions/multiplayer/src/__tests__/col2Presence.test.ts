@@ -30,11 +30,7 @@ import type {
 	MultiplayerAwarenessState,
 	MultiplayerCursorPayload,
 } from "../types";
-import {
-	VALID_WIRE_ANCHOR,
-	wireCursor,
-	wireTextSelection,
-} from "./presenceAnchors";
+import { VALID_WIRE_ANCHOR, wireCursor } from "./presenceAnchors";
 
 const LOCAL_CLIENT_ID = 1;
 const GOOD_PEER_ID = 77;

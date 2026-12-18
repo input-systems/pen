@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { createBlockIndexSnapshotFromDocument } from "../changes/fromDocument";
-import { replaceRangeOps } from "../commands/helpers";
+import { replaceRangeOps } from "../commands/rangeReplace";
 import { createEditor } from "./editorCore.testHelpers";
 
 // W5.R3 / COL4 Rule 12. A concurrent move re-inserts the entry a concurrent

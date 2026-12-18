@@ -56,6 +56,7 @@ describe("AutocompleteContinuationState", () => {
 				textSelection("block-1", 5),
 			),
 		).toBeNull();
+		expect(state.hasPrefetchedContinuation).toBe(true);
 
 		const activated = state.activatePendingAcceptedContinuation(
 			textSelection("block-1", 6),
@@ -68,6 +69,7 @@ describe("AutocompleteContinuationState", () => {
 			continuationDepth: 1,
 		});
 		expect(state.sequence).toBe(activated);
+		expect(state.hasPrefetchedContinuation).toBe(false);
 	});
 
 	it("consumes only the AI commit caused by accepting a sequence segment", () => {

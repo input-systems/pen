@@ -327,7 +327,7 @@ function crossBlockDeletionDecorations({
 
 	const decorations: Decoration[] = [];
 	const startBlockTextLength =
-		editor.getBlock(start.blockId)?.textContent().length ?? start.offset;
+		editor.getBlock(start.blockId)?.length() ?? start.offset;
 	if (start.offset < startBlockTextLength) {
 		decorations.push(
 			createStreamingDeleteDecoration({

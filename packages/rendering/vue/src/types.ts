@@ -1,18 +1,9 @@
-import type { PendingBlock } from "@input/pen-core";
-import type { AssetProvider, BlockHandle, Importer } from "@input/pen-types";
+import type { PasteImporters as DomPasteImporters } from "@input/pen-dom";
+import type { BlockHandle } from "@input/pen-types";
 import type { VNode, VNodeChild } from "vue";
 
-/**
- * Importers `PenEditor` installs for paste. Clipboard HTML falls back to
- * the built-in HTML importer when `html` is omitted; `markdown` and
- * `assets` are unhandled unless supplied, so pasted markdown arrives as
- * plain text and pasted files are dropped.
- */
-export interface PasteImporters {
-  html?: Importer<string, PendingBlock[]>;
-  markdown?: Importer<string, PendingBlock[]>;
-  assets?: AssetProvider;
-}
+/** Paste overrides scoped to this PenEditor mount. HTML falls back to the built-in importer. */
+export type PasteImporters = DomPasteImporters;
 
 /**
  * Options for the `renderInlineContent` callback a block renderer

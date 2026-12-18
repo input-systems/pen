@@ -47,10 +47,13 @@ import { readModelId } from "./helpers";
 
 export const AI_EXTENSION_NAME = "ai";
 
+// Default precedence: K1 runs the platform catalog's history.undo/redo after
+// contributed `default` bindings and before `low`/`lowest`, and those succeed
+// whenever the document has history to step. Each handler declines when
+// inline history has no turn of its own to step, leaving the key to the catalog.
 const AI_SHORTCUT_KEY_BINDINGS: readonly KeyBinding[] = [
 	{
 		key: "Mod-z",
-		priority: 1000,
 		description: "pen.ai.shortcut.undoInline",
 		handler: (editor) => {
 			const inlineHistory = getAIInlineHistoryController(editor);
@@ -62,7 +65,6 @@ const AI_SHORTCUT_KEY_BINDINGS: readonly KeyBinding[] = [
 	},
 	{
 		key: "Mod-Shift-z",
-		priority: 1000,
 		description: "pen.ai.shortcut.redoInline",
 		handler: (editor) => {
 			const inlineHistory = getAIInlineHistoryController(editor);
@@ -74,7 +76,6 @@ const AI_SHORTCUT_KEY_BINDINGS: readonly KeyBinding[] = [
 	},
 	{
 		key: "Ctrl-y",
-		priority: 1000,
 		description: "pen.ai.shortcut.redoInline",
 		handler: (editor) => {
 			const inlineHistory = getAIInlineHistoryController(editor);

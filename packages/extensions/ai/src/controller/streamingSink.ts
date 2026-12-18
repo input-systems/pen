@@ -1,17 +1,9 @@
-import {
-	deriveContentMoves,
-	repairAnchor,
-	type ContentMove,
-} from "@input/pen-core";
-import type {
-	Anchor,
-	CommitEvent,
-	DocumentRange,
-	Editor,
-} from "@input/pen-types";
+import { deriveContentMoves, repairAnchor } from "@input/pen-core";
+import type { Anchor, Point, DocumentRange, Editor } from "@input/pen-types";
 import type { AIContentFormat, AIMutationMode } from "../runtime/contracts";
-import type { GenerationTarget } from "../helpers";
-import type { AISurface } from "../types";
+import { resolveCommonSelectionMarks, type GenerationTarget } from "../helpers";
+import { buildMutationReceipt } from "../runtime/mutationReceipt";
+import type { AIMutationReceipt, AISurface } from "../types";
 import type { AIControllerImpl } from "./aiController";
 import type { GenerationExecutionState } from "./generationExecutionState";
 import {
@@ -20,6 +12,9 @@ import {
 	markdownReviewPreviewInput,
 	selectionReviewPreviewInput,
 } from "./streamingPreviewInput";
+
+const SELECTION_CHANGED_BEFORE_REWRITE =
+	"The selected content changed before the rewrite started.";
 
 /**
  * Where a generation's arriving text goes, and what close does with it.
@@ -32,12 +27,7 @@ import {
  */
 export type GenerationStreamingSink =
 	| { kind: "direct-write" }
-	| {
-			kind: "suggestion-splice";
-			blockId: string;
-			firstFrom: number;
-			firstTo: number;
-	  }
+	| { kind: "suggestion-splice" }
 	| {
 			kind: "review-preview";
 			format: "markdown";
@@ -51,7 +41,6 @@ export type GenerationStreamingSink =
 			kind: "review-preview";
 			format: "plain" | "markdown";
 			source: "selection";
-			range: Pick<DocumentRange, "start" | "end">;
 	  }
 	| { kind: "buffered-commit" }
 	| { kind: "none" };
@@ -80,24 +69,12 @@ export function resolveGenerationStreamingSink(input: {
 		input.contentFormat === "text";
 	if (
 		suggestedText &&
-		input.target.type === "selection" &&
-		input.selectionRange &&
-		input.selectionRange.start.blockId === input.selectionRange.end.blockId
+		(input.target.type === "block" ||
+			(input.selectionRange &&
+				input.selectionRange.start.blockId ===
+					input.selectionRange.end.blockId))
 	) {
-		return {
-			kind: "suggestion-splice",
-			blockId: input.selectionRange.start.blockId,
-			firstFrom: input.selectionRange.start.offset,
-			firstTo: input.selectionRange.end.offset,
-		};
-	}
-	if (suggestedText && input.target.type === "block") {
-		return {
-			kind: "suggestion-splice",
-			blockId: input.target.blockId,
-			firstFrom: input.target.offset,
-			firstTo: input.target.offset,
-		};
+		return { kind: "suggestion-splice" };
 	}
 	if (
 		input.mutationMode === "streaming-suggestions" &&
@@ -120,13 +97,32 @@ export function resolveGenerationStreamingSink(input: {
 			kind: "review-preview",
 			format: input.contentFormat === "markdown" ? "markdown" : "plain",
 			source: "selection",
-			range: input.selectionRange,
 		};
 	}
 	if (input.target.type === "block") {
 		return { kind: "buffered-commit" };
 	}
 	return { kind: "none" };
+}
+
+/**
+ * RS3: on a text lane the reply is the edit, so a `none` sink there means the
+ * selection could not be tracked. The run stops with this invalid receipt
+ * before the model is called, rather than dropping its reply as a noop.
+ */
+export function lostRewriteTargetReceipt(
+	state: Pick<GenerationExecutionState, "route" | "streamingSink">,
+): AIMutationReceipt | null {
+	if (
+		state.route.editsArriveAsToolCalls ||
+		state.streamingSink.kind !== "none"
+	) {
+		return null;
+	}
+	return buildMutationReceipt({
+		status: "invalid",
+		issues: [SELECTION_CHANGED_BEFORE_REWRITE],
+	});
 }
 
 export function applyGenerationStreamingDelta(
@@ -164,82 +160,32 @@ export function applyGenerationStreamingDelta(
  * every later delta spliced into the wrong place.
  */
 export interface SuggestionSpliceHead {
-	/**
-	 * Start of the range the first delta marks deleted, cleared once that delta
-	 * has had its chance. Null when the rewrite starts collapsed.
-	 */
-	deleteFrom: Anchor | null;
-	/** Where the next delta inserts. Suggest mode inserts at the range end. */
 	writeHead: Anchor;
-	/** User marks shared by the text being rewritten. */
 	marks?: Record<string, unknown>;
-	/** Stop repairing. The generation is over. */
 	release(): void;
 }
 
 export function createSuggestionSpliceHead(
 	editor: Editor,
-	sink: GenerationStreamingSink,
+	at: Point,
 	marks?: Record<string, unknown>,
 ): SuggestionSpliceHead | null {
-	if (sink.kind !== "suggestion-splice") {
-		return null;
-	}
-	// assoc 1 so each delta we insert leaves the head after it (AN2); the
-	// delete start takes assoc -1 so it stays outside the arriving text.
-	const writeHead = editor.anchors.create(
-		{ blockId: sink.blockId, offset: sink.firstTo },
-		1,
-	);
-	if (!writeHead) {
-		return null;
-	}
-	const deleteFrom =
-		sink.firstTo > sink.firstFrom
-			? editor.anchors.create(
-					{ blockId: sink.blockId, offset: sink.firstFrom },
-					-1,
-				)
-			: null;
-
-	let lastCommitId = Number.NaN;
+	const writeHead = editor.anchors.create(at, 1);
+	if (!writeHead) return null;
 	const head: SuggestionSpliceHead = {
-		deleteFrom,
 		writeHead,
-		...(marks ? { marks } : {}),
-		release: editor.on("commit", (event: CommitEvent) => {
-			if (event.summary.commitId === lastCommitId) {
-				return;
-			}
-			lastCommitId = event.summary.commitId;
-			// AN14: a split or merge under the rewrite moves the head into
-			// another block, and repair is what carries it across. Resolving
-			// alone would leave the next delta wherever the old offset landed.
-			const moves = deriveContentMoves(event.summary, undefined);
-			head.writeHead = repairThroughMoves(editor, head.writeHead, moves);
-			if (head.deleteFrom) {
-				head.deleteFrom = repairThroughMoves(
-					editor,
-					head.deleteFrom,
-					moves,
-				);
-			}
+		marks,
+		release: editor.on("commit", (event) => {
+			const moves = deriveContentMoves(
+				event.summary,
+				event.origin.intent,
+			);
+			head.writeHead = repairAnchor(editor, head.writeHead, moves);
+			// AN14 measures the next split against the most recent resolution.
+			editor.anchors.resolve(head.writeHead);
 		}),
 	};
 	return head;
-}
-
-function repairThroughMoves(
-	editor: Editor,
-	anchor: Anchor,
-	moves: readonly ContentMove[],
-): Anchor {
-	const repaired = repairAnchor(editor, anchor, moves);
-	// repair reads the position the anchor last resolved at, and only a
-	// resolve refreshes that. Skip it and the next split is measured against
-	// wherever the head sat several deltas ago.
-	editor.anchors.resolve(repaired);
-	return repaired;
 }
 
 function applySuggestionSplice(
@@ -247,48 +193,54 @@ function applySuggestionSplice(
 	state: GenerationExecutionState,
 	nextDelta: string,
 ): void {
-	const head = state.suggestionSpliceHead;
-	if (!head) {
+	if (!nextDelta || state.currentMutationReceipt?.status === "invalid")
 		return;
-	}
 	const editor = controller._editor;
-	const to = editor.anchors.resolve(head.writeHead);
-	if (!to) {
-		// AN1: a null resolve is a store miss as readily as a dead block. A
-		// store miss retries on the next delta; a removed block ends the sink,
-		// which is also what keeps this from reporting once per delta.
-		if (!editor.getBlock(head.writeHead.blockId)) {
-			head.release();
-			state.suggestionSpliceHead = null;
-			reportSpliceDegraded(
-				controller,
-				"The block being rewritten was removed; dropped the streamed text.",
-			);
+	let head = state.suggestionSpliceHead;
+	let from: number | undefined;
+	if (!head && state.target.type === "selection") {
+		// Inward-facing range anchors keep concurrent typing at either edge.
+		// Only the first delta can replace text. Subsequent deltas follow the
+		// insertion head, including through a collaborator's block split.
+		const selection = state.selectionRange?.unchangedSelection();
+		if (
+			!selection ||
+			selection.anchor.blockId !== selection.focus.blockId
+		) {
+			state.currentMutationReceipt = buildMutationReceipt({
+				status: "invalid",
+				issues: [SELECTION_CHANGED_BEFORE_REWRITE],
+			});
+			return;
 		}
+		from = selection.anchor.offset;
+		head = createSuggestionSpliceHead(
+			editor,
+			selection.focus,
+			resolveCommonSelectionMarks(editor, selection),
+		);
+		state.suggestionSpliceHead = head;
+		state.selectionRange?.release();
+		state.selectionRange = null;
+	}
+	const to = head && editor.anchors.resolve(head.writeHead);
+	if (!head || !to) {
+		const message =
+			"The write position could not be resolved. Stopped the streamed suggestion.";
+		state.currentMutationReceipt = buildMutationReceipt({
+			status: "invalid",
+			issues: [message],
+		});
+		reportSpliceDegraded(controller, message);
 		return;
 	}
-	const deleteFrom = head.deleteFrom
-		? editor.anchors.resolve(head.deleteFrom)
-		: null;
-	// the delete gets exactly this one delta: once text is inserted at the
-	// head, a later attempt would span the arriving text too and mark it
-	// deleted along with the original.
-	const hadDelete = head.deleteFrom != null;
-	head.deleteFrom = null;
-	const deletes = deleteFrom != null && deleteFrom.blockId === to.blockId;
-	if (hadDelete && !deletes) {
-		reportSpliceDegraded(
-			controller,
-			"The text being rewritten moved to another block; kept it and appended the rewrite.",
-		);
-	}
-	const from = deletes ? Math.min(deleteFrom.offset, to.offset) : to.offset;
-	controller._applySuggestedAIOps(
+	const before = editor.lastChangeSummary;
+	controller._suggestedOperationRunner.apply(
 		[
 			{
 				type: "splice-text",
 				blockId: to.blockId,
-				from,
+				from: from ?? to.offset,
 				to: to.offset,
 				insert: nextDelta,
 				...(head.marks ? { marks: head.marks } : {}),
@@ -297,6 +249,12 @@ function applySuggestionSplice(
 		state.context?.sessionId,
 		{ undoGroupId: state.seedGeneration.undoGroupId },
 	);
+	if (editor.lastChangeSummary === before) {
+		state.currentMutationReceipt = buildMutationReceipt({
+			status: "invalid",
+			issues: ["The editor declined the streamed suggestion."],
+		});
+	}
 }
 
 /**
@@ -339,10 +297,12 @@ function applyReviewPreviewDelta(
 		);
 		return;
 	}
+	const range = state.selectionRange?.resolve();
+	if (!range) return;
 	const preview = selectionReviewPreviewInput(controller._editor, {
 		sessionId,
 		turnId: active.turnId,
-		range: sink.range,
+		range,
 		text: state.currentText,
 		format: sink.format,
 	});

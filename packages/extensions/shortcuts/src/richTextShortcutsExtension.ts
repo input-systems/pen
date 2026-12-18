@@ -1,4 +1,6 @@
+import { getCommandRegistry, isCollapsed, toggleMark } from "@input/pen-core";
 import type {
+	Editor,
 	Extension,
 	KeyBinding,
 } from "@input/pen-types";
@@ -69,9 +71,11 @@ function buildKeyBindings(
 		for (const key of keys) {
 			keyBindings.push({
 				key,
-				priority: 100,
+				...(options.bindings?.[markType]
+					? { priority: 100 }
+					: { command: toggleMark }),
 				description: BINDING_DESCRIPTIONS[markType],
-				handler: (editor) => toggleInlineMark(editor, markType),
+				handler: (editor) => toggleMarkFromKeymap(editor, markType),
 			});
 		}
 	}
@@ -80,11 +84,31 @@ function buildKeyBindings(
 		const onToggleLink = options.onToggleLink;
 		keyBindings.push({
 			key: "Mod-k", // unmapped: host onToggleLink; no catalog command
-			priority: 100,
 			description: "Toggle link",
 			handler: (editor) => onToggleLink(editor),
 		});
 	}
 
 	return keyBindings;
+}
+
+/**
+ * K1, D2: the shortcut dispatches `pen.toggleMark` before any check of
+ * its own, so an installed handler gets first refusal, including one that
+ * formats a table cell, which holds no text selection. Core's handler
+ * treats a collapsed caret as a miss; the binding then arms a pending mark
+ * (D7). Declining leaves the key to later bindings, and the catalog skips
+ * a default binding's command because it was already attempted.
+ */
+function toggleMarkFromKeymap(
+	editor: Editor,
+	markType: ShortcutMark,
+): boolean {
+	const handled = getCommandRegistry(editor)?.dispatch(
+		toggleMark,
+		{ mark: markType },
+		{ fromKeymap: true },
+	);
+	if (handled) return true;
+	return isCollapsed(editor.selection) && toggleInlineMark(editor, markType);
 }

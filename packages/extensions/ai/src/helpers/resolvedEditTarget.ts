@@ -29,7 +29,7 @@ function createResolvedSelectionEditTarget(
 	editor: Editor,
 	selection: TextSelection,
 ): ResolvedEditTarget {
-	const range = selectionToRange(editor.internals.doc, selection);
+	const range = selectionToRange(editor.documentState, selection);
 	return {
 		kind: "selection",
 		blockId: range.start.blockId,
@@ -45,14 +45,14 @@ function createResolvedScopedEditTarget(
 	scope: ModelOperationScopedRangeTarget["scope"],
 	contentFormat: AIContentFormat,
 ): ResolvedEditTarget {
-	const range = selectionToRange(editor.internals.doc, selection);
+	const range = selectionToRange(editor.documentState, selection);
 	return {
 		kind: "scoped-range",
 		scope,
 		blockId: range.start.blockId,
 		anchor: { ...selection.anchor },
 		focus: { ...selection.focus },
-		blockIds: [...range.blockRange],
+		blockIds: range.blockRange,
 		sourceText: resolveSelectionText(editor, selection),
 		contentFormat,
 	};
@@ -84,11 +84,10 @@ function resolveWholeMarkdownBlockSelection(
 	editor: Editor,
 	selection: TextSelection,
 ): TextSelection | null {
-	const range = selectionToRange(editor.internals.doc, selection);
-	const selectedBlockIds =
-		range.end.offset === 0 && range.blockRange.length > 1
-			? range.blockRange.slice(0, -1)
-			: [...range.blockRange];
+	const range = selectionToRange(editor.documentState, selection);
+	const selectedBlockIds = range.blockRange;
+	if (range.end.offset === 0 && selectedBlockIds.length > 1)
+		selectedBlockIds.pop();
 	const blockIds = trimChromeBoundaries(editor, selectedBlockIds);
 	const firstBlockId = blockIds[0];
 	const lastBlockId = blockIds[blockIds.length - 1];
@@ -327,7 +326,7 @@ function resolveDocumentBlockRangeSelection(
 		anchor: { blockId: firstBlockId, offset: 0 },
 		focus: {
 			blockId: lastBlockId,
-			offset: lastBlock?.textContent().length ?? 0,
+			offset: lastBlock?.length() ?? 0,
 		},
 		blockRange: resolvedBlockIds,
 		isMultiBlock: resolvedBlockIds.length > 1,

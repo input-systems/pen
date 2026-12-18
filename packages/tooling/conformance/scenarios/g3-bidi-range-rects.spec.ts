@@ -499,8 +499,8 @@ async function measureCase(
 				observeFonts: false,
 			});
 
-			let penRects: SerializedRect[] = [];
-			let runs: BidiRunSnapshot[] = [];
+			let penRects: SerializedRect[];
+			let runs: BidiRunSnapshot[];
 			try {
 				penRects = reader
 					.rangeRects({

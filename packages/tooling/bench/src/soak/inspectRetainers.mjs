@@ -8,7 +8,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { writeHeapSnapshot } from "node:v8";
 import { Session } from "node:inspector/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { textStreamExtension } from "@input/pen-core";
@@ -16,9 +15,7 @@ import {
 	createTestEditor,
 	createTwoPeerHarness,
 } from "@input/pen-test";
-
-const require = createRequire(import.meta.url);
-const { parseHeapSnapshot } = require("./parseHeapSnapshot.cjs");
+import { parseHeapSnapshot } from "./parseHeapSnapshot.mjs";
 
 const SCALE4_SOAK_ITERATIONS_ENV = "SCALE4_SOAK_ITERATIONS";
 const DEFAULT_ITERATIONS = 80;

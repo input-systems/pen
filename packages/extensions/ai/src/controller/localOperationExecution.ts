@@ -1,3 +1,4 @@
+import { commitRequestedOperationResult } from "./operationCommit";
 import { generateId } from "@input/pen-types";
 import type { AIMutationReceipt, GenerationState } from "../types";
 import type { AIControllerImpl } from "./aiController";
@@ -241,15 +242,16 @@ export async function executeLocalOperation(
 				if (streamingSink.kind === "review-preview") {
 					clearScopedMarkdownPreview();
 				}
-				currentMutationReceipt =
-					controller._commitRequestedOperationResult(
-						operation,
-						event.text,
-						context?.sessionId,
-						{
-							contentFormat,
-						},
-					);
+				currentMutationReceipt = commitRequestedOperationResult(
+					controller,
+					operation,
+					event.text,
+					context?.sessionId,
+					{
+						contentFormat,
+						mutationMode,
+					},
+				);
 				continue;
 			}
 
@@ -273,12 +275,14 @@ export async function executeLocalOperation(
 			currentText.length > 0 &&
 			operation.kind === "document-transform"
 		) {
-			currentMutationReceipt = controller._commitRequestedOperationResult(
+			currentMutationReceipt = commitRequestedOperationResult(
+				controller,
 				operation,
 				currentText,
 				context?.sessionId,
 				{
 					contentFormat,
+					mutationMode,
 				},
 			);
 		} else if (
@@ -287,12 +291,14 @@ export async function executeLocalOperation(
 			streamingSink.kind === "review-preview"
 		) {
 			clearScopedMarkdownPreview();
-			currentMutationReceipt = controller._commitRequestedOperationResult(
+			currentMutationReceipt = commitRequestedOperationResult(
+				controller,
 				operation,
 				currentText,
 				context?.sessionId,
 				{
 					contentFormat,
+					mutationMode,
 				},
 			);
 		}

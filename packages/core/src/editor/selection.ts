@@ -16,11 +16,15 @@ import type {
 } from "@input/pen-types";
 import { usesInlineTextSelection } from "../schema/fieldEditorCapabilities";
 import { createBlockHandle } from "../schema/handles";
-import { getSelectionBlockRange, selectionToRange } from "../selection/helpers";
+import {
+	getSelectionBlockRange,
+	textSelectionSlices,
+} from "../selection/helpers";
 import { deriveContentMoves, repairAnchor } from "./anchorRepair";
 import type { EditorAnchorsImpl } from "./anchors";
 import { resolveCellSelectionMatrix } from "./cellSelection";
 import { EventEmitter } from "./events";
+import { renderTextSlices } from "./operationSelectionTargets";
 import {
 	cellStructureChanged,
 	mapSelectionState,
@@ -187,29 +191,9 @@ export class SelectionAuthorityImpl implements SelectionAuthority {
 		}
 
 		if (sel.type === "text") {
-			const range = selectionToRange(this._doc, sel);
-			const blockIds = getSelectionBlockRange(this._rangeSource(), sel);
-			if (blockIds.length <= 1) {
-				const full = this._logicalText(sel.anchor.blockId);
-				const from = Math.min(sel.anchor.offset, sel.focus.offset);
-				const to = Math.max(sel.anchor.offset, sel.focus.offset);
-				return full.slice(from, to);
-			}
-
-			const parts = blockIds.map((blockId, index) => {
-				const full = this._logicalText(blockId);
-				if (blockIds.length === 1) {
-					return full.slice(range.start.offset, range.end.offset);
-				}
-				if (index === 0) {
-					return full.slice(range.start.offset);
-				}
-				if (index === blockIds.length - 1) {
-					return full.slice(0, range.end.offset);
-				}
-				return full;
-			});
-			return parts.join("\n");
+			return renderTextSlices(
+				textSelectionSlices(this.getSelectedBlocks(), sel),
+			);
 		}
 
 		if (sel.type === "block") {
@@ -349,32 +333,8 @@ export class SelectionAuthorityImpl implements SelectionAuthority {
 		return clampOffsetToLength(offset, this._logicalLength(blockId));
 	}
 
-	private _logicalText(blockId: string): string {
-		if (!this._blockExists(blockId)) {
-			return "";
-		}
-		const stored = this._handle(blockId)
-			.textDeltas()
-			.map((delta) => delta.insert)
-			.join("");
-		return stored;
-	}
-
-	/** N1: each inline embed occupies one logical offset. */
 	private _logicalLength(blockId: string): number {
-		if (!this._blockExists(blockId)) {
-			return 0;
-		}
-		let stored = "";
-		let embeds = 0;
-		for (const delta of this._handle(blockId).inlineDeltas()) {
-			if (typeof delta.insert === "string") {
-				stored += delta.insert;
-			} else {
-				embeds += 1;
-			}
-		}
-		return stored.length + embeds;
+		return this._blockExists(blockId) ? this._handle(blockId).length() : 0;
 	}
 
 	private _tableGrid(blockId: string): { rows: number; cols: number } | null {

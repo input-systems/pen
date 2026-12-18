@@ -11,16 +11,12 @@ import type {
 	Awareness,
 	DocumentSession,
 	DocumentScope,
-	DocumentScopeReplacementEvent,
 	DocumentProfile,
-	Extension,
 	DocumentOp,
 	ApplyOptions,
 	BeforeApplyHookOptions,
 	OpOrigin,
 	SelectionState,
-	TextSelection,
-	DocumentRange,
 	BlockHandle,
 	Block,
 	DocumentState,
@@ -43,7 +39,10 @@ import type {
 } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
 import { yjsAdapter } from "@input/pen-yjs";
-import { resolveEditorSchema } from "../schema/emptySchema";
+import {
+	resolveDocumentProfile,
+	resolveEditorPreset,
+} from "./resolveEditorOptions";
 import { SchemaEngineImpl } from "../schema/normalize";
 import { EventEmitter } from "./events";
 import { ApplyPipeline } from "./apply";
@@ -60,16 +59,20 @@ import {
 import { emptyDecorationSet } from "./decorations";
 import { createDocumentSession } from "./documentSession";
 
-import { installEditorCommandRegistry } from "../commands/install";
+import { builtinCommandHandlers } from "../commands/builtin";
+import { editorCommandProvider } from "../commands/install";
 import { beforeApplyFacet } from "../facets/coreFacets";
-import { textStreamFacet } from "../facets/controllerFacets";
+import {
+	assetProviderFacet,
+	textStreamFacet,
+} from "../facets/controllerFacets";
 import { a11yLabelFacet } from "../facets/a11yFacets";
 import {
 	localeFacet,
 	messagesFacet,
 	resolveEnvironmentLocale,
 } from "../facets/i18nFacets";
-import { createFacetRegistry, type FacetRegistry } from "../facets/registry";
+import { FacetRegistryImpl } from "../facets/registry";
 import {
 	getRawBlockMap,
 	getEditorInternals,
@@ -92,14 +95,11 @@ import { snapshotSelectionRecord } from "./commitEvent";
 import { createRejectedTextStreamWriter } from "./rejectedTextStreamWriter";
 import {
 	createPenDocumentForEditor,
-	resolveEditorExtensions,
 	installProfilePolicyHook,
 	enforceDocumentProfileBoundary,
 	refreshCoreSlots,
-	bindEditorSession,
+	attachEditorSession,
 	bindEditorScope,
-	handleEditorScopeReplacement,
-	resolveEditorDocumentProfile,
 	persistEditorDocumentProfile,
 	rebindActiveScope,
 	refreshUndoManager,
@@ -111,27 +111,18 @@ import {
 	syncDocumentProfileFromStorage,
 	wireEditorObservation,
 	teardownEditorObservation,
-	NOOP_UNDO,
 } from "./editorLifecycle";
+import { NOOP_UNDO } from "./undoManager";
 import {
 	replaceEditorSelection,
 	deleteEditorSelection,
-	getTextForBlock,
-	usesInlineTextSelectionForBlock,
-	getBlockSelectionSpan,
-	isWholeBlockSelection,
-	sliceInlineDeltas,
-	buildMultiBlockTextReplacement,
-	deleteMultiBlockTextRange,
-	replaceMultiBlockTextRange,
 } from "./editorSelectionMutations";
 import type {
 	DocumentCommitEvent,
 	EditorImplInternal,
-	EditorSelectionMutationContext,
 } from "./editorImplContext";
 import { runPendingEmptyBlockMigrations } from "../migrations/runPendingEmptyBlockMigrations";
-import { createTextSelection, selectionToRange } from "../selection/helpers";
+import { createTextSelection } from "../selection/helpers";
 import {
 	buildTransitionSnapshot,
 	fromTransitionSelection,
@@ -174,7 +165,7 @@ class EditorImpl implements Editor {
 	private readonly _decorationCollector: DecorationCollector;
 	private readonly _viewId = generateId();
 	private _extensionLifecycle: Promise<void> = Promise.resolve();
-	private _facetRegistry!: FacetRegistry;
+	private readonly _facetRegistry: FacetRegistryImpl;
 	private _slotDeprecationWarned = new Set<string>();
 	private _isDestroyed = false;
 	private readonly _pipelinePhaseListeners: Array<
@@ -187,29 +178,22 @@ class EditorImpl implements Editor {
 		return this as unknown as EditorImplInternal;
 	}
 
-	private get _selectionCtx(): EditorSelectionMutationContext {
-		return this as unknown as EditorSelectionMutationContext;
-	}
-
 	readonly undoManager: UndoManager;
 
-	constructor(options: CreateEditorOptions = {}) {
-		this._registry = resolveEditorSchema(options);
+	constructor(options: CreateEditorOptions, session: DocumentSession) {
 		this._explicitEditorViewMode = options.editorViewMode ?? null;
-		this._adapter =
-			options.documentSession?.adapter ?? options.crdt ?? yjsAdapter();
-		const documentSession =
-			options.documentSession ??
-			createDocumentSession({
-				adapter: this._adapter,
-				document: options.document,
-				destroyWhenIdle: true,
-				ownsDocuments: options.document == null,
-			});
-		this._bindSession(documentSession, options.documentScopeId);
-		this._documentProfile = this._resolveDocumentProfile(
+		this._adapter = session.adapter;
+		bindEditorScope(this._impl, session, options.documentScopeId);
+		this._documentProfile = resolveDocumentProfile(
+			this._adapter,
+			this._crdtDoc,
 			options.documentProfile,
 		);
+		const { schema, extensions } = resolveEditorPreset(
+			options,
+			this._documentProfile,
+		);
+		this._registry = schema;
 		this._editorViewMode =
 			this._explicitEditorViewMode ?? this._documentProfile;
 		this._clientId = this._adapter.getClientId(this._crdtDoc);
@@ -251,31 +235,34 @@ class EditorImpl implements Editor {
 		);
 
 		this._extensions = new ExtensionManagerImpl(this._emitter);
-		const allExtensions = this._resolveExtensions(options);
-		for (const ext of allExtensions) {
+		for (const ext of extensions) {
 			this._extensions.register(ext);
 		}
 		const resolvedLocale = options.locale ?? resolveEnvironmentLocale();
-		const i18nProviders = [
+		const providers = [
 			localeFacet.of(
 				resolvedLocale,
 				options.locale != null ? "highest" : "lowest",
 			),
 		];
 		if (options.messages) {
-			i18nProviders.push(messagesFacet.of(options.messages, "highest"));
+			providers.push(messagesFacet.of(options.messages, "highest"));
 		}
 		if (options.a11yLabel != null) {
-			i18nProviders.push(a11yLabelFacet.of(options.a11yLabel, "highest"));
+			providers.push(a11yLabelFacet.of(options.a11yLabel, "highest"));
 		}
-		this._facetRegistry = createFacetRegistry({
+		if (options.assets) {
+			providers.push(assetProviderFacet.of(options.assets, "highest"));
+		}
+		this._facetRegistry = new FacetRegistryImpl({
 			editor: this,
-			extensions: allExtensions,
-			providers: i18nProviders,
+			extensions,
+			providers: [
+				...providers,
+				editorCommandProvider(this),
+				...builtinCommandHandlers(),
+			],
 		});
-		this._facetRegistry.markReady();
-		installEditorCommandRegistry(this);
-
 		this._installProfilePolicyHook();
 
 		this.undoManager = NOOP_UNDO;
@@ -306,6 +293,7 @@ class EditorImpl implements Editor {
 			this._crdtDoc,
 			this._documentProfile,
 		);
+		this._facetRegistry.markReady();
 
 		this._pipeline._init(
 			(event) => {
@@ -315,6 +303,8 @@ class EditorImpl implements Editor {
 			(phase) => this._recordPipelinePhase(phase),
 			() => this._captureSelectionBeforeForCommit(),
 		);
+		// Attach only after preset, schema and facet initialization can no longer fail.
+		attachEditorSession(this._impl, session);
 		this._wireObservation();
 		this._extensionLifecycle = this._activateExtensions();
 
@@ -474,7 +464,16 @@ class EditorImpl implements Editor {
 		selection: SelectionState,
 		options?: { origin?: SelectionOrigin },
 	): void {
-		this._writeSelection(selection, options?.origin ?? "programmatic");
+		const before = this._selection.record.version;
+		this._selection.set(selection, {
+			origin: options?.origin ?? "programmatic",
+		});
+		const after = this._selection.record.version;
+		if (after !== before) {
+			this._facetRegistry.settle({
+				selectionVersion: after,
+			});
+		}
 	}
 
 	getSelection(): SelectionState {
@@ -482,20 +481,20 @@ class EditorImpl implements Editor {
 	}
 
 	selectBlock(blockId: string, options?: SelectionWriteOptions): void {
-		this._writeSelection(
+		this.setSelection(
 			{ type: "block", blockIds: [blockId], head: blockId },
-			options?.origin ?? "programmatic",
+			options,
 		);
 	}
 
 	selectBlocks(blockIds: string[], options?: SelectionWriteOptions): void {
-		this._writeSelection(
+		this.setSelection(
 			{
 				type: "block",
 				blockIds,
 				head: blockIds[blockIds.length - 1] ?? blockIds[0] ?? "",
 			},
-			options?.origin ?? "programmatic",
+			options,
 		);
 	}
 
@@ -505,14 +504,14 @@ class EditorImpl implements Editor {
 		col: number,
 		options?: SelectionWriteOptions,
 	): void {
-		this._writeSelection(
+		this.setSelection(
 			{
 				type: "cell",
 				blockId,
 				anchor: { row, col },
 				head: { row, col },
 			},
-			options?.origin ?? "programmatic",
+			options,
 		);
 	}
 
@@ -522,10 +521,7 @@ class EditorImpl implements Editor {
 		head: { row: number; col: number },
 		options?: SelectionWriteOptions,
 	): void {
-		this._writeSelection(
-			{ type: "cell", blockId, anchor, head },
-			options?.origin ?? "programmatic",
-		);
+		this.setSelection({ type: "cell", blockId, anchor, head }, options);
 	}
 
 	selectText(
@@ -546,10 +542,7 @@ class EditorImpl implements Editor {
 		focus: { blockId: string; offset: number },
 		options?: SelectionWriteOptions,
 	): void {
-		this._writeSelection(
-			createTextSelection({ anchor, focus }),
-			options?.origin ?? "programmatic",
-		);
+		this.setSelection(createTextSelection({ anchor, focus }), options);
 	}
 
 	selectAll(
@@ -562,9 +555,9 @@ class EditorImpl implements Editor {
 			toTransitionSelection(this),
 			behavior,
 		);
-		this._writeSelection(
+		this.setSelection(
 			fromTransitionSelection(next, snapshot.blockOrder),
-			options?.origin ?? "programmatic",
+			options,
 		);
 	}
 
@@ -576,12 +569,12 @@ class EditorImpl implements Editor {
 		return this._selection.getSelectedBlocks();
 	}
 
-	replaceSelection(content: string | Block[]): void {
-		replaceEditorSelection(this._selectionCtx, content);
+	replaceSelection(content: string | Block[], options?: ApplyOptions): void {
+		replaceEditorSelection(this, content, options);
 	}
 
 	deleteSelection(options?: ApplyOptions): void {
-		deleteEditorSelection(this._selectionCtx, options);
+		deleteEditorSelection(this, options);
 	}
 
 	// ── Decorations ──────────────────────────────────────────
@@ -655,10 +648,6 @@ class EditorImpl implements Editor {
 		return createPenDocumentForEditor(this._impl, crdtDoc);
 	}
 
-	private _resolveExtensions(options: CreateEditorOptions): Extension[] {
-		return resolveEditorExtensions(this._impl, options);
-	}
-
 	private _installProfilePolicyHook(): void {
 		installProfilePolicyHook(this._impl);
 	}
@@ -669,27 +658,6 @@ class EditorImpl implements Editor {
 
 	private _refreshCoreSlots(): void {
 		refreshCoreSlots(this._impl);
-	}
-
-	private _bindSession(session: DocumentSession, scopeId?: string): void {
-		bindEditorSession(this._impl, session, scopeId);
-	}
-
-	private _bindScope(session: DocumentSession, scopeId?: string): void {
-		bindEditorScope(this._impl, session, scopeId);
-	}
-
-	private _handleScopeReplacement(
-		session: DocumentSession,
-		event: DocumentScopeReplacementEvent,
-	): void {
-		handleEditorScopeReplacement(this._impl, session, event);
-	}
-
-	private _resolveDocumentProfile(
-		requestedProfile?: DocumentProfile,
-	): DocumentProfile {
-		return resolveEditorDocumentProfile(this._impl, requestedProfile);
 	}
 
 	private async _rebindActiveScope(): Promise<void> {
@@ -744,20 +712,6 @@ class EditorImpl implements Editor {
 		);
 	}
 
-	private _writeSelection(
-		selection: SelectionState,
-		origin: SelectionOrigin,
-	): void {
-		const before = this._selection.record.version;
-		this._selection.set(selection, { origin });
-		const after = this._selection.record.version;
-		if (after !== before) {
-			this._facetRegistry.settle({
-				selectionVersion: after,
-			});
-		}
-	}
-
 	private _syncDocumentProfileFromStorage(): void {
 		syncDocumentProfileFromStorage(this._impl);
 	}
@@ -768,74 +722,6 @@ class EditorImpl implements Editor {
 
 	private _teardownObservation(): void {
 		teardownEditorObservation(this._impl);
-	}
-
-	private _getTextForBlock(blockId: string): string {
-		return getTextForBlock(this._selectionCtx, blockId);
-	}
-
-	private _getSelectionRange(sel: TextSelection): DocumentRange {
-		return selectionToRange(this._doc, sel);
-	}
-
-	private _usesInlineTextSelection(blockId: string): boolean {
-		return usesInlineTextSelectionForBlock(this._selectionCtx, blockId);
-	}
-
-	private _getBlockSelectionSpan(blockId: string): number {
-		return getBlockSelectionSpan(this._selectionCtx, blockId);
-	}
-
-	private _isWholeBlockSelection(
-		blockId: string,
-		startOffset: number,
-		endOffset: number,
-	): boolean {
-		return isWholeBlockSelection(
-			this._selectionCtx,
-			blockId,
-			startOffset,
-			endOffset,
-		);
-	}
-
-	private _collapseToPoint(point: { blockId: string; offset: number }): void {
-		this._writeSelection(
-			createTextSelection({ anchor: point, focus: point }),
-			"programmatic",
-		);
-	}
-
-	private _sliceInlineDeltas(
-		blockId: string,
-		startOffset: number,
-	): Array<{ insert: string; attributes?: Record<string, unknown> }> {
-		return sliceInlineDeltas(this._selectionCtx, blockId, startOffset);
-	}
-
-	private _buildMultiBlockTextReplacement(
-		range: DocumentRange,
-		insertedText: string,
-	): { ops: DocumentOp[]; caret: { blockId: string; offset: number } } {
-		return buildMultiBlockTextReplacement(
-			this._selectionCtx,
-			range,
-			insertedText,
-		);
-	}
-
-	private _deleteMultiBlockTextRange(
-		range: DocumentRange,
-		options?: ApplyOptions,
-	): { blockId: string; offset: number } | null {
-		return deleteMultiBlockTextRange(this._selectionCtx, range, options);
-	}
-
-	private _replaceMultiBlockTextRange(
-		range: DocumentRange,
-		text: string,
-	): { blockId: string; offset: number } {
-		return replaceMultiBlockTextRange(this._selectionCtx, range, text);
 	}
 
 	private _resolveBeforeApplyHooks(): ReadonlyArray<
@@ -852,21 +738,27 @@ class EditorImpl implements Editor {
 	}
 }
 
-export function createEditor(options?: CreateEditorOptions): Editor {
-	return new EditorImpl(options);
+export function createEditor(options: CreateEditorOptions = {}): Editor {
+	const session =
+		options.documentSession ??
+		createDocumentSession({
+			adapter: options.crdt ?? yjsAdapter(),
+			document: options.document,
+			destroyWhenIdle: true,
+			ownsDocuments: options.document == null,
+		});
+	try {
+		return new EditorImpl(options, session);
+	} catch (error) {
+		if (!options.documentSession) session.destroy();
+		throw error;
+	}
 }
-
-const headlessPreset = {
-	resolve() {
-		return { extensions: [] };
-	},
-};
 
 export interface CreateHeadlessEditorOptions extends CreateEditorOptions {
 	/**
-	 * Headless server/workflow editors default to the core apply pipeline only.
-	 * Enable default extensions when a host explicitly needs undo, shortcuts, or
-	 * delta stream behavior in a non-rendered environment.
+	 * @deprecated This flag has no effect. Pass an explicit `preset` or
+	 * `extensions`, or import `createHeadlessEditor` from `@input/pen`.
 	 */
 	useDefaultExtensions?: boolean;
 }
@@ -874,11 +766,5 @@ export interface CreateHeadlessEditorOptions extends CreateEditorOptions {
 export function createHeadlessEditor(
 	options: CreateHeadlessEditorOptions = {},
 ): Editor {
-	const { useDefaultExtensions = false, ...editorOptions } = options;
-	return createEditor({
-		...editorOptions,
-		preset:
-			editorOptions.preset ??
-			(useDefaultExtensions ? undefined : headlessPreset),
-	});
+	return createEditor(options);
 }

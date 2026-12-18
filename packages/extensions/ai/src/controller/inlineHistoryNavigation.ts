@@ -301,7 +301,7 @@ export const inlineHistoryNavigation = {
 				return false;
 			}
 		} else {
-			this._applySuggestedAIOps(
+			this._suggestedOperationRunner.apply(
 				[...result.operations],
 				result.sessionId,
 				{

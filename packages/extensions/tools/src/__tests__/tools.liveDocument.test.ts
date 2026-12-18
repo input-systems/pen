@@ -140,6 +140,68 @@ async function expectRejectedAndUnchanged(
 }
 
 describe("@input/pen-tools live document tools", () => {
+	it("N1 / LOC5: cursor and search offsets survive mentions, hidden deletions and folding", async () => {
+		const editor = createLiveEditor([
+			{ id: "p", type: "paragraph", content: "" },
+		]);
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId: "p",
+					from: 0,
+					to: 0,
+					insert: [
+						"ab",
+						{
+							nodeType: "mention",
+							props: { id: "ada", label: "Ada" },
+						},
+						"Cafe\u0301gonehere",
+					],
+				},
+				{
+					type: "format-text",
+					blockId: "p",
+					from: 4,
+					to: 6,
+					marks: { bold: true },
+				},
+				{
+					type: "format-text",
+					blockId: "p",
+					from: 8,
+					to: 12,
+					marks: { suggestion: { id: "removed", action: "delete" } },
+				},
+			],
+			{ origin: "user" },
+		);
+		const search = (query: string) =>
+			searchDocumentTool(editor).handler({ query }, {} as never);
+		editor.selectText("p", 4, 3);
+		expect(
+			await getCursorContextTool(editor).handler({}, {} as never),
+		).toMatchObject({ selectedText: "C" });
+		editor.selectText("p", 6, 13);
+		const cursor = getCursorContextTool(editor);
+		expect(await cursor.handler({}, {} as never)).toMatchObject({
+			selectedText: "e\u0301h",
+		});
+		expect(
+			await cursor.handler({ includeSuggestions: true }, {} as never),
+		).toMatchObject({ selectedText: "e\u0301goneh" });
+		expect(await search("café")).toMatchObject([
+			{ blockId: "p", offset: 3, length: 5 },
+		]);
+		expect(await search("here")).toMatchObject([
+			{ blockId: "p", offset: 12, length: 4 },
+		]);
+		expect(await search("bCa")).toEqual([]);
+		expect(await search("éh")).toEqual([]);
+		expect(await search("gone")).toEqual([]);
+	});
+
 	afterEach(async () => {
 		const pending = editors.splice(0);
 		await Promise.all(pending.map((editor) => editor.destroy()));

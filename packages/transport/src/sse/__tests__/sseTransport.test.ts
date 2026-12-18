@@ -85,7 +85,7 @@ describe("SSE parser", () => {
 	});
 
 	it("ignores comment lines", () => {
-		let pending: Partial<SSEEvent> = {};
+		const pending: Partial<SSEEvent> = {};
 		const result = parseSSELine(": keepalive", pending);
 		expect(result.event).toBeNull();
 		expect(result.pending).toBe(pending);

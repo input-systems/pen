@@ -81,7 +81,22 @@ function stubFrames(): FrameRequestCallback[] {
 	return frames;
 }
 
-describe("ExpandedContentEditableBackend handleBeforeInput enter", () => {
+describe("ExpandedContentEditableBackend beforeinput", () => {
+	it("B1: a declined formatBold command is attempted once over a block range", () => {
+		const { editor, host } = mountExpanded(
+			["Hello", "World"],
+			selectAcross,
+		);
+		const dispatch = vi
+			.spyOn(getCommandRegistry(editor)!, "dispatch")
+			.mockReturnValue(false);
+
+		dispatchBeforeInput(host, "formatBold");
+
+		expect(dispatch).toHaveBeenCalledTimes(1);
+		expect(dispatch.mock.calls[0]?.[0].name).toBe("pen.toggleMark");
+	});
+
 	it("activates the collapsed caret in-turn after a multi-block insertParagraph", () => {
 		const { editor, blockIds, host, recording } = mountExpanded(["Hello", "World"], selectAcross);
 		const [firstBlockId, secondBlockId] = blockIds;

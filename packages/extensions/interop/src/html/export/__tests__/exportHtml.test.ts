@@ -35,27 +35,6 @@ function editorWithTable(
 	return editor;
 }
 
-function createFlowEditorFromSeededDocument(
-	seed: (editor: ReturnType<typeof createEditor>) => void,
-) {
-	const seedEditor = createEditor({
-		schema: defaultSchema,
-		preset: noDefaultExtensionsPreset,
-	});
-	seed(seedEditor);
-
-	const document = seedEditor.internals.crdtDoc;
-	seedEditor.internals.adapter.setDocumentProfile?.(document, "flow");
-
-	const editor = createEditor({
-		schema: defaultSchema,
-		document,
-		preset: noDefaultExtensionsPreset,
-	});
-	seedEditor.destroy();
-	return editor;
-}
-
 describe("@input/pen-interop/html", () => {
 	it("exports a heading as HTML", () => {
 		const editor = editorWithBlocks([

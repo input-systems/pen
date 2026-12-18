@@ -4,11 +4,16 @@ import {
 	readFormatStamp,
 	yjsAdapter,
 } from "@input/pen-yjs";
-import { PEN_FORMAT_METADATA_KEY } from "@input/pen-types";
+import {
+	PEN_FORMAT_METADATA_KEY,
+	type CommitEvent,
+	type Editor,
+} from "@input/pen-types";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
 import { createHeadlessEditor } from "../editor/editor";
+import { defineExtension, defineFacet } from "../index";
 import { createDefaultSchema } from "./fixtures/testSchema";
 
 const noDefaultExtensionsPreset = {
@@ -112,4 +117,115 @@ describe("empty blocks EM3", () => {
 		editor.destroy();
 		second.destroy();
 	});
+
+	it("EM3 OB6: constructing over a stamp-2 document migrates without consuming a commit id", async () => {
+		const { adapter, binary } = seedStamp2SentinelDocument();
+		const editor = createHeadlessEditor({
+			crdt: adapter,
+			document: adapter.loadDocument(binary),
+			schema: createDefaultSchema(),
+			preset: noDefaultExtensionsPreset,
+		});
+		const commits: number[] = [];
+		editor.on("commit", (event) => commits.push(event.commitId));
+
+		expect(editor.getBlock("p1")?.textContent()).toBe("");
+		expect(editor.lastChangeSummary).toBeNull();
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId: "p1",
+					from: 0,
+					to: 0,
+					insert: "x",
+				},
+			],
+			{ origin: "user" },
+		);
+		expect(commits).toEqual([1]);
+		await editor.destroy();
+	});
+
+	it.each(["loadDocument", "replaceScopeDocument"] as const)(
+		"EM3 R3 OB6: %s migrates a stamp-2 document without a commit and settles facets against its indexes",
+		async (route) => {
+			const { adapter, binary } = seedStamp2SentinelDocument();
+			const rootIds = (editor: Editor) =>
+				editor.documentState.blockOrder.join(",");
+			const documentRoots = defineFacet<string, string>({
+				name: "test.em3.documentRoots",
+				combine: ([value]) => value,
+			});
+			const selectionRoots = defineFacet<string, string>({
+				name: "test.em3.selectionRoots",
+				combine: ([value]) => value,
+			});
+			const editor = createHeadlessEditor({
+				crdt: adapter,
+				schema: createDefaultSchema(),
+				preset: noDefaultExtensionsPreset,
+				extensions: [
+					defineExtension({
+						name: "root-probe",
+						facets: [
+							documentRoots.compute(["document"], rootIds),
+							selectionRoots.compute(["selection"], rootIds),
+						],
+					}),
+				],
+			});
+			editor.apply(
+				[
+					{
+						type: "splice-text",
+						blockId: editor.firstBlock()!.id,
+						from: 0,
+						to: 0,
+						insert: "old",
+					},
+				],
+				{ origin: "user" },
+			);
+			await editor.whenReady();
+			const commits: CommitEvent[] = [];
+			const diagnostics: string[] = [];
+			editor.on("commit", (event) => commits.push(event));
+			editor.on("diagnostic", (event) => diagnostics.push(event.code));
+
+			const legacy = adapter.loadDocument(binary);
+			if (route === "loadDocument") {
+				editor.loadDocument(legacy);
+			} else {
+				editor.internals.documentSession!.replaceScopeDocument(
+					editor.internals.documentScope.id,
+					legacy,
+				);
+			}
+			await editor.whenReady();
+
+			expect(commits).toEqual([]);
+			expect(diagnostics).toContain("empty-block-sentinels-stripped");
+			expect(readFormatStamp(editor.internals.crdtDoc).format).toBe(3);
+			expect(editor.getBlock("p1")?.textContent()).toBe("");
+			expect(editor.documentState.blockOrder).toEqual(["p1", "p2", "t1"]);
+			expect(editor.facet(documentRoots)).toBe("p1,p2,t1");
+			expect(editor.facet(selectionRoots)).toBe("p1,p2,t1");
+
+			editor.apply(
+				[
+					{
+						type: "splice-text",
+						blockId: "p1",
+						from: 0,
+						to: 0,
+						insert: "new",
+					},
+				],
+				{ origin: "user" },
+			);
+			expect(commits.map((event) => event.commitId)).toEqual([2]);
+			await editor.destroy();
+		},
+	);
 });

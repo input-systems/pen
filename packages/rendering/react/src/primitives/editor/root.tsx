@@ -1,9 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-	ariaReadOnlyFacet,
-	clipboardFacet,
-	resolveEditorA11yLabel,
-} from "@input/pen-core";
+import { ariaReadOnlyFacet, resolveEditorA11yLabel } from "@input/pen-core";
 import { FIELD_EDITOR_SLOT_KEY } from "@input/pen-types";
 import type {
 	AssetProvider,
@@ -29,6 +25,7 @@ import { FieldEditorContext } from "../../context/fieldEditorContext";
 import {
 	adoptEditorChrome,
 	bindEditorDocumentKeyDown,
+	bindEditorPaste,
 	FieldEditorImpl,
 	bindEditorRootFocus,
 	handleFieldEditorRootFocus,
@@ -151,7 +148,6 @@ export function EditorRoot(props: EditorRootProps) {
 	const regionSelectionStoreRef = useRef<RegionSelectionStore | null>(null);
 	const rootRef = useRef<HTMLElement | null>(null);
 	const mountedEditorRef = useRef<Editor>(editor);
-	const resolvedAssets = assets ?? importers?.assets;
 
 	if (!fieldEditorRef.current) {
 		const fieldEditorOptions = {
@@ -231,36 +227,10 @@ export function EditorRoot(props: EditorRootProps) {
 		});
 	}, [editor, readonly, rootElement]);
 
-	useEffect(() => {
-		let previousImporters: unknown;
-		let wroteImporters = false;
-		if (importers) {
-			previousImporters = editor.facet(clipboardFacet);
-			const base =
-				previousImporters && !Array.isArray(previousImporters)
-					? previousImporters
-					: {};
-			const host = Object.fromEntries(
-				Object.entries(importers).filter(([, value]) => value != null),
-			);
-			editor.internals.assignSlot("paste:importers", {
-				...base,
-				...host,
-			});
-			wroteImporters = true;
-		}
-		editor.internals.assignSlot("paste:assetProvider", resolvedAssets);
-
-		return () => {
-			if (wroteImporters) {
-				editor.internals.assignSlot(
-					"paste:importers",
-					previousImporters,
-				);
-			}
-			editor.internals.assignSlot("paste:assetProvider", undefined);
-		};
-	}, [editor, importers, resolvedAssets]);
+	useEffect(
+		() => bindEditorPaste(editor, { importers, assets }),
+		[editor, importers, assets],
+	);
 
 	useEffect(() => {
 		// Strict Mode runs this cleanup and then this effect again on the same

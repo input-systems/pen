@@ -16,11 +16,7 @@ import {
 import type { AutocompleteContextProvider } from "@input/pen-ai/autocomplete";
 import { createTestEditor } from "@input/pen-test";
 import type { ToolRuntime } from "@input/pen-types";
-import {
-	buildDocumentWriteOps,
-	toolsExtension,
-	getDocumentToolRuntime,
-} from "@input/pen-tools";
+import { toolsExtension, getDocumentToolRuntime } from "@input/pen-tools";
 
 export const AI_BENCH_BLOCK_COUNT = 200;
 export const AI_RANGE_START_BLOCK_ID = "block-90";

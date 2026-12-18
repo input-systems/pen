@@ -1,41 +1,15 @@
 // @vitest-environment jsdom
 
-import { FIELD_EDITOR_SLOT_KEY } from "@input/pen-types";
 import { createTestEditor } from "@input/pen-test";
 import { undoExtension } from "@input/pen-undo";
 import { mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { h, nextTick } from "vue";
+import { afterEach, describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import { PenEditor } from "../components/PenEditor";
 
 afterEach(() => {
   document.body.replaceChildren();
 });
-
-function createTableEditor() {
-  const editor = createTestEditor({
-    blocks: [
-      {
-        id: "table-1",
-        type: "table",
-        props: {},
-      },
-    ],
-  });
-
-  editor.apply([
-    {
-      type: "splice-text",
-      blockId: "table-1",
-      cell: { row: 0, col: 0 },
-      from: 0,
-      to: 0,
-      insert: "A1",
-    },
-  ]);
-
-  return editor;
-}
 
 /**
  * HOST9: keys reach the editor only while it has focus, and a browser

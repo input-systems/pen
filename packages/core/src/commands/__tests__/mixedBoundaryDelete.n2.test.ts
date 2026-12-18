@@ -135,4 +135,45 @@ describe("N2 mixed-boundary delete", () => {
 		expect(caretOf(editor)).toEqual({ blockId: "p1", offset: 2 });
 		editor.destroy();
 	});
+
+	it("N2: deleting a range between two non-text blocks clears the selection", () => {
+		const editor = createCommandEditor([
+			{ id: "d1", type: "divider" },
+			{ id: "d2", type: "divider" },
+			{ id: "p", type: "paragraph", text: "Tail" },
+		]);
+		editor.selectTextRange(
+			{ blockId: "d1", offset: 0 },
+			{ blockId: "d2", offset: 1 },
+		);
+		editor.deleteSelection();
+
+		expect(editor.getBlock("d1")).toBeNull();
+		expect(editor.getBlock("d2")).toBeNull();
+		expect(editor.getBlock("p")?.textContent()).toBe("Tail");
+		expect(editor.selection).toBeNull();
+		editor.destroy();
+	});
+
+	it("N2: the next keystroke after a non-text range delete leaves unselected text alone", () => {
+		const editor = createCommandEditor([
+			{ id: "p0", type: "paragraph", text: "Hello" },
+			{ id: "d1", type: "divider" },
+			{ id: "p2", type: "paragraph", text: "mid" },
+			{ id: "d3", type: "divider" },
+			{ id: "p4", type: "paragraph", text: "end" },
+		]);
+		editor.selectTextRange(
+			{ blockId: "d1", offset: 0 },
+			{ blockId: "d3", offset: 1 },
+		);
+		editor.deleteSelection();
+		expect(editor.selection).toBeNull();
+		liveRegistry(editor).dispatch(insertText, { text: "Z" });
+
+		expect(editor.getBlock("p0")?.textContent()).toBe("Hello");
+		expect(editor.getBlock("p2")).toBeNull();
+		expect(editor.getBlock("p4")?.textContent()).toBe("end");
+		editor.destroy();
+	});
 });

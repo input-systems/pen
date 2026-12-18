@@ -1,10 +1,8 @@
-"use strict";
-
-const { readFileSync } = require("node:fs");
+import { readFileSync } from "node:fs";
 
 const WEAK_EDGE_TYPES = new Set(["weak", "shortcut"]);
 
-function parseHeapSnapshot(snapshotPath, options = {}) {
+export function parseHeapSnapshot(snapshotPath, options = {}) {
 	const wanted = new Set(options.names ?? []);
 	const maxPaths = options.maxPaths ?? 6;
 	const maxDepth = options.maxDepth ?? 14;
@@ -187,5 +185,3 @@ function shortestRetainerPath(
 	}
 	return steps;
 }
-
-module.exports = { parseHeapSnapshot };

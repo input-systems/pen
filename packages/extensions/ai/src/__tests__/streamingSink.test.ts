@@ -97,10 +97,6 @@ describe("resolveGenerationStreamingSink", () => {
 			kind: "review-preview",
 			format: "plain",
 			source: "selection",
-			range: {
-				start: { blockId: "b1", offset: 2 },
-				end: { blockId: "b2", offset: 3 },
-			},
 		});
 	});
 

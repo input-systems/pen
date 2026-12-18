@@ -1,5 +1,7 @@
 import type {
 	Affinity,
+	BlockHandle,
+	Editor,
 	DocumentRange,
 	DocumentState,
 	PenDocument,
@@ -8,7 +10,7 @@ import type {
 	TextSelection,
 } from "@input/pen-types";
 import { documentPreorderBlockIdsFromDoc } from "../editor/documentPreorder";
-import { DocumentRangeImpl } from "../editor/range";
+import { DocumentRangeImpl, orderTextPoints } from "../editor/range";
 
 type ReadonlyTextSelection = Extract<ReadonlySelectionState, { type: "text" }>;
 
@@ -67,7 +69,7 @@ export function getSelectionBlockRange(
 			if (isBlockOrderList(doc)) {
 				return blockIdsFromOrder(doc, sel.anchor.blockId, sel.focus.blockId);
 			}
-			return isDocumentState(doc)
+			return "preorderIndexOf" in doc
 				? blockIdsFromState(doc, sel.anchor.blockId, sel.focus.blockId)
 				: blockIdsBetween(doc, sel.anchor.blockId, sel.focus.blockId);
 		case "block":
@@ -83,6 +85,59 @@ export function getSelectionBlockRange(
 	}
 }
 
+/**
+ * Per-block ranges in nested document order. Offsets count atoms as one.
+ * Empty endpoint slices retain paragraph breaks when serializing a selection.
+ */
+export function getTextSelectionSlices(
+	editor: Editor,
+	selection: ReadonlyTextSelection,
+): Array<{ block: BlockHandle; from: number; to: number }> {
+	const ids = getSelectionBlockRange(editor.documentState, selection);
+	const blocks: BlockHandle[] = [];
+	for (const id of ids) {
+		const block = editor.getBlock(id);
+		if (!block) return [];
+		blocks.push(block);
+	}
+	return textSelectionSlices(blocks, selection);
+}
+
+/** Look up only the two endpoints when the caller does not need the covered blocks. */
+export function documentOrderedTextPoints(
+	editor: Editor,
+	{ anchor, focus }: ReadonlyTextSelection,
+) {
+	const a = editor.documentState.preorderIndexOf(anchor.blockId);
+	const b = editor.documentState.preorderIndexOf(focus.blockId);
+	if (a < 0 || b < 0) return null;
+	return orderTextPoints(
+		anchor,
+		focus,
+		a < b ? anchor.blockId : focus.blockId,
+	);
+}
+
+export function textSelectionSlices(
+	blocks: readonly BlockHandle[],
+	{ anchor, focus }: ReadonlyTextSelection,
+): Array<{ block: BlockHandle; from: number; to: number }> {
+	const first = blocks[0];
+	if (!first) return [];
+	const { start, end } = orderTextPoints(anchor, focus, first.id);
+	if (
+		first.id !== start.blockId ||
+		blocks[blocks.length - 1]?.id !== end.blockId
+	) {
+		return [];
+	}
+	return blocks.map((block) => ({
+		block,
+		from: block.id === start.blockId ? start.offset : 0,
+		to: block.id === end.blockId ? end.offset : block.length(),
+	}));
+}
+
 export function isBlockSelected(
 	blockOrder: readonly string[],
 	sel: ReadonlySelectionState,
@@ -91,8 +146,9 @@ export function isBlockSelected(
 	return getSelectionBlockRange(blockOrder, sel).includes(blockId);
 }
 
+/** An ordered snapshot. Use editor.documentState to reuse the cached preorder. */
 export function selectionToRange(
-	doc: PenDocument,
+	doc: PenDocument | DocumentState,
 	sel: ReadonlyTextSelection,
 ): DocumentRange {
 	return new DocumentRangeImpl(sel.anchor, sel.focus, doc);
@@ -102,10 +158,6 @@ function isBlockOrderList(
 	value: PenDocument | DocumentState | readonly string[],
 ): value is readonly string[] {
 	return Array.isArray(value);
-}
-
-function isDocumentState(value: PenDocument | DocumentState): value is DocumentState {
-	return typeof (value as Partial<DocumentState>).preorderIndexOf === "function";
 }
 
 function blockIdsFromState(

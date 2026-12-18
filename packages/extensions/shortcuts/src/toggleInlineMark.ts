@@ -1,14 +1,10 @@
 import {
 	fieldEditorHostFacet,
+	getCommandRegistry,
 	isCollapsed,
-	selectionToRange,
+	toggleSelectionMark,
 } from "@input/pen-core";
-import type {
-	DocumentOp,
-	Editor,
-	FieldEditor,
-	TextSelection,
-} from "@input/pen-types";
+import type { Editor, FieldEditor } from "@input/pen-types";
 
 /**
  * Toggle an inline mark over the current text selection, returning
@@ -19,6 +15,10 @@ import type {
  * mark becomes a pending mark on the attached field editor and applies
  * to the next typed character.
  *
+ * The helper formats the selection itself instead of dispatching
+ * `pen.toggleMark`, so a command handler can call it, a `pen.toggleMark`
+ * override included: a dispatch from inside a handler only queues (D3).
+ *
  * Returns `false` when the selection is not text, the mark is not in the
  * schema, or a collapsed toggle has no rich-text field editor to hold
  * the pending mark.
@@ -28,100 +28,8 @@ export function toggleInlineMark(editor: Editor, markType: string): boolean {
 	if (!selection || selection.type !== "text") return false;
 	if (!editor.schema.resolveInline(markType)) return false;
 
-	const fieldEditor = getAttachedFieldEditor(editor);
-	if (isCollapsed(selection)) {
-		if (
-			!fieldEditor ||
-			fieldEditor.inputMode !== "richtext" ||
-			!fieldEditor.togglePendingMark
-		) {
-			return false;
-		}
-		return fieldEditor.togglePendingMark(markType);
-	}
-
-	const segments = getSelectionSegments(editor, selection);
-	if (segments.length === 0) return false;
-
-	fieldEditor?.clearPendingMarks?.();
-
-	const hasMark = hasMarkAcrossSegments(editor, segments, markType);
-	editor.apply(buildFormatTextOps(segments, markType, hasMark ? null : true), {
-		origin: "user",
-	});
-	return true;
-}
-
-function getAttachedFieldEditor(editor: Editor): FieldEditor | null {
-	return (editor.facet(fieldEditorHostFacet) as FieldEditor | null) ?? null;
-}
-
-function isInlineMarkEditableBlock(editor: Editor, blockId: string): boolean {
-	const block = editor.getBlock(blockId);
-	if (!block) return false;
-
-	const schema = editor.schema.resolve(block.type);
-	if (!schema) return false;
-	if (schema.fieldEditor && schema.fieldEditor !== "richtext") return false;
-	return schema.content === "inline";
-}
-
-function getBlockTextLength(editor: Editor, blockId: string): number {
-	return editor.getBlock(blockId)?.textContent().length ?? 0;
-}
-
-function getSelectionSegments(
-	editor: Editor,
-	selection: TextSelection,
-): Array<{ blockId: string; start: number; end: number }> {
-	const range = selectionToRange(editor.internals.doc, selection);
-	const blockIds = range.blockRange;
-	const segments: Array<{ blockId: string; start: number; end: number }> = [];
-
-	for (let index = 0; index < blockIds.length; index++) {
-		const blockId = blockIds[index]!;
-		if (!isInlineMarkEditableBlock(editor, blockId)) continue;
-
-		const blockLength = getBlockTextLength(editor, blockId);
-		const start = index === 0 ? range.start.offset : 0;
-		const end =
-			index === blockIds.length - 1 ? range.end.offset : blockLength;
-		if (end > start) {
-			segments.push({ blockId, start, end });
-		}
-	}
-
-	return segments;
-}
-
-function hasMarkAcrossSegments(
-	editor: Editor,
-	segments: Array<{ blockId: string; start: number; end: number }>,
-	markType: string,
-): boolean {
-	if (segments.length === 0) return false;
-
-	for (const segment of segments) {
-		const block = editor.getBlock(segment.blockId);
-		if (!block) return false;
-
-		const deltas = block.textDeltas();
-		let offset = 0;
-
-		for (const delta of deltas) {
-			const len = delta.insert.length;
-			const segStart = offset;
-			const segEnd = offset + len;
-			offset = segEnd;
-
-			if (segEnd <= segment.start || segStart >= segment.end) continue;
-			if (!delta.attributes?.[markType]) {
-				return false;
-			}
-		}
-	}
-
-	return true;
+	if (isCollapsed(selection)) return togglePendingMark(editor, markType);
+	return formatSelection(editor, markType);
 }
 
 /**
@@ -144,32 +52,49 @@ export function setInlineMark(
 	if (!selection || selection.type !== "text") return false;
 	if (!editor.schema.resolveInline(markType)) return false;
 
-	const fieldEditor = getAttachedFieldEditor(editor);
-	if (isCollapsed(selection)) {
-		return false;
-	}
-
-	const segments = getSelectionSegments(editor, selection);
-	if (segments.length === 0) return false;
-
-	fieldEditor?.clearPendingMarks?.();
-
-	editor.apply(buildFormatTextOps(segments, markType, value), {
-		origin: "user",
-	});
-	return true;
+	if (isCollapsed(selection)) return false;
+	return formatSelection(editor, markType, value);
 }
 
-function buildFormatTextOps(
-	segments: Array<{ blockId: string; start: number; end: number }>,
+function getAttachedFieldEditor(editor: Editor): FieldEditor | null {
+	return (editor.facet(fieldEditorHostFacet) as FieldEditor | null) ?? null;
+}
+
+/**
+ * D4: a capability probe (`canDispatch`) hides the command registry and
+ * swallows applies, but pending marks live on the field editor, outside
+ * that view. In a probe the helpers only report what they would do.
+ */
+function isCapabilityProbe(editor: Editor): boolean {
+	return !getCommandRegistry(editor);
+}
+
+function togglePendingMark(editor: Editor, markType: string): boolean {
+	const fieldEditor = getAttachedFieldEditor(editor);
+	if (
+		fieldEditor?.inputMode !== "richtext" ||
+		!fieldEditor.togglePendingMark
+	) {
+		return false;
+	}
+	if (isCapabilityProbe(editor)) return fieldEditor.isEditing;
+	return fieldEditor.togglePendingMark(markType);
+}
+
+/**
+ * Format the selection with core's `pen.toggleMark` logic, called directly
+ * rather than dispatched (D3). The apply takes no origin: a direct call
+ * commits as `user`, and inside a command handler the dispatch context's
+ * origin applies (D2).
+ */
+function formatSelection(
+	editor: Editor,
 	markType: string,
-	nextValue: Record<string, unknown> | true | null,
-): DocumentOp[] {
-	return segments.map((segment) => ({
-		type: "format-text",
-		blockId: segment.blockId,
-		from: segment.start,
-		to: segment.end,
-		marks: { [markType]: nextValue },
-	}));
+	value?: Record<string, unknown> | null,
+): boolean {
+	const formatted = toggleSelectionMark(editor, { mark: markType, value });
+	if (formatted && !isCapabilityProbe(editor)) {
+		getAttachedFieldEditor(editor)?.clearPendingMarks?.();
+	}
+	return formatted;
 }

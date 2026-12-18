@@ -56,9 +56,7 @@ export type PromptIntent =
 	| "question"
 	| "unknown";
 
-const AI_CONTENT_FORMATS = ["text", "markdown"] as const;
-
-export type AIContentFormat = (typeof AI_CONTENT_FORMATS)[number];
+export type AIContentFormat = "text" | "markdown";
 
 export type AIWorkingSetViewMode = "raw" | "resolved";
 

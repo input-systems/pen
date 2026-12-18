@@ -35,7 +35,11 @@ export function createChangeSummary(state: ChangeSummaryState): ChangeSummary {
 		structural,
 		affectedBlockIds:
 			state.index && collected.length > 1
-				? sortIntoDocumentOrder(state.index, collected, state.rootIndexOf)
+				? sortIntoDocumentOrder(
+						state.index,
+						collected,
+						state.rootIndexOf,
+					)
 				: collected,
 	};
 }
@@ -201,14 +205,16 @@ function textDeltaToSplices(
 			splices.push({
 				from: pos,
 				to: pos,
-				insertLength: typeof op.insert === "string" ? op.insert.length : 1,
+				insertLength:
+					typeof op.insert === "string" ? op.insert.length : 1,
 			});
 		}
 	}
 
 	return {
 		splices: shareInsertAtStart(mergeSplices(splices), insertsAtStart),
-		formatRanges: formatRanges.length === 0 ? NO_FORMAT_RANGES : formatRanges,
+		formatRanges:
+			formatRanges.length === 0 ? NO_FORMAT_RANGES : formatRanges,
 	};
 }
 
@@ -295,10 +301,6 @@ function buildStructuralChanges(
 	const insertedIds = new Set(inserted.map((item) => item.id));
 	const removedIds = new Set(removed.map((item) => item.id));
 	const removedById = new Map(removed.map((item) => [item.id, item]));
-	const mergeSourceId =
-		structuralOrigin?.kind === "merge"
-			? structuralOrigin.sourceBlockId
-			: null;
 
 	if (structuralOrigin?.kind === "split") {
 		structural.push({
@@ -306,21 +308,6 @@ function buildStructuralChanges(
 			blockId: structuralOrigin.blockId,
 			newBlockId: structuralOrigin.newBlockId,
 			offset: structuralOrigin.offset,
-		});
-	}
-	if (structuralOrigin?.kind === "merge") {
-		// The source's array entry leaves with no `block-removed` (OB1); its
-		// pre-commit position travels on the recipe instead.
-		const vacated = removedById.get(structuralOrigin.sourceBlockId);
-		structural.push({
-			type: "blocks-merged",
-			targetBlockId: structuralOrigin.targetBlockId,
-			sourceBlockId: structuralOrigin.sourceBlockId,
-			joinOffset:
-				index.lengthById.get(structuralOrigin.targetBlockId) ?? 0,
-			...(vacated
-				? { sourceParentId: vacated.parentId, sourceIndex: vacated.index }
-				: {}),
 		});
 	}
 
@@ -377,6 +364,15 @@ function buildStructuralChanges(
 		reportReenteredDescendants(item.id);
 	}
 
+	// A hook can turn the proposed merge into a suggestion. Only an
+	// actual removal, including a cascading one, vacates the source.
+	const merge =
+		structuralOrigin?.kind === "merge" &&
+		(!blockExists ||
+			(!blockExists(structuralOrigin.sourceBlockId) &&
+				blockExists(structuralOrigin.targetBlockId)))
+			? structuralOrigin
+			: null;
 	const reported = new Set<string>();
 	const reportRemoved = (
 		blockId: string,
@@ -385,7 +381,26 @@ function buildStructuralChanges(
 	) => {
 		if (reported.has(blockId)) return;
 		reported.add(blockId);
-		structural.push({ type: "block-removed", blockId, parentId, index: at });
+		if (blockId === merge?.sourceBlockId) {
+			const { targetBlockId, joinOffset, sourceOffset } = merge;
+			structural.push({
+				type: "blocks-merged",
+				targetBlockId,
+				sourceBlockId: blockId,
+				joinOffset:
+					joinOffset ?? index.lengthById.get(targetBlockId) ?? 0,
+				...(sourceOffset ? { sourceOffset } : {}),
+				sourceParentId: parentId,
+				sourceIndex: at,
+			});
+		} else {
+			structural.push({
+				type: "block-removed",
+				blockId,
+				parentId,
+				index: at,
+			});
+		}
 		reportRemovedDescendants(blockId);
 	};
 	// A removed block takes its `children`-array subtree out of the document
@@ -399,7 +414,11 @@ function buildStructuralChanges(
 		for (let at = 0; at < children.length; at += 1) {
 			const childId = children[at]!;
 			if (insertedIds.has(childId) || childId === splitNewId) continue;
-			const survivor = survivingParent({ id: childId, parentId: blockId, index: at });
+			const survivor = survivingParent({
+				id: childId,
+				parentId: blockId,
+				index: at,
+			});
 			if (survivor !== undefined) {
 				reportMovedToSurvivor(childId, blockId, at, survivor);
 				continue;
@@ -416,7 +435,8 @@ function buildStructuralChanges(
 	// stay: its other entry names no block, so it is reported removed where
 	// it sat, as a move arriving with the delete of the block it moves is.
 	const survivingParent = (item: (typeof removed)[number]) => {
-		if (listedMoreThanOnce && !listedMoreThanOnce(item.id)) return undefined;
+		if (listedMoreThanOnce && !listedMoreThanOnce(item.id))
+			return undefined;
 		if (blockExists && !blockExists(item.id)) return undefined;
 		listings ??= parentListings(index);
 		for (const parentId of listings.get(item.id) ?? []) {
@@ -457,7 +477,6 @@ function buildStructuralChanges(
 	};
 
 	for (const item of removed) {
-		if (item.id === mergeSourceId) continue;
 		if (insertedIds.has(item.id)) continue;
 		if (item.id === splitNewId) continue;
 		const survivor = survivingParent(item);
@@ -633,7 +652,8 @@ function addReplacedChildArrays(
 		const kept = new Set(delta.arrivedChildArrays?.get(blockId) ?? []);
 		for (let at = 0; at < pre.length; at += 1) {
 			const childId = pre[at]!;
-			if (!kept.has(childId)) removed.push({ id: childId, parentId: blockId, index: at });
+			if (!kept.has(childId))
+				removed.push({ id: childId, parentId: blockId, index: at });
 		}
 	}
 }
@@ -655,7 +675,9 @@ function addInsertedDescendants(
 ): void {
 	const entryKey = (parentId: string | null, blockId: string) =>
 		`${parentId ?? ""}\u0000${blockId}`;
-	const listed = new Set(inserted.map((item) => entryKey(item.parentId, item.id)));
+	const listed = new Set(
+		inserted.map((item) => entryKey(item.parentId, item.id)),
+	);
 	const walked = new Set<string>();
 	const visit = (blockId: string) => {
 		if (walked.has(blockId)) return;
@@ -666,7 +688,12 @@ function addInsertedDescendants(
 			const key = entryKey(blockId, childId);
 			if (!listed.has(key)) {
 				listed.add(key);
-				inserted.push({ id: childId, parentId: blockId, index: at, arrived: true });
+				inserted.push({
+					id: childId,
+					parentId: blockId,
+					index: at,
+					arrived: true,
+				});
 			}
 			visit(childId);
 		}
@@ -859,7 +886,9 @@ function mergeSplices(splices: readonly TextSplice[]): TextSplice[] {
 	// sort or merge; the literal is already exact-size.
 	if (splices.length === 1) {
 		const only = splices[0]!;
-		return [{ from: only.from, to: only.to, insertLength: only.insertLength }];
+		return [
+			{ from: only.from, to: only.to, insertLength: only.insertLength },
+		];
 	}
 	const sorted = [...splices].sort((a, b) => a.from - b.from || a.to - b.to);
 	const merged: { from: number; to: number; insertLength: number }[] = [];

@@ -1,20 +1,24 @@
 import type {
 	ApplyOptions,
 	Command,
-	CommandHandler,
+	CommandHandlerRegistration,
 	CommandResult,
 	DiagnosticEvent,
 	DocumentOp,
 	DocumentState,
 	Editor,
+	Facet,
 	FacetProvider,
 	OpOrigin,
-	Precedence,
 	SelectionState,
 	StructuredOpOrigin,
 } from "@input/pen-types";
 
-import { isCommandHandlerProvider } from "./define";
+import { isUndoManager, probeUndoManager } from "../editor/undoManager";
+import { undoManagerFacet } from "../facets/controllerFacets";
+import { commandsFacet, type CommandHandlerTable } from "../facets/coreFacets";
+import { defineFacet } from "../facets/defineFacet";
+import { createFacetRegistry } from "../facets/registry";
 
 export interface CommandDispatchContext {
 	origin?: OpOrigin;
@@ -54,13 +58,16 @@ export interface CommandRegistry {
 	readonly diagnostics: readonly DiagnosticEvent[];
 }
 
-const PRECEDENCE_RANK: Record<Precedence, number> = {
-	highest: 0,
-	high: 1,
-	default: 2,
-	low: 3,
-	lowest: 4,
-};
+// The editor and a separately bundled renderer can load different copies
+// of core. Facets are keyed by name, so they still share one dispatch queue.
+export const commandRegistryFacet = /* @__PURE__ */ defineFacet<
+	CommandRegistry,
+	CommandRegistry | undefined
+>({
+	name: "pen.commandRegistry",
+	static: true,
+	combine: (inputs) => inputs[0],
+});
 
 const SELECTION_WRITE_KEYS = new Set<PropertyKey>([
 	"selectBlock",
@@ -88,18 +95,11 @@ interface QueuedDispatch {
 	context?: CommandDispatchContext;
 }
 
-interface ResolvedHandler {
-	commandName: string;
-	handler: CommandHandler<unknown>;
-	precedence: Precedence;
-	index: number;
-}
-
 export function createCommandRegistry(
 	options: CreateCommandRegistryOptions = {},
 ): CommandRegistry {
 	const sourceEditor = options.editor ?? createMinimalEditor();
-	const handlers = resolveHandlers(options.providers ?? []);
+	const readHandlers = commandTable(sourceEditor, options.providers);
 	const recordedApplies: RecordedApplyIntent[] = [];
 	const recordedSelections: RecordedSelectionIntent[] = [];
 	const diagnostics: DiagnosticEvent[] = [];
@@ -127,23 +127,43 @@ export function createCommandRegistry(
 		options.setSelection?.(selection, origin);
 	}
 
+	function invoke(
+		entry: CommandHandlerRegistration,
+		editor: Editor,
+		param: unknown,
+	): InterpretedResult {
+		try {
+			return interpretCommandResult(entry.handler(editor, param));
+		} catch (error) {
+			emitDiagnostic({
+				code: "PEN_EXT_008",
+				level: "error",
+				source: "extension",
+				message: `Command handler "${entry.command.name}" threw`,
+				remediation:
+					"Check the command handler for errors during dispatch and capability checks.",
+				command: entry.command.name,
+				error,
+			});
+			return { kind: "miss" };
+		}
+	}
+
 	function runDispatch(
 		command: Command<unknown>,
 		param: unknown,
 		context: CommandDispatchContext | undefined,
 	): boolean {
-		const matches = handlers.filter(
-			(entry) => entry.commandName === command.name,
-		);
-		for (const entry of matches) {
+		for (const entry of readHandlers()[command.name] ?? []) {
 			let appliedDuringHandler = false;
+			let selectedDuringHandler = false;
 			const dispatchEditor = wrapEditor(sourceEditor, {
 				onApply(ops, applyOptions) {
 					appliedDuringHandler = true;
 					commitApply(
 						ops,
 						stampDispatchOrigin(
-							entry.commandName,
+							command.name,
 							applyOptions,
 							context?.origin,
 							emitDiagnostic,
@@ -151,17 +171,18 @@ export function createCommandRegistry(
 					);
 				},
 				onSetSelection(selection) {
+					selectedDuringHandler = true;
 					commitSelection(
 						selection,
 						context?.fromKeymap ? "keyboard" : "programmatic",
 					);
 				},
 			});
-			const interpreted = interpretCommandResult(
-				entry.handler(dispatchEditor, param),
-			);
+			const interpreted = invoke(entry, dispatchEditor, param);
 			switch (interpreted.kind) {
 				case "miss":
+					if (appliedDuringHandler || selectedDuringHandler)
+						return true;
 					continue;
 				case "handled":
 					return true;
@@ -241,15 +262,9 @@ export function createCommandRegistry(
 	}
 
 	function canDispatch<P>(command: Command<P>, param: P): boolean {
-		const probeEditor = createProbeEditor(sourceEditor);
-		const matches = handlers.filter(
-			(entry) => entry.commandName === command.name,
-		);
-		for (const entry of matches) {
-			if (
-				interpretCommandResult(entry.handler(probeEditor, param))
-					.kind !== "miss"
-			) {
+		const probeEditor = wrapEditor(sourceEditor);
+		for (const entry of readHandlers()[command.name] ?? []) {
+			if (invoke(entry, probeEditor, param).kind !== "miss") {
 				return true;
 			}
 		}
@@ -259,38 +274,28 @@ export function createCommandRegistry(
 	return {
 		dispatch,
 		canDispatch,
-		probe: () => createProbeEditor(sourceEditor),
+		probe: () => wrapEditor(sourceEditor),
 		recordedApplies,
 		recordedSelections,
 		diagnostics,
 	};
 }
 
-function resolveHandlers(
-	providers: readonly FacetProvider[],
-): ResolvedHandler[] {
-	const resolved: ResolvedHandler[] = [];
-	for (const [index, provider] of providers.entries()) {
-		if (!isCommandHandlerProvider(provider)) {
-			continue;
-		}
-		resolved.push({
-			commandName: provider.command.name,
-			handler: provider.handler,
-			precedence: provider.precedence,
-			index,
-		});
+/** D1: live editors see settled computed handlers. Standalone registries
+ * resolve their explicit providers with the same R1 ordering and combine. */
+function commandTable(
+	editor: Editor,
+	providers?: readonly FacetProvider[],
+): () => CommandHandlerTable {
+	if (!providers && editor.facet) {
+		return () => editor.facet(commandsFacet);
 	}
-	resolved.sort((left, right) => {
-		const rankDelta =
-			PRECEDENCE_RANK[left.precedence] -
-			PRECEDENCE_RANK[right.precedence];
-		if (rankDelta !== 0) {
-			return rankDelta;
-		}
-		return left.index - right.index;
+	const facets = createFacetRegistry({
+		editor,
+		providers: providers?.filter((p) => p.facetName === commandsFacet.name),
 	});
-	return resolved;
+	facets.markReady();
+	return () => facets.read(commandsFacet);
 }
 
 function asStructuredOrigin(origin: OpOrigin): StructuredOpOrigin {
@@ -346,38 +351,42 @@ function interpretCommandResult(
 	return _exhaustive;
 }
 
-function createProbeEditor(source: Editor): Editor {
-	return wrapEditor(source, {
-		onApply() {},
-		onSetSelection() {},
-	});
-}
+function ignoreWrite(): void {}
 
 function wrapEditor(
 	source: Editor,
-	hooks: {
+	hooks?: {
 		onApply: (ops: DocumentOp[], options?: ApplyOptions) => void;
 		onSetSelection: (selection: SelectionState) => void;
 	},
 ): Editor {
+	function readProbeFacet(facet: Facet<unknown, unknown>) {
+		if (facet.name === commandRegistryFacet.name) return undefined;
+		const value = source.facet(facet);
+		return facet.name === undoManagerFacet.name && isUndoManager(value)
+			? probeUndoManager(value)
+			: value;
+	}
+	const writes = hooks ?? {
+		onApply: ignoreWrite,
+		onSetSelection: ignoreWrite,
+	};
 	return new Proxy(source, {
 		get(target, prop, receiver) {
-			if (prop === "apply") {
-				return (ops: DocumentOp[], applyOptions?: ApplyOptions) => {
-					hooks.onApply(ops, applyOptions);
-				};
-			}
-			if (prop === "setSelection") {
-				return (selection: SelectionState) => {
-					hooks.onSetSelection(selection);
-				};
-			}
-			if (SELECTION_WRITE_KEYS.has(prop)) {
-				return () => {};
+			if (prop === "apply") return writes.onApply;
+			if (prop === "setSelection") return writes.onSetSelection;
+			const helper = SELECTION_WRITE_KEYS.has(prop);
+			if (!hooks) {
+				if (prop === "undoManager")
+					return probeUndoManager(target.undoManager);
+				if (prop === "facet") return readProbeFacet;
+				if (helper) return ignoreWrite;
 			}
 			const value = Reflect.get(target, prop, receiver);
 			if (typeof value === "function") {
-				return value.bind(target);
+				// Selection helpers call apply and setSelection on their receiver.
+				// Keep those calls inside the dispatch origin and effect checks.
+				return value.bind(helper ? receiver : target);
 			}
 			return value;
 		},

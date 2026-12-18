@@ -22,12 +22,12 @@ export const EDIT_NOT_APPLIED_REASON =
  * was rejected and why (EC5), it is retried inside the turn rather than
  * surfacing as a failed generation (EC10), and that holds for stale targets
  * (EC9) and authority denials (EC13) alike. What this reports is the turn that
- * called the edit tool, landed nothing, and produced no account of either:
+ * attempted an edit, landed nothing, and produced no account of either:
  * reporting that as a completed turn is what makes the channel look like it
  * silently ignored the request.
  */
 export function isUnappliedEdit(input: {
-	/** Evidence this turn was asked for a durable edit. */
+	/** Evidence this turn was asked for a durable edit — see `attemptedEdit`. */
 	editAttempted: boolean;
 	/** Evidence the turn accounted for it — see `editToolAccountedForEdit`. */
 	editAccountedFor: boolean;
@@ -42,6 +42,32 @@ export function isUnappliedEdit(input: {
 		return false;
 	}
 	return input.receiptStatus === "noop" || input.receiptStatus === "invalid";
+}
+
+/**
+ * Whether the turn was asked for a durable edit (RS3).
+ *
+ * On the tool channel text is talk, so only an `edit_document` call is an
+ * attempt (UC8). On a text lane the reply is the edit itself: replying is the
+ * attempt, and so is a run the runtime stopped from writing, which leaves an
+ * `invalid` receipt. An empty reply is not — an egress refusal looks the same,
+ * and a refusal is a normal outcome, not an error (AIB1).
+ */
+export function attemptedEdit(input: {
+	editsArriveAsToolCalls: boolean;
+	steps: readonly AgenticStep[];
+	replyText: string;
+	receiptStatus: AIMutationReceiptStatus | undefined;
+}): boolean {
+	if (calledEditTool(input.steps)) {
+		return true;
+	}
+	if (input.editsArriveAsToolCalls) {
+		return false;
+	}
+	return (
+		input.replyText.trim().length > 0 || input.receiptStatus === "invalid"
+	);
 }
 
 /** Whether the turn called the edit channel's mutating tool. */

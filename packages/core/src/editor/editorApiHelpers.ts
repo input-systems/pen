@@ -28,6 +28,7 @@ import {
 	UNDO_HISTORY_RESTORE_SLOT_KEY,
 	type Facet,
 } from "@input/pen-types";
+import { attachEditorSession, bindEditorScope } from "./editorLifecycle";
 import { createMutationGroupMetadata, getApplyOptionsGroupId } from "./origin";
 import { clipboardFacet } from "../facets/coreFacets";
 import {
@@ -66,10 +67,8 @@ import { createEmptyBlockIndex } from "../changes/blockIndex";
 import { emptyDecorationSet } from "./decorations";
 import { createDocumentSession } from "./documentSession";
 
-import type { Editor } from "@input/pen-types";
 import type { EditorImplInternal } from "./editorImplContext";
 
-type EditorImplRuntime = EditorImplInternal;
 type CRDTBlockMap = CRDTMap<CRDTMap<unknown>>;
 
 const FACET_BY_SLOT_KEY: Record<string, Facet<unknown, unknown>> = {
@@ -99,7 +98,7 @@ const FACET_BY_SLOT_KEY: Record<string, Facet<unknown, unknown>> = {
 };
 
 function writeAssignedSlot(
-	self: EditorImplRuntime,
+	self: EditorImplInternal,
 	key: string,
 	value: unknown,
 ): void {
@@ -114,16 +113,14 @@ function writeAssignedSlot(
 }
 
 export function getRawBlockMap(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	blockId: string,
 ): CRDTUnknownMap | null {
-	const self = editor as EditorImplRuntime;
 	const blockMap = (self._doc.blocks as CRDTBlockMap).get(blockId);
 	return (blockMap as unknown as CRDTUnknownMap) ?? null;
 }
 
-export function getEditorInternals(editor: EditorImplRuntime): EditorInternals {
-	const self = editor as EditorImplRuntime;
+export function getEditorInternals(self: EditorImplInternal): EditorInternals {
 	return {
 		adapter: self._adapter,
 		crdtDoc: self._crdtDoc,
@@ -145,6 +142,7 @@ export function getEditorInternals(editor: EditorImplRuntime): EditorInternals {
 		assignSlot: (key: string, value: unknown): void => {
 			writeAssignedSlot(self, key, value);
 		},
+		bindFacet: (facet, overlay) => self._facetRegistry.bind(facet, overlay),
 		getBlockText: (blockId: string): unknown => {
 			const blockMap = self._getRawBlockMap(blockId);
 			if (!blockMap) return null;
@@ -167,11 +165,10 @@ export function getEditorInternals(editor: EditorImplRuntime): EditorInternals {
 }
 
 export function applyEditorOps(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	ops: DocumentOp[],
 	options?: ApplyOptions,
 ): void {
-	const self = editor as EditorImplRuntime;
 	const origin = options?.origin ?? "user";
 	const groupId = getApplyOptionsGroupId(origin, options);
 	const undo = self._slots.get("undo:manager") as UndoManager | undefined;
@@ -196,11 +193,10 @@ export function applyEditorOps(
 }
 
 export function recordMutationGroupMetadata(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	origin: OpOrigin,
 	groupId: string | undefined,
 ): void {
-	const self = editor as EditorImplRuntime;
 	if (!groupId) {
 		return;
 	}
@@ -224,26 +220,25 @@ export function recordMutationGroupMetadata(
 }
 
 export function loadEditorDocument(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	doc: CRDTDocument,
 ): void {
-	const self = editor as EditorImplRuntime;
 	self._queueExtensionLifecycle(async () => {
-		await self._extensions.deactivateAll(self as unknown as Editor);
+		await self._extensions.deactivateAll();
 		if (self._isDestroyed) {
 			return;
 		}
 		self._teardownObservation();
 		self._releaseSession?.();
 		self._releaseSession = null;
-		self._bindSession(
-			createDocumentSession({
-				adapter: self._adapter,
-				document: doc,
-				destroyWhenIdle: true,
-				ownsDocuments: false,
-			}),
-		);
+		const session = createDocumentSession({
+			adapter: self._adapter,
+			document: doc,
+			destroyWhenIdle: true,
+			ownsDocuments: false,
+		});
+		bindEditorScope(self, session);
+		attachEditorSession(self, session);
 		await self._rebindActiveScope();
 		const report = getDocumentLoadReport(doc);
 		if (report?.state === "repaired") {
@@ -253,10 +248,9 @@ export function loadEditorDocument(
 }
 
 export function* iterateBlocks(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	type?: string,
 ): Iterable<BlockHandle> {
-	const self = editor as EditorImplRuntime;
 	const seen = new Set<string>();
 
 	function* walk(id: string): Iterable<BlockHandle> {
@@ -290,17 +284,15 @@ export function* iterateBlocks(
 }
 
 export function getEditorBlock(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	blockId: string,
 ): BlockHandle | null {
-	const self = editor as EditorImplRuntime;
 	if (!(self._doc.blocks as CRDTBlockMap).has(blockId)) return null;
 	return createBlockHandle(blockId, self._doc, self._crdtDoc, self._registry);
 }
 
 /** The first root entry with a block map; a dangling entry (COL4) is skipped. */
-export function getFirstBlock(editor: EditorImplRuntime): BlockHandle | null {
-	const self = editor as EditorImplRuntime;
+export function getFirstBlock(self: EditorImplInternal): BlockHandle | null {
 	const order = self._doc.blockOrder as CRDTArray<string>;
 	for (let i = 0; i < order.length; i++) {
 		const handle = getEditorBlock(self, order.get(i));
@@ -310,8 +302,7 @@ export function getFirstBlock(editor: EditorImplRuntime): BlockHandle | null {
 }
 
 /** The last root entry with a block map; a dangling entry (COL4) is skipped. */
-export function getLastBlock(editor: EditorImplRuntime): BlockHandle | null {
-	const self = editor as EditorImplRuntime;
+export function getLastBlock(self: EditorImplInternal): BlockHandle | null {
 	const order = self._doc.blockOrder as CRDTArray<string>;
 	for (let i = order.length - 1; i >= 0; i--) {
 		const handle = getEditorBlock(self, order.get(i));
@@ -320,31 +311,29 @@ export function getLastBlock(editor: EditorImplRuntime): BlockHandle | null {
 	return null;
 }
 
-export function getBlockCount(editor: EditorImplRuntime): number {
+export function getBlockCount(self: EditorImplInternal): number {
 	let count = 0;
-	for (const _block of iterateBlocks(editor)) {
+	for (const _block of iterateBlocks(self)) {
 		count += 1;
 	}
 	return count;
 }
 
 export function getEditorBlockRevision(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	blockId: string,
 ): number {
-	const self = editor as EditorImplRuntime;
 	return self._blockRevisions.get(blockId) ?? 0;
 }
 
-export function destroyEditor(editor: EditorImplRuntime): Promise<void> {
-	const self = editor as EditorImplRuntime;
+export function destroyEditor(self: EditorImplInternal): Promise<void> {
 	if (self._isDestroyed) {
 		return self._extensionLifecycle;
 	}
 	self._isDestroyed = true;
 	self._blockRevisions.clear();
 	return self._queueExtensionLifecycle(async () => {
-		await self._extensions.deactivateAll(self as unknown as Editor);
+		await self._extensions.deactivateAll();
 		self._teardownObservation();
 		self._releaseSession?.();
 		self._releaseSession = null;
@@ -353,7 +342,7 @@ export function destroyEditor(editor: EditorImplRuntime): Promise<void> {
 	});
 }
 
-function releaseDestroyedEditorCaches(self: EditorImplRuntime): void {
+function releaseDestroyedEditorCaches(self: EditorImplInternal): void {
 	self._decorations = emptyDecorationSet();
 	self._decorationCollector.clear();
 	self._pendingSummary = null;

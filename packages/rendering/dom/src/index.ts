@@ -80,7 +80,7 @@ export type {
 	CellSelectionKeyDownHandler,
 } from "./utils/documentShortcuts";
 export { handleEscapeSelectionTransition } from "./utils/escapeSelection";
-export { handleTableCellSelectionKeyDown } from "./utils/tableCellNavigation";
+export { activateTableCell, handleTableCellSelectionKeyDown } from "./utils/tableCellNavigation";
 export {
 	getClosestEditorRoot,
 	isActiveFieldEditorTextEntryTarget,
@@ -96,6 +96,7 @@ export {
 	type EditorSelectAllBehavior,
 } from "./constants/selectAll";
 export type { PasteImporters } from "./types/paste";
+export { bindEditorPaste } from "./field-editor/clipboard";
 export {
 	resolveBlockTextAlignment,
 	type BlockTextAlignment,

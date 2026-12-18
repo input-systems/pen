@@ -38,15 +38,15 @@ export function spliceDeleteOp(
 	};
 }
 
-function spliceInsertsFromDeltas(
+export function spliceInsertsFromDeltas(
 	blockId: string,
 	from: number,
 	deltas: readonly InlineDelta[],
-): SpliceTextOp[] {
+): DocumentOp[] {
 	if (deltas.length === 0) {
 		return [];
 	}
-	const ops: SpliceTextOp[] = [];
+	const ops: DocumentOp[] = [];
 	let offset = from;
 	for (const delta of deltas) {
 		if (typeof delta.insert === "string") {
@@ -59,7 +59,7 @@ function spliceInsertsFromDeltas(
 				from: offset,
 				to: offset,
 				insert: delta.insert,
-				...(delta.attributes ? { marks: delta.attributes } : {}),
+				marks: delta.attributes ?? {},
 			});
 			offset += delta.insert.length;
 			continue;
@@ -74,6 +74,16 @@ function spliceInsertsFromDeltas(
 				props: { ...delta.insert.props },
 			},
 		});
+		// Splice marks apply only to strings. Restore attributes on the moved atom.
+		if (delta.attributes && Object.keys(delta.attributes).length) {
+			ops.push({
+				type: "format-text",
+				blockId,
+				from: offset,
+				to: offset + 1,
+				marks: delta.attributes,
+			});
+		}
 		offset += 1;
 	}
 	return ops;
@@ -87,7 +97,7 @@ export function buildSplitBlockRecipe(options: {
 }): { ops: DocumentOp[]; structural: StructuralOriginTag } {
 	const { block, offset, newBlockId, newBlockType } = options;
 	const length = block.length();
-	const sliced = sliceDeltasFrom(block.inlineDeltas(), offset);
+	const sliced = sliceInlineDeltas(block.inlineDeltas(), offset);
 	const ops: DocumentOp[] = [
 		{
 			type: "insert-block",
@@ -180,32 +190,29 @@ export function applyMergeBlocks(
 	});
 }
 
-export function sliceDeltasFrom(
+/** Slice in caret coordinates, keeping each inline atom and its marks as one unit. */
+export function sliceInlineDeltas(
 	deltas: readonly InlineDelta[],
 	from: number,
+	to = Number.POSITIVE_INFINITY,
 ): InlineDelta[] {
-	const tail: InlineDelta[] = [];
-	let pos = 0;
+	const result: InlineDelta[] = [];
+	if (to <= from) return result;
+	let offset = 0;
 	for (const delta of deltas) {
-		const len = typeof delta.insert === "string" ? delta.insert.length : 1;
-		if (pos + len <= from) {
-			pos += len;
+		if (offset >= to) break;
+		const start = offset;
+		offset += typeof delta.insert === "string" ? delta.insert.length : 1;
+		if (offset <= from) continue;
+		if (typeof delta.insert !== "string") {
+			result.push(delta);
 			continue;
 		}
-		if (pos < from && typeof delta.insert === "string") {
-			const text = delta.insert.slice(from - pos);
-			if (text.length > 0) {
-				tail.push({
-					insert: text,
-					...(delta.attributes
-						? { attributes: delta.attributes }
-						: {}),
-				});
-			}
-		} else {
-			tail.push(delta);
-		}
-		pos += len;
+		const insert = delta.insert.slice(
+			Math.max(0, from - start),
+			to - start,
+		);
+		if (insert) result.push({ ...delta, insert });
 	}
-	return tail;
+	return result;
 }

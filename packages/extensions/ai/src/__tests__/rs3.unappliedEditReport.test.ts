@@ -8,6 +8,7 @@ import { aiExtension, getAIController } from "../index";
 import { deltaStreamExtension } from "../stream";
 import type { AgenticStep } from "../types";
 import {
+	attemptedEdit,
 	calledEditTool,
 	editToolAccountedForEdit,
 	EDIT_NOT_APPLIED_REASON,
@@ -160,21 +161,54 @@ describe("RS3: a lost edit is reported, an answer and a refusal are not", () => 
 	});
 
 	/*
-	 * The old key. A markdown block generation lands through the text commit
-	 * path, never calls a tool, and can still finish `noop` — which is what the
-	 * deleted `markdown-full-replace` guard fired on. It must not be reported
-	 * now: nothing asked for a durable edit through the channel.
+	 * A text lane has no tool to wait for: its reply is the edit. A reply that
+	 * lands nothing is a lost edit, and so is a run the runtime stopped from
+	 * writing. An empty reply is not, because an egress refusal looks the same
+	 * and is a normal outcome (AIB1). On the tool channel text is talk (UC8).
 	 */
-	it("RS3: the report no longer fires on a text lane that landed nothing", () => {
-		expect(
-			isUnappliedEdit({
-				editAttempted: false,
-				editAccountedFor: false,
-				receiptStatus: "noop",
-				suggestionCount: 0,
-			}),
-		).toBe(false);
-	});
+	const textLaneAttempts: Array<{
+		label: string;
+		input: Parameters<typeof attemptedEdit>[0];
+		attempted: boolean;
+	}> = [
+		{
+			label: "a text-lane reply that landed nothing",
+			input: textLane({ replyText: "## Title", receiptStatus: "noop" }),
+			attempted: true,
+		},
+		{
+			label: "a text-lane run stopped before the reply",
+			input: textLane({ replyText: "", receiptStatus: "invalid" }),
+			attempted: true,
+		},
+		{
+			label: "an empty text-lane reply",
+			input: textLane({ replyText: " \n", receiptStatus: "noop" }),
+			attempted: false,
+		},
+		{
+			label: "tool-channel talk",
+			input: {
+				...textLane({ replyText: "It grew.", receiptStatus: "noop" }),
+				editsArriveAsToolCalls: true,
+			},
+			attempted: false,
+		},
+	];
+
+	for (const { label, input, attempted } of textLaneAttempts) {
+		it(`RS3: ${label} ${attempted ? "is" : "is not"} an edit attempt`, () => {
+			expect(attemptedEdit(input)).toBe(attempted);
+			expect(
+				isUnappliedEdit({
+					editAttempted: attemptedEdit(input),
+					editAccountedFor: false,
+					receiptStatus: input.receiptStatus,
+					suggestionCount: 0,
+				}),
+			).toBe(attempted);
+		});
+	}
 
 	it("RS3: a question turn on the edit channel reports nothing", async () => {
 		const { editor, controller } = editChannelEditor(answeringModel());
@@ -253,6 +287,15 @@ describe("RS3: a lost edit is reported, an answer and a refusal are not", () => 
 interface Annotation {
 	id: string;
 	type: string;
+}
+
+function textLane(
+	input: Pick<
+		Parameters<typeof attemptedEdit>[0],
+		"replyText" | "receiptStatus"
+	>,
+): Parameters<typeof attemptedEdit>[0] {
+	return { editsArriveAsToolCalls: false, steps: [], ...input };
 }
 
 function toolCall(input: {

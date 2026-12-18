@@ -1,4 +1,3 @@
-import { selectionToRange } from "@input/pen-core";
 import { generateId, type Editor } from "@input/pen-types";
 import {
 	isDocumentFollowUpEditPrompt,
@@ -14,10 +13,7 @@ import type {
 } from "../types";
 import { appendUniqueString } from "./equality";
 import type { GenerationTarget } from "./types";
-import {
-	resolveSessionAnchor,
-	resolveSessionSelectionSnapshot,
-} from "./types";
+import { resolveSessionAnchor, resolveSessionSelectionSnapshot } from "./types";
 
 export function buildSessionExecutionPrompt(
 	session: AISession | null,
@@ -139,23 +135,6 @@ export function shouldReplacePreviousGeneratedBlocks(
 	);
 }
 
-export function resolveReplacementDeleteBlockIds(
-	editor: Editor,
-	blockId: string,
-	replaceBlockIds?: readonly string[],
-): string[] {
-	const requestedIds =
-		replaceBlockIds && replaceBlockIds.length > 0
-			? replaceBlockIds
-			: [blockId];
-	const deleteBlockIds = requestedIds.filter(
-		(candidateBlockId, index, allBlockIds) =>
-			allBlockIds.indexOf(candidateBlockId) === index &&
-			editor.getBlock(candidateBlockId) != null,
-	);
-	return deleteBlockIds.length > 0 ? deleteBlockIds : [blockId];
-}
-
 export interface GenerationSessionHost {
 	_editor: Editor;
 	_updateSession(sessionId: string, patch: Partial<AISession>): void;
@@ -182,24 +161,19 @@ export function beginGenerationSession(
 		sessionTurnId,
 		existingSession,
 	} = input;
-	const nextSelectionSnapshot =
-		target.type === "selection"
-			? resolveSessionSelectionSnapshot(
-					controller._editor,
-					target.selection,
-				)
-			: undefined;
+	const selection = target.type === "selection" ? target.selection : null;
+	const anchor = resolveSessionAnchor(
+		controller._editor,
+		selection ?? controller._editor.selection,
+	);
+	const nextSelectionSnapshot = selection
+		? resolveSessionSelectionSnapshot(controller._editor, selection)
+		: undefined;
 	controller._updateSession(sessionId, {
 		status: "streaming",
 		operation,
 		activeTurnId: sessionTurnId,
-		anchor:
-			target.type === "selection"
-				? resolveSessionAnchor(controller._editor, target.selection)
-				: resolveSessionAnchor(
-						controller._editor,
-						controller._editor.selection,
-					),
+		anchor,
 		generationIds: appendUniqueString(
 			existingSession?.generationIds ?? [],
 			seedGeneration.id,
@@ -228,20 +202,8 @@ export function beginGenerationSession(
 						status: "streaming",
 						suggestionIds: [],
 						generatedBlockIds: [],
-						anchor:
-							target.type === "selection"
-								? resolveSessionAnchor(
-										controller._editor,
-										target.selection,
-									)
-								: undefined,
-						selection:
-							target.type === "selection"
-								? resolveSessionSelectionSnapshot(
-										controller._editor,
-										target.selection,
-									)
-								: undefined,
+						anchor: selection ? anchor : undefined,
+						selection: nextSelectionSnapshot,
 					},
 				]
 			: existingSession?.turns,
@@ -253,10 +215,9 @@ export function beginGenerationSession(
 							? {
 									...existingSession.contextualPrompt.anchor,
 									selectionSnapshot: nextSelectionSnapshot,
-									focusBlockId: selectionToRange(
-										controller._editor.internals.doc,
-										target.selection,
-									).start.blockId,
+									focusBlockId:
+										nextSelectionSnapshot?.blockRange[0] ??
+										target.selection.anchor.blockId,
 									status: "valid",
 								}
 							: existingSession.contextualPrompt.anchor,

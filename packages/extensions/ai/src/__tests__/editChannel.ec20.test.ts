@@ -308,7 +308,6 @@ describe("EC20: completed blocks are written while the call is still open", () =
 	});
 
 	it("EC20: blocks appear before the call closes, and closing does not repeat them", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const seen: string[][] = [];
 		const model = streamingInsertModel({
 			onFragment: () => {
@@ -319,7 +318,7 @@ describe("EC20: completed blocks are written while the call is still open", () =
 				);
 			},
 		});
-		editor = createChatEditor(model);
+		const editor = createChatEditor(model);
 		await editor.whenReady();
 		seedDocument(editor);
 
@@ -373,14 +372,13 @@ describe("EC20: completed blocks are written while the call is still open", () =
 	});
 
 	it("EC20: a turn that must be confirmed writes nothing before the call closes", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const seen: number[] = [];
 		const model = streamingInsertModel({
 			onFragment: () => {
 				seen.push(Array.from(editor.blocks()).length);
 			},
 		});
-		editor = createChatEditor(model, { confirm: () => "allow" });
+		const editor = createChatEditor(model, { confirm: () => "allow" });
 		await editor.whenReady();
 		seedDocument(editor);
 
@@ -399,14 +397,13 @@ describe("EC20: completed blocks are written while the call is still open", () =
 	});
 
 	it('EC20: editStreaming "preview" shows the text and writes none of it', async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const seen: number[] = [];
 		const model = streamingInsertModel({
 			onFragment: () => {
 				seen.push(Array.from(editor.blocks()).length);
 			},
 		});
-		editor = createChatEditor(model, { editStreaming: "preview" });
+		const editor = createChatEditor(model, { editStreaming: "preview" });
 		await editor.whenReady();
 		seedDocument(editor);
 
@@ -425,14 +422,13 @@ describe("EC20: completed blocks are written while the call is still open", () =
 	});
 
 	it("EC20: every operation in the payload streams into its own target", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const seen: Array<Array<{ type: string; text: string }>> = [];
 		const model = multiOperationModel(() => {
 			seen.push(
 				snapshot(editor).filter((block) => block.text.length > 0),
 			);
 		});
-		editor = createChatEditor(model);
+		const editor = createChatEditor(model);
 		await editor.whenReady();
 		seedTwoBlockDocument(editor);
 
@@ -480,7 +476,6 @@ describe("EC20: completed blocks are written while the call is still open", () =
 	});
 
 	it("EC20: under the suggestions posture the early blocks are staged, not durable", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const stagedDuringStream: string[] = [];
 		const model = streamingInsertModel({
 			onFragment: () => {
@@ -494,7 +489,7 @@ describe("EC20: completed blocks are written while the call is still open", () =
 				}
 			},
 		});
-		editor = createChatEditor(model, {
+		const editor = createChatEditor(model, {
 			mutationPreference: "suggestions",
 		});
 		await editor.whenReady();

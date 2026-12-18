@@ -61,6 +61,7 @@
 - filterAIRequest
 - filterOpsForDocumentProfile
 - filterPendingBlocksForDocumentProfile
+- findLiteralTextRanges
 - foldAndNormalize
 - getApplyOptionsGroupId
 - getBlockContentRole
@@ -71,6 +72,7 @@
 - getFlowCapabilityFromSchema
 - getFlowCapabilityFromType
 - getInlineCompletionController
+- getInlineTextRuns
 - getListItemSemantics
 - getListSegments
 - getNumberedListItemValue
@@ -78,6 +80,7 @@
 - getOpOriginType
 - getSelectionBlockRange
 - getTableColumnAlignment
+- getTextSelectionSlices
 - getVerticalCaretGoalX
 - getVerticalCaretMeasure
 - groupBlocksForExport
@@ -110,6 +113,7 @@
 - renderSelectionTargetBlockText
 - renderSelectionTargetText
 - repairAnchor
+- replaceRangeOps
 - reportPendingBlockImportViolations
 - reportPendingBlockProfileViolations
 - resolveA11yBlockTypeLabel
@@ -147,6 +151,7 @@
 - shouldShowBlockInDefaultMenus
 - singleController
 - slashMenuGroupOf
+- sliceInlineDeltas
 - snapToNormalPosition
 - sortDeltaAttributes
 - spliceDeleteOp
@@ -157,6 +162,7 @@
 - supportsInlineInputRules
 - supportsInlineMarks
 - textStreamExtension
+- toggleSelectionMark
 - toPseudoLocaleText
 - usesInlineTextSelection
 - wordRangeAt
@@ -286,6 +292,7 @@
 - PendingBlockImportPolicyViolation
 - PendingBlockProfilePolicyViolation
 - ProfilePolicyViolation
+- RangeReplaceResult
 - SchemaA11yAttrs
 - SchemaA11yKind
 - SchemaRegistryConfig

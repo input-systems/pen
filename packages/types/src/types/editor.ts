@@ -281,9 +281,11 @@ export interface EditorPreset {
 
 export interface CreateEditorOptions {
 	schema?: SchemaRegistry;
+	/** Resolved once with the effective profile. An explicit schema wins, and host extensions follow the preset. */
 	preset?: EditorPreset;
 	extensions?: Extension[];
 	crdt?: CRDTAdapter;
+	/** Default asset provider for the editor. A mounted renderer can temporarily override it. */
 	assets?: AssetProvider;
 	document?: CRDTDocument;
 	documentSession?: DocumentSession;
@@ -450,7 +452,12 @@ export interface Editor {
 
 	getSelectedText(): string;
 	getSelectedBlocks(): BlockHandle[];
-	replaceSelection(content: string | Block[]): void;
+	/**
+	 * Replace a text selection with text or a block selection with text or blocks.
+	 * Passing blocks for a text selection reports a diagnostic and leaves it intact.
+	 * Options carry the caller's origin and undo grouping through the single apply.
+	 */
+	replaceSelection(content: string | Block[], options?: ApplyOptions): void;
 	deleteSelection(options?: ApplyOptions): void;
 
 	/**
@@ -517,6 +524,11 @@ export interface EditorInternals {
 	): Unsubscribe;
 	onPipelinePhase(listener: (phase: PipelinePhase) => void): Unsubscribe;
 	assignSlot: (key: string, value: unknown) => void;
+	/** Pen editors support temporary host overrides. Optional for custom headless implementations. */
+	bindFacet?<F extends Facet<unknown, unknown>>(
+		facet: F,
+		overlay: (value: FacetOutput<F>) => FacetOutput<F>,
+	): Unsubscribe;
 	getBlockText(blockId: string): unknown;
 	getCellText(blockId: string, row: number, col: number): unknown;
 	/**

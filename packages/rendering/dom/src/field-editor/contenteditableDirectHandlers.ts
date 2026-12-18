@@ -14,7 +14,6 @@ import {
 	previousGraphemeBoundary,
 	previousWordBoundary,
 	splitBlock,
-	toggleMark,
 } from "@input/pen-core";
 import type { Command, Editor } from "@input/pen-types";
 import type { FieldEditorInputController } from "./controller";
@@ -22,6 +21,7 @@ import type { FieldEditorTextLike } from "./crdt";
 import { resolveFieldInsertMarks } from "./pendingMarkController";
 import { toggleInlineMark } from "./commands";
 import {
+	activateFieldEditorFromSelection,
 	dispatchAndActivate,
 	dispatchEditorCommand,
 	syncEditorTextSelection,
@@ -300,7 +300,7 @@ export const DIRECT_HANDLERS: Record<string, DirectHandler> = {
 /**
  * Toggle a mark, and say so when a table cell is why nothing happened.
  *
- * Both toggle paths need a text selection, and cell editing holds a `cell`
+ * A mark needs a text selection, and cell editing holds a `cell`
  * selection, so marks are declared unsupported inside a cell
  * (`CELL-PARITY.md`, FE6). Declining used to be silent, which is the one
  * outcome FE6 rules out: the press left no trace, so a host had no way to
@@ -311,10 +311,11 @@ function toggleMarkOrReport(
 	fe: FieldEditorInputController,
 	mark: string,
 ): void {
-	if (tryDispatchMarkToggle(editor, fe, mark)) {
-		return;
-	}
+	const selection = editor.selection;
 	if (toggleInlineMark(editor, mark)) {
+		if (selection?.type === "text" && !isCollapsed(selection)) {
+			activateFieldEditorFromSelection(editor, fe);
+		}
 		return;
 	}
 	if (!isCellEditing(editor, fe)) {
@@ -457,18 +458,6 @@ function resolveFieldInsertRange(
 		};
 	}
 	return null;
-}
-
-function tryDispatchMarkToggle(
-	editor: Editor,
-	fe: FieldEditorInputController,
-	mark: string,
-): boolean {
-	const selection = editor.selection;
-	if (!selection || selection.type !== "text" || isCollapsed(selection)) {
-		return false;
-	}
-	return dispatchAndActivate(editor, fe, toggleMark, { mark });
 }
 
 function tryDispatchInsert(

@@ -10,7 +10,7 @@ export interface FacetSpec<Input, Output> {
 	readonly static?: boolean;
 }
 
-export interface Facet<Input, Output = readonly Input[]> {
+export interface Facet<Input, _Output = readonly Input[]> {
 	readonly name: string;
 	of(value: Input, precedence?: Precedence): FacetProvider;
 	compute(

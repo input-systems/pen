@@ -296,4 +296,31 @@ describe("autoformatExtension editor activation", () => {
 
 		editor.destroy();
 	});
+
+	it("D6: typing a trigger over a selection converts like typing at a caret", async () => {
+		const editor = createEditor();
+		const blockId = editor.firstBlock()!.id;
+		await editor.whenReady();
+
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: "#x",
+				},
+			],
+			{ origin: "user" },
+		);
+		editor.selectTextRange({ blockId, offset: 1 }, { blockId, offset: 2 });
+		editor.replaceSelection(" ", { origin: "user" });
+		await flushMicrotasks();
+
+		expect(editor.getBlock(blockId)?.type).toBe("heading");
+		expect(visibleText(editor.getBlock(blockId)!.textContent())).toBe("");
+
+		editor.destroy();
+	});
 });

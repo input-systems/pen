@@ -5,7 +5,6 @@ import { defaultSchema } from "@input/pen-schema";
 import { undoExtension } from "@input/pen-undo";
 import type {
 	DiagnosticEvent,
-	Editor,
 	ModelAdapter,
 	ModelStreamEvent,
 } from "@input/pen-types";

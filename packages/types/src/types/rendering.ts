@@ -8,7 +8,7 @@ export interface BlockRenderContext {
   ref: unknown;
 }
 
-export type BlockRenderer<Props = Record<string, unknown>> = (
+export type BlockRenderer<_Props = Record<string, unknown>> = (
   block: BlockHandle,
   ctx: BlockRenderContext,
 ) => unknown;

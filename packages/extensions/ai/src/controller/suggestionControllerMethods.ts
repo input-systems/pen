@@ -1,6 +1,5 @@
 import { announceEditorA11y } from "@input/pen-core";
 import type { ChangeSummary, CommitEvent } from "@input/pen-types";
-import type { AIInlineCompletionController } from "../types";
 import type { AIControllerImpl } from "./aiController";
 import {
 	acceptAllSuggestions,
@@ -13,28 +12,6 @@ import { AI_SESSION_SUGGESTION_ORIGIN } from "../suggestions/suggestMode";
 import { areSuggestionsEqual } from "../helpers";
 
 export const suggestionControllerMethods = {
-	showEphemeralSuggestion(
-		this: AIControllerImpl,
-		suggestion: Parameters<
-			AIInlineCompletionController["showSuggestion"]
-		>[0],
-	): void {
-		this._inlineCompletion.showSuggestion(suggestion);
-		announceEditorA11y(this._editor, "suggestionAppeared");
-	},
-
-	dismissEphemeralSuggestion(this: AIControllerImpl): void {
-		this._inlineCompletion.dismissSuggestion();
-	},
-
-	acceptEphemeralSuggestion(this: AIControllerImpl): void {
-		this._inlineCompletion.acceptSuggestion();
-	},
-
-	getSuggestions(this: AIControllerImpl) {
-		return this._suggestions;
-	},
-
 	handleDocumentChange(
 		this: AIControllerImpl,
 		events: readonly CommitEvent[],

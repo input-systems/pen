@@ -1,5 +1,5 @@
 import { createHeadlessEditor, defineBlock } from "@input/pen-core";
-import type { DiagnosticEvent, Editor } from "@input/pen-types";
+import type { DiagnosticEvent, Editor, InlineInsert } from "@input/pen-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultSchema, defaultSchema } from "@input/pen-schema";
 import {
@@ -12,14 +12,46 @@ import {
 	buildReplaceAllOps,
 	buildSearchRegex,
 	findDocumentMatches,
+	getSearchController,
+	searchExtension,
 } from "../index";
 import { getNextActiveIndex, getPreviousActiveIndex } from "../search";
 
 const HOMOGENEOUS_DOCUMENT_CHARS = 100_000;
+const MENTION = { nodeType: "mention", props: { id: "ada", label: "Ada" } };
+const REGEX_OPTIONS = { ...DEFAULT_SEARCH_OPTIONS, regex: true };
 
 describe("@input/pen-search helpers", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
+	});
+
+	it("N1 / SEC9: regex cannot match through an atom or replace it as a wildcard", () => {
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		const blockId = editor.firstBlock()!.id;
+		editor.apply(
+			[
+				{
+					type: "splice-text",
+					blockId,
+					from: 0,
+					to: 0,
+					insert: [
+						"a",
+						{ nodeType: "mention", props: { id: "ada" } },
+						"b",
+					],
+				},
+			],
+			{ origin: "user" },
+		);
+		const options = { ...DEFAULT_SEARCH_OPTIONS, regex: true };
+		expect(findDocumentMatches(editor, "a.*b", options)).toEqual([]);
+		expect(findDocumentMatches(editor, ".", options)).toMatchObject([
+			{ text: "a", from: 0, to: 1 },
+			{ text: "b", from: 2, to: 3 },
+		]);
+		editor.destroy();
 	});
 
 	it("SEC9: defaults regex matching to false", () => {
@@ -204,6 +236,18 @@ describe("@input/pen-search helpers", () => {
 			}),
 		).toHaveLength(0);
 
+		editor.destroy();
+	});
+
+	it("LOC5: one contraction and one expansion can leave folded length unchanged", () => {
+		const editor = createDocumentWithText("e\u0301İx", { locale: "en" });
+		const ranges = (query: string) =>
+			findDocumentMatches(editor, query, DEFAULT_SEARCH_OPTIONS).map(
+				({ from, to }) => [from, to],
+			);
+		expect(ranges("é")).toEqual([[0, 2]]);
+		expect(ranges("İ")).toEqual([[2, 3]]);
+		expect(ranges("x")).toEqual([[3, 4]]);
 		editor.destroy();
 	});
 
@@ -408,6 +452,169 @@ describe("@input/pen-search helpers", () => {
 	});
 
 });
+
+describe("N1: regex search around inline atoms", () => {
+	it("N1: `$` does not match before an atom, so replace-all leaves that text alone", () => {
+		const editor = createDocumentWithInline(["Hi ", MENTION, " there"]);
+		const deltas = editor.firstBlock()!.inlineDeltas();
+		expect(regexRanges(editor, "\\s+$")).toEqual([]);
+
+		const controller = getSearchController(editor)!;
+		controller.setOptions({ regex: true });
+		controller.setQuery("\\s+$");
+		controller.setReplaceText("");
+		controller.replaceAll();
+		expect(editor.firstBlock()!.inlineDeltas()).toEqual(deltas);
+		editor.destroy();
+	});
+
+	it("N1: `^` does not match after an atom", () => {
+		const spaceAfter = createDocumentWithInline(["Hi", MENTION, " there"]);
+		const wordAfter = createDocumentWithInline(["Hi ", MENTION, "world"]);
+		expect(regexRanges(spaceAfter, "^\\s+")).toEqual([]);
+		expect(regexRanges(wordAfter, "^world")).toEqual([]);
+		spaceAfter.destroy();
+		wordAfter.destroy();
+	});
+
+	it("N1: anchors still match at the block's own edges", () => {
+		const editor = createDocumentWithInline(["one ", MENTION, " two"]);
+		expect(regexRanges(editor, "^\\w+")).toEqual([
+			{ from: 0, to: 3, text: "one" },
+		]);
+		expect(regexRanges(editor, "\\w+$")).toEqual([
+			{ from: 6, to: 9, text: "two" },
+		]);
+		editor.destroy();
+	});
+
+	it("N1: greedy patterns still stop at an atom on either side", () => {
+		const editor = createDocumentWithInline(["ab ", MENTION, " cd"]);
+		expect(regexRanges(editor, ".+")).toEqual([
+			{ from: 0, to: 3, text: "ab " },
+			{ from: 4, to: 7, text: " cd" },
+		]);
+		expect(regexRanges(editor, "\\s+")).toEqual([
+			{ from: 2, to: 3, text: " " },
+			{ from: 4, to: 5, text: " " },
+		]);
+		expect(regexRanges(editor, "\\S+")).toEqual([
+			{ from: 0, to: 2, text: "ab" },
+			{ from: 5, to: 7, text: "cd" },
+		]);
+		expect(regexRanges(editor, "a.*d")).toEqual([]);
+
+		const controller = getSearchController(editor)!;
+		controller.setOptions({ regex: true });
+		controller.setQuery("\\S+");
+		controller.setReplaceText("X");
+		controller.replaceAll();
+		expect(editor.firstBlock()!.inlineDeltas()).toEqual([
+			{ insert: "X " },
+			{ insert: { type: "mention", props: MENTION.props } },
+			{ insert: " X" },
+		]);
+		editor.destroy();
+
+		const pairs = createDocumentWithInline(["ab", MENTION, "ab"]);
+		expect(regexRanges(pairs, "a.*b")).toEqual([
+			{ from: 0, to: 2, text: "ab" },
+			{ from: 3, to: 5, text: "ab" },
+		]);
+		pairs.destroy();
+	});
+
+	it("N1: a lookbehind sees an atom as a character, not the text before it", () => {
+		const editor = createDocumentWithInline(["a", MENTION, "b"]);
+		expect(regexRanges(editor, "(?<=a)b")).toEqual([]);
+		expect(regexRanges(editor, "(?<=.)b")).toEqual([
+			{ from: 2, to: 3, text: "b" },
+		]);
+		editor.destroy();
+	});
+
+	it("N1: table cells match with the same anchors in logical offsets", () => {
+		const editor = createHeadlessEditor({ schema: defaultSchema });
+		editor.apply(
+			[
+				{
+					type: "insert-block",
+					blockId: "table",
+					blockType: "table",
+					props: {},
+					position: "last",
+				},
+				{
+					type: "splice-text",
+					blockId: "table",
+					cell: { row: 0, col: 0 },
+					from: 0,
+					to: 0,
+					insert: ["Hi ", MENTION, " there"],
+				},
+			],
+			{ origin: "user" },
+		);
+		expect(regexRanges(editor, "\\s+$")).toEqual([]);
+		expect(
+			findDocumentMatches(editor, "^\\w+|\\w+$", REGEX_OPTIONS),
+		).toMatchObject([
+			{ kind: "table-cell", row: 0, col: 0, from: 0, to: 2, text: "Hi" },
+			{ kind: "table-cell", row: 0, col: 0, from: 5, to: 10, text: "there" },
+		]);
+		editor.destroy();
+	});
+
+	it("SEC9: an empty regex match before an astral character does not stall the scan", () => {
+		const editor = createDocumentWithText("a😀b");
+		expect(regexRanges(editor, "x*").map(({ from }) => from)).toEqual([
+			0, 1, 3, 4,
+		]);
+		editor.destroy();
+	});
+
+	it("SEC9: a pattern that keeps running into an atom stops at the budget inside the block", () => {
+		const editor = createDocumentWithInline(["a".repeat(5_000), MENTION, "b"]);
+		const diagnostics = collectDiagnostics(editor);
+		const origin = performance.now();
+		let nowReads = 0;
+		// Reads 1-3 are the deadline, the block check and the segment check.
+		vi.spyOn(performance, "now").mockImplementation(() => {
+			nowReads += 1;
+			return nowReads <= 3
+				? origin + nowReads
+				: origin + SEARCH_EXECUTION_BUDGET_MS + 1;
+		});
+
+		expect(regexRanges(editor, ".+$")).toEqual([]);
+		expect(
+			diagnostics.some((event) => event.code === SEARCH_BUDGET_EXCEEDED_CODE),
+		).toBe(true);
+		editor.destroy();
+	});
+});
+
+function regexRanges(
+	editor: Editor,
+	pattern: string,
+): Array<{ from: number; to: number; text: string }> {
+	return findDocumentMatches(editor, pattern, REGEX_OPTIONS).map(
+		({ from, to, text }) => ({ from, to, text }),
+	);
+}
+
+function createDocumentWithInline(insert: InlineInsert[]): Editor {
+	const editor = createHeadlessEditor({
+		schema: defaultSchema,
+		extensions: [searchExtension()],
+	});
+	const blockId = editor.firstBlock()!.id;
+	editor.apply(
+		[{ type: "splice-text", blockId, from: 0, to: 0, insert }],
+		{ origin: "user" },
+	);
+	return editor;
+}
 
 function collectDiagnostics(editor: Editor): DiagnosticEvent[] {
 	const diagnostics: DiagnosticEvent[] = [];

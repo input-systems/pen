@@ -27,7 +27,7 @@ const editor = createEditor({
 });
 ```
 
-`richTextShortcutsExtension()` registers one `keymapFacet` provider per binding, using the same per-binding precedence the v1 shim used (`priority` 100 → `highest`). `shortcutsToKeymapProviders(bindings)` is that lift. `toggleInlineMark` and `setInlineMark` are the handlers the extension calls.
+`richTextShortcutsExtension()` registers one `keymapFacet` provider per binding. Keys you configure run at `highest` precedence (`priority` 100); the default keys run at default precedence and name `pen.toggleMark` as their command, so the platform catalog skips it when they decline. `shortcutsToKeymapProviders(bindings)` is that lift. Each binding dispatches `pen.toggleMark` first, so installed command handlers get first refusal. `toggleInlineMark` and `setInlineMark` format the selection directly, so a command handler can call them.
 
 ## Options
 

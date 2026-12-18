@@ -321,11 +321,7 @@ function getDeltaText(
 		.map((delta) =>
 			typeof delta.insert === "string"
 				? delta.insert
-				: getInlineNodeText(delta.insert),
+				: INLINE_ATOM_REPLACEMENT_TEXT,
 		)
 		.join("");
-}
-
-function getInlineNodeText(insert: Record<string, unknown>): string {
-	return INLINE_ATOM_REPLACEMENT_TEXT;
 }

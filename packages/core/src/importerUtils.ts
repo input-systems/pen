@@ -1,5 +1,6 @@
 import type { DocumentOp, ImportOptions, Position } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
+import { spliceInsertsFromDeltas } from "./ops/recipes";
 
 export type { ImportOptions } from "@input/pen-types";
 
@@ -13,6 +14,7 @@ export type PendingInlineSegment =
 			type: "node";
 			nodeType: string;
 			props?: Record<string, unknown>;
+			attributes?: Record<string, unknown>;
 	  };
 
 export interface PendingBlock {
@@ -54,18 +56,19 @@ export function blocksToOps(
 		} else {
 			ops.push(...inlineContentToOps(block, blockId));
 
-			if (block.children) {
-				for (let i = 0; i < block.children.length; i += 1) {
-					const child = block.children[i];
-					const childOps = blocksToOps([child], {
-						position: { parent: blockId, index: i },
-					});
-					ops.push(...childOps);
-				}
+			if (block.children?.length) {
+				ops.push(
+					...blocksToOps(block.children, {
+						position: { parent: blockId, index: 0 },
+					}),
+				);
 			}
 		}
 
-		position = { after: blockId };
+		position =
+			typeof position === "object" && "parent" in position
+				? { parent: position.parent, index: position.index + 1 }
+				: { after: blockId };
 	}
 
 	return ops;
@@ -147,45 +150,20 @@ export function inlineContentToOps(
 ): DocumentOp[] {
 	const ops: DocumentOp[] = [];
 	if (block.segments && block.segments.length > 0) {
-		let at = offset;
-		for (const segment of block.segments) {
-			if (segment.type === "text") {
-				if (segment.text.length === 0) {
-					continue;
-				}
-				ops.push({
-					type: "splice-text",
-					blockId,
-					from: at,
-					to: at,
-					insert: segment.text,
-				});
-				if (segment.attributes) {
-					ops.push({
-						type: "format-text",
-						blockId,
-						from: at,
-						to: at + segment.text.length,
-						marks: segment.attributes,
-					});
-				}
-				at += segment.text.length;
-				continue;
-			}
-
-			ops.push({
-				type: "splice-text",
-				blockId,
-				from: at,
-				to: at,
-				insert: {
-					nodeType: segment.nodeType,
-					props: segment.props ?? {},
-				},
-			});
-			at += 1;
-		}
-		return ops;
+		return spliceInsertsFromDeltas(
+			blockId,
+			offset,
+			block.segments.map((segment) => ({
+				insert:
+					segment.type === "text"
+						? segment.text
+						: {
+								type: segment.nodeType,
+								props: segment.props ?? {},
+							},
+				attributes: segment.attributes,
+			})),
+		);
 	}
 
 	if (!block.content) {

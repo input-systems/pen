@@ -25,6 +25,27 @@ function installUndoManager(
 }
 
 describe("history commands", () => {
+	it("D4 history probes read availability without undoing or redoing", () => {
+		const editor = createCommandEditor([
+			{ id: "a", type: "paragraph", text: "hi" },
+		]);
+		const undo = vi.fn(() => true);
+		const redo = vi.fn(() => true);
+		installUndoManager(editor, {
+			undo,
+			redo,
+			canUndo: () => true,
+			canRedo: () => true,
+		});
+		const registry = createCommandHarness(editor);
+		expect(registry.canDispatch(historyUndo, undefined)).toBe(true);
+		expect(registry.canDispatch(historyRedo, undefined)).toBe(true);
+		expect(registry.probe().undoManager.undo()).toBe(true);
+		expect(undo).not.toHaveBeenCalled();
+		expect(redo).not.toHaveBeenCalled();
+		editor.destroy();
+	});
+
 	it("history.undo is a miss when the undo controller cannot undo", () => {
 		const editor = createCommandEditor([
 			{ id: "a", type: "paragraph", text: "hi" },

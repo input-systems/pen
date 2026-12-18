@@ -235,8 +235,87 @@ export function wordRangeAt(
  * Turkish ı/I and ς/σ.
  */
 export function foldAndNormalize(text: string, locale: string): string {
-	return text
-		.toLocaleLowerCase(locale)
-		.replaceAll("\u03C2", "\u03C3")
-		.normalize("NFC");
+	return lowerCaseFold(text, locale).normalize("NFC");
+}
+
+function lowerCaseFold(text: string, locale: string): string {
+	return text.toLocaleLowerCase(locale).replaceAll("\u03C2", "\u03C3");
+}
+
+/**
+ * Return literal matches in the original text's UTF-16 coordinates (LOC5).
+ * Case-sensitive matches are exact. Overlap is useful for reporting matches,
+ * while replacements need the default disjoint ranges.
+ */
+export function* findLiteralTextRanges(
+	text: string,
+	query: string,
+	options: { locale: string; caseSensitive?: boolean; overlap?: boolean },
+): IterableIterator<{ from: number; to: number }> {
+	const { locale, caseSensitive, overlap } = options;
+	const needle = caseSensitive ? query : foldAndNormalize(query, locale);
+	if (!needle) return;
+
+	const folded = caseSensitive ? text : foldAndNormalize(text, locale);
+	if (!folded.includes(needle)) return;
+	// The offsets index the per-grapheme folds, which differ from the whole
+	// fold wherever NFC joins two graphemes, so matches are found in those.
+	const map = caseSensitive ? null : foldedOffsets(text, folded, locale);
+	const haystack = map?.haystack ?? folded;
+	const offsets = map?.offsets ?? null;
+	let index = haystack.indexOf(needle);
+	while (index >= 0) {
+		const end = index + needle.length;
+		const range = originalRange(offsets, index, end);
+		if (range) yield range;
+		const next = range && !overlap ? end : index + 1;
+		index = haystack.indexOf(needle, next);
+	}
+}
+
+function originalRange(offsets: number[] | null, start: number, end: number) {
+	if (!offsets) return { from: start, to: end };
+	const from = offsets[start];
+	const to = offsets[end];
+	// A partial match inside an expansion has no original boundary.
+	if (from === undefined || to === undefined || to <= from) return null;
+	return { from, to };
+}
+
+// Without Intl.Segmenter, keep together what NFC joins: combining marks with
+// their base, and conjoining Hangul jamo with their syllable.
+const FALLBACK_GRAPHEMES =
+	/(?:[\u1100-\u1112][\u1161-\u1175]|[\uAC00-\uD7A3])[\u11A8-\u11C2]?\p{M}*|\P{M}\p{M}*|\p{M}+/gu;
+
+// A contraction and an expansion can cancel out, as in "e\u0301İ" → "éi\u0307",
+// or "J\u030CİX" → "ǰi\u0307x" where only the lowercase composes. Most text
+// needs no map: lowercasing kept its length and left NFC nothing to change.
+// Otherwise segment once and fold each grapheme on its own.
+function foldedOffsets(
+	text: string,
+	folded: string,
+	locale: string,
+): { haystack: string; offsets: number[] } | null {
+	if (
+		text === folded ||
+		(text.length === folded.length &&
+			lowerCaseFold(text, locale) === folded)
+	) {
+		return null;
+	}
+	const offsets: number[] = [0];
+	let haystack = "";
+	const segments = resolveSegmenter(locale, "grapheme")?.segment(text);
+	for (const part of segments ?? text.matchAll(FALLBACK_GRAPHEMES)) {
+		const segment = "segment" in part ? part.segment : part[0];
+		const piece = foldAndNormalize(segment, locale);
+		if (piece.length === segment.length) {
+			for (let i = 1; i < piece.length; i++) {
+				offsets[haystack.length + i] = part.index + i;
+			}
+		}
+		haystack += piece;
+		offsets[haystack.length] = part.index + segment.length;
+	}
+	return { haystack, offsets };
 }

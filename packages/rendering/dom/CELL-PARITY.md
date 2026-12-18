@@ -46,7 +46,7 @@ The keyboard route is the field editor's keydown. When `Mod-b`/`Mod-i`/`Mod-u` (
 
 The `beforeinput` route — `inputType: "formatBold"` and friends, dispatched through `DIRECT_HANDLERS` — still emits the diagnostic, for toggles that arrive without a keydown Pen saw (a host application's Format menu, for instance).
 
-`richTextShortcutsExtension()` from `@input/pen-shortcuts` binds the same keys and is how a host gets these shortcuts on every engine — a bare `createEditor()` does not install them. Its handler declines through `toggleInlineMark`'s documented `false` return and emits nothing itself; because it returns `false`, the keydown falls through to the field editor's decline above. A host binding that returns `true` for one of these keys in a cell owns the key, and no diagnostic is emitted.
+`richTextShortcutsExtension()` from `@input/pen-shortcuts` binds the same keys and is how a host gets these shortcuts on every engine — a bare `createEditor()` does not install them. Its handler dispatches `pen.toggleMark` first, so a host command handler can claim the toggle in a cell. When every handler declines, it returns `false` and emits nothing itself, so the keydown falls through to the field editor's decline above. A host binding that returns `true` for one of these keys in a cell owns the key, and no diagnostic is emitted.
 
 ## Half-supported, and honest about it
 

@@ -1,18 +1,19 @@
 import {
+	assetProviderFacet,
 	buildTableChildren,
 	clipboardFacet,
+	getTextSelectionSlices,
 	isCollapsed,
-	isMultiBlock,
-	selectionToRange,
+	sliceInlineDeltas,
 } from "@input/pen-core";
-import type { Editor, TextSelection } from "@input/pen-types";
+import type { AssetProvider, Editor, Unsubscribe } from "@input/pen-types";
 import type { FieldEditorTransferController } from "./controller";
 import type { PasteImporters } from "../types/paste";
 import { executeTransfer } from "./transfer";
 import { type PenBlock } from "../utils/clipboardPayload";
 import {
+	deltasToPlainText,
 	serializeDeltasToFormat,
-	sliceDeltas,
 	writePenClipboard,
 } from "../utils/clipboardSerialization";
 import { resolveEditorUrl } from "../security/resolveEditorUrl";
@@ -20,6 +21,46 @@ import { resolveEditorUrl } from "../security/resolveEditorUrl";
 type PasteInputEvent = InputEvent & {
 	dataTransfer?: DataTransfer | null;
 };
+
+/**
+ * Overlay host keys until cleanup (R8). Explicit assets take priority over
+ * importers.assets. An HTML fallback only fills an otherwise missing key.
+ */
+export function bindEditorPaste(
+	editor: Editor,
+	options: {
+		importers?: PasteImporters;
+		assets?: AssetProvider;
+		fallbackHtml?: PasteImporters["html"];
+	},
+): Unsubscribe {
+	const { importers, assets, fallbackHtml } = options;
+	const { html, markdown, assets: importerAssets } = importers ?? {};
+	const provider = assets ?? importerAssets;
+	const { bindFacet } = editor.internals;
+	if (!bindFacet) return () => {};
+	let unbindImporters: Unsubscribe | undefined;
+	if (html || markdown || importerAssets || fallbackHtml) {
+		unbindImporters = bindFacet(clipboardFacet, (value) => {
+			const table = pasteImporterTableFromFacet(value);
+			const resolvedHtml = html ?? table.html ?? fallbackHtml;
+			if (resolvedHtml === table.html && !markdown && !importerAssets) {
+				return value;
+			}
+			const merged = { ...table };
+			if (resolvedHtml) merged.html = resolvedHtml;
+			if (markdown) merged.markdown = markdown;
+			if (importerAssets) merged.assets = importerAssets;
+			return merged;
+		});
+	}
+	const unbindAssets =
+		provider && bindFacet(assetProviderFacet, () => provider);
+	return () => {
+		unbindImporters?.();
+		unbindAssets?.();
+	};
+}
 
 export function getPasteImporters(editor: Editor): PasteImporters | undefined {
 	const value = editor.facet(clipboardFacet);
@@ -110,178 +151,76 @@ function applyPasteFromDataTransfer(
  */
 export function handleCopy(editor: Editor, event?: ClipboardEvent): void {
 	const selection = editor.selection;
-	if (!selection) return;
-	if (selection.type === "text" && isCollapsed(selection)) return;
-
-	if (selection.type === "cell") return;
-
-	if (selection.type === "text" && !isMultiBlock(selection)) {
-		copyInlineSelection(editor, selection, event);
-		return;
-	}
-
-	copyBlockSelection(editor, event);
-}
-
-function copyInlineSelection(
-	editor: Editor,
-	selection: TextSelection,
-	event?: ClipboardEvent,
-): void {
-	const blockId = selection.anchor.blockId;
-	const from = Math.min(selection.anchor.offset, selection.focus.offset);
-	const to = Math.max(selection.anchor.offset, selection.focus.offset);
-	const block = editor.getBlock(blockId);
-	if (!block) return;
-
-	const selectedText = block.textContent().slice(from, to);
-	const schema = editor.schema.resolve(block.type);
-	const isFullBlock = from === 0 && to >= block.length();
-	const selectedDeltas = sliceDeltas(block.inlineDeltas(), from, to);
-	if (selectedDeltas.length === 0) return;
-
-	const penBlock: PenBlock = {
-		type: block.type,
-		props: isFullBlock ? block.props : {},
-		content: selectedText,
-		deltas: selectedDeltas,
-		isPartial: !isFullBlock,
-	};
-
-	let htmlContent = "";
-	if (schema?.serialize?.toHTML) {
-		const inlineHtml = serializeDeltasToFormat(
-			selectedDeltas,
-			editor,
-			"html",
-		);
-		htmlContent = schema.serialize.toHTML({
-			id: block.id,
-			type: block.type,
-			props: admitHtmlBlockProps(
-				editor,
-				block.type,
-				isFullBlock ? block.props : {},
-			),
-			content: inlineHtml || selectedText,
-		});
-	}
-
-	let mdContent = "";
-	if (schema?.serialize?.toMarkdown) {
-		const inlineMd = serializeDeltasToFormat(
-			selectedDeltas,
-			editor,
-			"markdown",
-		);
-		mdContent = schema.serialize.toMarkdown({
-			id: block.id,
-			type: block.type,
-			props: isFullBlock ? block.props : {},
-			content: inlineMd || selectedText,
-		});
-	}
-
-	const inlineText = serializeDeltasToFormat(selectedDeltas, editor, "text");
-	const plainText = mdContent || inlineText || selectedText;
-	writePenClipboard([penBlock], htmlContent, plainText, event, editor);
-}
-
-function copyBlockSelection(editor: Editor, event?: ClipboardEvent): void {
-	const selection = editor.selection;
-	if (!selection) return;
-
-	const blocks = editor.getSelectedBlocks();
-	if (blocks.length === 0) return;
-
-	const isText = selection.type === "text";
-	const range = isText
-		? selectionToRange(editor.internals.doc, selection as TextSelection)
-		: null;
+	const slices = copySlices(editor, selection);
+	if (!slices.length) return;
 
 	const htmlParts: string[] = [];
-	const mdParts: string[] = [];
+	const textParts: string[] = [];
 	const penBlocks: PenBlock[] = [];
 
-	for (let i = 0; i < blocks.length; i++) {
-		const block = blocks[i];
-		const schema = editor.schema.resolve(block.type);
-		const fullText = block.textContent();
-		const isFirst = i === 0;
-		const isLast = i === blocks.length - 1;
+	for (const { block, from, to } of slices) {
+		const isPartial = from > 0 || to < block.length();
+		const deltas = isPartial
+			? sliceInlineDeltas(block.inlineDeltas(), from, to)
+			: block.inlineDeltas();
+		if (selection?.type === "text" && slices.length === 1 && !deltas.length)
+			return;
 
-		let sliceFrom = 0;
-		let sliceTo = fullText.length;
-		if (isText && range) {
-			if (isFirst) sliceFrom = range.start.offset;
-			if (isLast) sliceTo = range.end.offset;
-		}
-		const isPartial = sliceFrom > 0 || sliceTo < fullText.length;
-		const content = isPartial
-			? fullText.slice(sliceFrom, sliceTo)
-			: fullText;
-		const deltas = block.inlineDeltas();
-		const slicedDeltas = isPartial
-			? sliceDeltas(deltas, sliceFrom, sliceTo)
-			: deltas;
+		const content = deltasToPlainText(deltas);
+		const props = isPartial && slices.length === 1 ? {} : block.props;
+		const children = buildTableChildren(block);
+		const { type, id } = block;
+		penBlocks.push({ type, props, content, deltas, isPartial, children });
 
-		const tableChildren = buildTableChildren(block);
-
-		penBlocks.push({
-			type: block.type,
-			props: block.props,
-			content,
-			deltas: slicedDeltas,
-			isPartial,
-			children: tableChildren,
-		});
-
-		if (schema?.serialize?.toHTML) {
-			const inlineHtml = serializeDeltasToFormat(
-				slicedDeltas,
-				editor,
-				"html",
-			);
+		const serialize = editor.schema.resolve(type)?.serialize;
+		if (serialize?.toHTML) {
 			htmlParts.push(
-				schema.serialize.toHTML({
-					id: block.id,
-					type: block.type,
-					props: admitHtmlBlockProps(editor, block.type, block.props),
-					content: inlineHtml || content,
-					children: tableChildren,
+				serialize.toHTML({
+					id,
+					type,
+					props: admitHtmlBlockProps(editor, type, props),
+					content: serializeDeltasToFormat(deltas, editor, "html"),
+					children,
 				}),
 			);
 		}
-		if (schema?.serialize?.toMarkdown) {
-			const inlineMd = serializeDeltasToFormat(
-				slicedDeltas,
+		const markdown = serialize?.toMarkdown?.({
+			id,
+			type,
+			props,
+			// Keep block and mark syntax in text/plain, with the atom’s text label (IOP8).
+			content: serializeDeltasToFormat(
+				deltas,
 				editor,
 				"markdown",
-			);
-			mdParts.push(
-				schema.serialize.toMarkdown({
-					id: block.id,
-					type: block.type,
-					props: block.props,
-					content: inlineMd || content,
-					children: tableChildren,
-				}),
-			);
-		}
+				"text",
+			),
+			children,
+		});
+		textParts.push(
+			markdown || serializeDeltasToFormat(deltas, editor, "text"),
+		);
 	}
 
-	const htmlContent = htmlParts.join("\n");
-	const plainText =
-		mdParts.join("\n") ||
-		penBlocks
-			.map((block) =>
-				serializeDeltasToFormat(block.deltas ?? [], editor, "text"),
-			)
-			.filter(Boolean)
-			.join("\n") ||
-		blocks.map((b) => b.textContent()).join("\n");
+	writePenClipboard(
+		penBlocks,
+		htmlParts.join("\n"),
+		textParts.join("\n"),
+		event,
+		editor,
+	);
+}
 
-	writePenClipboard(penBlocks, htmlContent, plainText, event, editor);
+function copySlices(editor: Editor, selection: Editor["selection"]) {
+	if (!selection || selection.type === "cell") return [];
+	if (selection.type === "text") {
+		return isCollapsed(selection)
+			? []
+			: getTextSelectionSlices(editor, selection);
+	}
+	return editor
+		.getSelectedBlocks()
+		.map((block) => ({ block, from: 0, to: block.length() }));
 }
 
 function admitHtmlBlockProps(

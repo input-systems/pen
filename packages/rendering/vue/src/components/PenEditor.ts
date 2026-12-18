@@ -4,6 +4,7 @@ import { htmlImporter } from "@input/pen-interop/html";
 import {
 	adoptEditorChrome,
 	bindEditorDocumentKeyDown,
+	bindEditorPaste,
 	FieldEditorImpl,
 	bindEditorRootFocus,
 	handleFieldEditorRootFocus,
@@ -232,15 +233,14 @@ export const PenEditor = defineComponent({
 		);
 
 		watch(
-			() => [props.importers, props.assets] as const,
-			([importers, assets]) => {
-				props.editor.internals.assignSlot("paste:importers", {
-					...importers,
-					html: importers?.html ?? htmlImporter,
-				});
-				props.editor.internals.assignSlot(
-					"paste:assetProvider",
-					assets ?? importers?.assets,
+			() => [props.editor, props.importers, props.assets] as const,
+			([editor, importers, assets], _, onCleanup) => {
+				onCleanup(
+					bindEditorPaste(editor, {
+						importers,
+						assets,
+						fallbackHtml: htmlImporter,
+					}),
 				);
 			},
 			{ immediate: true },
@@ -251,8 +251,6 @@ export const PenEditor = defineComponent({
 
 		onBeforeUnmount(() => {
 			props.editor.internals.assignSlot(FIELD_EDITOR_SLOT_KEY, undefined);
-			props.editor.internals.assignSlot("paste:importers", undefined);
-			props.editor.internals.assignSlot("paste:assetProvider", undefined);
 			fieldEditor.setRootElement(null);
 			fieldEditor.destroy();
 		});

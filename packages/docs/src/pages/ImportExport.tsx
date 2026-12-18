@@ -339,12 +339,16 @@ function renderHtml(hostDocument: CRDTDocument) {
 				<code>AssetProvider</code> is the host store for binary
 				attachments. It lives in <code>@input/pen-types</code> and is
 				installed on the editor as <code>assetProviderFacet</code> (
-				<code>pen.assetProvider</code>). React and Vue{" "}
-				<code>PenEditor</code> accept an <code>assets</code> prop and
-				write it to the deprecated <code>paste:assetProvider</code>{" "}
-				slot, which maps to that same facet.{" "}
-				<code>CreateEditorOptions.assets</code> exists on the options
-				type; <code>createEditor</code> does not read it.
+				<code>pen.assetProvider</code>). Pass <code>assets</code> to{" "}
+				<code>createEditor</code> to set the editor default. A React or
+				Vue <code>PenEditor</code> can override it with an{" "}
+				<code>assets</code> prop. Removing the prop or unmounting the
+				editor restores the underlying provider. The same lifetime
+				applies to individual <code>importers</code> keys. A custom
+				renderer can pass <code>PasteImporters</code> to{" "}
+				<code>bindEditorPaste(editor, {"{ importers, assets }"})</code>{" "}
+				from <code>@input/pen-dom</code> and call the returned cleanup
+				when the renderer unmounts.
 			</p>
 			<p>
 				<code>@input/pen-assets</code>{" "}

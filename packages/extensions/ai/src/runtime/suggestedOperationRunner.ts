@@ -16,7 +16,7 @@ export class SuggestedAIOperationRunner {
 	constructor(private readonly options: SuggestedAIOperationRunnerOptions) {}
 
 	apply(
-		operations: DocumentOp[],
+		operations: readonly DocumentOp[],
 		sessionId?: string,
 		options?: {
 			createdAt?: number;

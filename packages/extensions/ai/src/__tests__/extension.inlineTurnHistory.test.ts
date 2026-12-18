@@ -4,24 +4,12 @@ import { undoExtension } from "@input/pen-undo";
 import { deltaStreamExtension } from "../stream";
 import { toolsExtension } from "@input/pen-tools";
 import {
-	acceptAllSuggestions,
-	acceptSuggestion,
 	applySuggestedAIOperations,
 	aiExtension,
 	getAIInlineHistoryController,
 	getAIController,
-	rejectSuggestion,
 } from "../index";
-import {
-	readBlockSuggestionMeta,
-	readSuggestionsFromBlock,
-} from "../suggestions/persistent";
 import { defaultSchema } from "@input/pen-schema";
-import {
-	createDeferred,
-	testStreamingToolExtension,
-	waitForPreview,
-} from "./extension.testUtils";
 
 describe("aiExtension: inline turn history", () => {
 	it("only restores a suspended inline session through history", () => {

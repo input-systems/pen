@@ -14,11 +14,9 @@ export function GettingStartedPage() {
 				<code>createEditor()</code> installs no schema and no extension,
 				and <code>editor.undoManager</code> is an inert stub (
 				<code>canUndo()</code> is <code>false</code>,{" "}
-				<code>undo()</code> does nothing, no error). Core&apos;s{" "}
-				<code>
-					createHeadlessEditor({"{ useDefaultExtensions: true }"})
-				</code>{" "}
-				is a no-op: the fallback list is empty. React and Vue{" "}
+				<code>undo()</code> does nothing, no error). The headless option{" "}
+				<code>useDefaultExtensions</code> is deprecated and has no
+				effect. Pass a preset or extensions explicitly. React and Vue{" "}
 				<code>useEditor</code> inject <code>defaultSchema</code> and
 				still install no preset — pass{" "}
 				<code>preset: defaultPreset()</code> there, or compose{" "}

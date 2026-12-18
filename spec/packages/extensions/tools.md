@@ -51,10 +51,10 @@ flowchart TD
 
 Important rules:
 
-- Tool-facing operations still resolve back into editor mutations.
+- Tool-facing operations still resolve back into editor mutations. Text occurrence lookups use `getInlineTextRuns()` and logical offsets (N1). They span formatting changes and stop at inline atoms. Whole-block formatting includes atoms.
 - Context retrieval and structured target inspection should stay explicit and bounded so tools do not mutate blindly.
 - Shared write-op construction comes from `@input/pen-ingest`; this package owns the editor-aware tooling boundary built around it.
-- Document search and span retrieval fold text with a local `foldAndNormalize` copy in `utils/editorLocale.ts`. That copy is a leftover: the same file already imports `localeFacet` from `@input/pen-core`, and core exports `foldAndNormalize` on its barrel, so nothing prevents using core's. Until it is removed, the local body must stay identical to core's (`toLocaleLowerCase`, final-sigma fold, NFC).
+- `search_document` returns logical offsets and lengths in the stored text (N1), including overlapping matches. It skips pending deletions and never matches across an inline node or a hidden deletion. Search and span retrieval use core’s locale-aware folding (LOC5). Cursor context slices at logical offsets before removing nodes and, in resolved mode, pending deletions.
 
 ## Integration Notes
 

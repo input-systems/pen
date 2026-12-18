@@ -41,7 +41,6 @@ export function getTransferCursorContext(
 	if (!block) return null;
 
 	const schema = editor.schema.resolve(block.type);
-	const textContent = block.textContent?.() ?? "";
 	return {
 		blockId,
 		offset: selection.anchor.offset,
@@ -49,7 +48,7 @@ export function getTransferCursorContext(
 		isInline: schema?.content === "inline",
 		isEmpty:
 			schema?.content === "inline" &&
-			textContent.length === 0 &&
+			block.length() === 0 &&
 			selection.anchor.offset === 0,
 	};
 }

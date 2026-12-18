@@ -1,42 +1,14 @@
 import {
 	isCollapsed,
-	resolveSelectionTargetBlockIds,
-	selectionToRange,
+	createTextSelection,
 	usesInlineTextSelection,
 } from "@input/pen-core";
 import { type Editor, type TextSelection } from "@input/pen-types";
 import type { AIRequestedOperation, ResolvedEditTarget } from "../types";
-import { resolveBlockInsertionOffset, resolveSelectionText } from "./selection";
-import { recreateTextSelection } from "./session";
-
-function createRewriteSelectionOperation(
-	editor: Editor,
-	selection: TextSelection,
-	promptIntent: string,
-	documentVersion: number,
-	options?: {
-		sourceText?: string;
-	},
-): AIRequestedOperation {
-	const range = selectionToRange(editor.internals.doc, selection);
-	return {
-		kind: "rewrite-selection",
-		promptIntent,
-		target: {
-			kind: "selection",
-			blockId: range.start.blockId,
-			anchor: { ...selection.anchor },
-			focus: { ...selection.focus },
-			sourceText:
-				options?.sourceText ?? resolveSelectionText(editor, selection),
-		},
-		provenance: {
-			documentVersion,
-			selectionSignature: createSelectionSignature(selection),
-			syncedGeneration: editor.documentState.generation,
-		},
-	};
-}
+import {
+	createSelectionSignature,
+	resolveBlockInsertionOffset,
+} from "./selection";
 
 export function createRewriteSelectionOperationFromResolvedTarget(
 	editor: Editor,
@@ -44,37 +16,17 @@ export function createRewriteSelectionOperationFromResolvedTarget(
 	promptIntent: string,
 	documentVersion: number,
 ): AIRequestedOperation {
-	const selection = recreateTextSelection(editor, {
-		anchor: target.anchor,
-		focus: target.focus,
-		blockRange: resolveSelectionTargetBlockIds(editor, target),
-		isMultiBlock:
-			resolveSelectionTargetBlockIds(editor, target).length > 1 ||
-			target.anchor.blockId !== target.focus.blockId,
-	});
-	if (target.kind === "selection") {
-		return createRewriteSelectionOperation(
-			editor,
-			selection,
-			promptIntent,
-			documentVersion,
-			{
-				sourceText: target.sourceText,
-			},
-		);
-	}
+	const selection = createTextSelection(target);
 	return {
 		kind: "rewrite-selection",
 		promptIntent,
 		target: {
-			kind: "scoped-range",
-			blockId: target.blockId,
-			anchor: { ...target.anchor },
-			focus: { ...target.focus },
-			sourceText: target.sourceText,
-			blockIds: [...target.blockIds],
-			contentFormat: target.contentFormat,
-			scope: target.scope,
+			...target,
+			anchor: selection.anchor,
+			focus: selection.focus,
+			...(target.kind === "scoped-range"
+				? { blockIds: [...target.blockIds] }
+				: {}),
 		},
 		provenance: {
 			documentVersion,
@@ -162,17 +114,6 @@ export function createDocumentTransformOperation(
 	};
 }
 
-function createSelectionSignature(selection: TextSelection): string {
-	return [
-		"text",
-		selection.anchor.blockId,
-		selection.anchor.offset,
-		selection.focus.blockId,
-		selection.focus.offset,
-		String(isCollapsed(selection)),
-	].join(":");
-}
-
 function resolveContinueInsertionOffset(
 	editor: Editor,
 	blockId: string,
@@ -211,10 +152,8 @@ export function resolveFullBlockTextSelection(
 	if (!block) {
 		return null;
 	}
-	return recreateTextSelection(editor, {
+	return createTextSelection({
 		anchor: { blockId, offset: 0 },
-		focus: { blockId, offset: block.textContent().length },
-		blockRange: [blockId],
-		isMultiBlock: false,
+		focus: { blockId, offset: block.length() },
 	});
 }

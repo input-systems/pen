@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+	findLiteralTextRanges,
 	foldAndNormalize,
 	nextGraphemeBoundary,
 	nextWordBoundary,
@@ -148,7 +149,80 @@ describe("textSegmentation", () => {
 		});
 	});
 
+	it("LOC5: overlap is opt-in and empty queries and partial folds give no ranges", () => {
+		const options = { locale: "en" };
+		const first = { from: 0, to: 2 };
+		expect([...findLiteralTextRanges("aaa", "aa", options)]).toEqual([
+			first,
+		]);
+		expect([
+			...findLiteralTextRanges("aaa", "aa", {
+				...options,
+				overlap: true,
+			}),
+		]).toEqual([first, { from: 1, to: 3 }]);
+		expect([...findLiteralTextRanges("abc", "", options)]).toEqual([]);
+		expect([...findLiteralTextRanges("İ", "i", options)]).toEqual([]);
+	});
+
+	it("LOC5: a lowercase that composes and an expansion that cancel out keep the original offsets", () => {
+		// "J\u030C" lowercases to "j\u030C", which NFC composes to "ǰ", while
+		// "İ" lowercases to "i\u0307": the folded text keeps the length.
+		const text = "J\u030C İstanbul";
+		const options = { locale: "en" };
+
+		expect([...findLiteralTextRanges(text, "İstanbul", options)]).toEqual([
+			{ from: 3, to: 11 },
+		]);
+		expect([...findLiteralTextRanges(text, "bul", options)]).toEqual([
+			{ from: 8, to: 11 },
+		]);
+	});
+
 	describe("HOST4 Segmenter fallback", () => {
+		it("LOC5: search recovers the original accent and surrogate offsets without Segmenter", () => {
+			deleteSegmenter();
+			expect([
+				...findLiteralTextRanges("😀Cafe\u0301x", "café", {
+					locale: "en",
+				}),
+			]).toEqual([{ from: 2, to: 7 }]);
+		});
+
+		it("LOC5 HOST4: decomposed Hangul keeps later offsets and whole syllables with and without Segmenter", () => {
+			const search = (text: string, query: string) => [
+				...findLiteralTextRanges(text, query, { locale: "en" }),
+			];
+			const expectHangulRanges = () => {
+				expect(search("\u1100\u1161 abc", "abc")).toEqual([
+					{ from: 3, to: 6 },
+				]);
+				expect(search("\uAC00\u11A8 abc", "abc")).toEqual([
+					{ from: 3, to: 6 },
+				]);
+				expect(
+					search("한글 report".normalize("NFD"), "report"),
+				).toEqual([{ from: 7, to: 13 }]);
+				expect(search("\u1100\u1161 abc", "\uAC00")).toEqual([
+					{ from: 0, to: 2 },
+				]);
+			};
+
+			expectHangulRanges();
+			deleteSegmenter();
+			expectHangulRanges();
+		});
+
+		it("LOC5 HOST4: without Segmenter, offsets index the folds even where NFC joins letters the fallback splits", () => {
+			deleteSegmenter();
+			// Kirat Rai vowel signs are letters; NFC joins this pair since Unicode 16.
+			expect([
+				...findLiteralTextRanges("\u{16D63}\u{16D67} abc", "abc", {
+					locale: "en",
+				}),
+			]).toEqual([{ from: 5, to: 8 }]);
+		});
+
 		it("HOST4 LOC4 F2: without Segmenter, character ops use code points, never code units", () => {
 			deleteSegmenter();
 

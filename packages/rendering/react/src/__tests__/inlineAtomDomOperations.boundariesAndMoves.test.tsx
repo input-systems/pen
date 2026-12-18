@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import React from "react";
 import { describe, expect, it } from "vitest";
 import { createEditor } from "@input/pen-core";
 import { defaultPreset } from "@input/pen";

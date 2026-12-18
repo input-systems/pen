@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { getTableColumnAlignment, isSafeCssColor } from "@input/pen-core";
-import { resolveUiMessage } from "@input/pen-dom";
+import { activateTableCell, resolveUiMessage } from "@input/pen-dom";
 import type { BlockHandle, BlockRenderContext } from "@input/pen-types";
 import { useEditorContext } from "../context/editorContext";
 import { useFieldEditorContext } from "../context/fieldEditorContext";
@@ -75,19 +75,7 @@ function TableRendererInner(props: {
 		event.preventDefault();
 		event.stopPropagation();
 
-		const cellSurface = event.currentTarget.querySelector(
-			`[${DATA_ATTRS.fieldEditorSurface}]`,
-		) as HTMLElement | null;
-		if (cellSurface) {
-			fieldEditor.activateCellFromElement?.(
-				block.id,
-				row,
-				col,
-				cellSurface,
-			) ?? fieldEditor.activateCell?.(block.id, row, col);
-		} else {
-			fieldEditor.activateCell?.(block.id, row, col);
-		}
+		activateTableCell(fieldEditor, block.id, row, col, event.currentTarget);
 	}
 
 	function handleAddRow() {

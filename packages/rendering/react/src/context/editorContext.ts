@@ -4,10 +4,9 @@ import type {
 	BlockRenderer,
 	Editor,
 	EditorViewMode,
-	Importer,
 	InteractionModel,
 } from "@input/pen-types";
-import type { PendingBlock } from "@input/pen-core";
+import type { PasteImporters as DomPasteImporters } from "@input/pen-dom";
 export type {
 	InlineAtomInteractions,
 	InlineAtomRenderInteractionProps,
@@ -22,11 +21,9 @@ import {
 	resolveSelectAllBehavior,
 	type EditorSelectAllBehavior,
 } from "../constants/selectAll";
-export interface PasteImporters {
-	html?: Importer<string, PendingBlock[]>;
-	markdown?: Importer<string, PendingBlock[]>;
-	assets?: AssetProvider;
-}
+
+/** Paste overrides scoped to this PenEditor mount. Omitted keys honor editor defaults. */
+export type PasteImporters = DomPasteImporters;
 
 export type RendererOverrides = Partial<Record<string, BlockRenderer>>;
 

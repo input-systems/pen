@@ -1,3 +1,9 @@
+import {
+	commitBufferedBlockGeneration,
+	commitSelectionRewrite,
+	commitRequestedOperationResult,
+} from "./operationCommit";
+import { buildMutationReceipt } from "../runtime/mutationReceipt";
 import type { GenerationState } from "../types";
 import type { AIControllerImpl } from "./aiController";
 import {
@@ -12,7 +18,7 @@ import {
 import type { GenerationExecutionState } from "./generationExecutionState";
 import type { GenerationStreamingSink } from "./streamingSink";
 import {
-	calledEditTool,
+	attemptedEdit,
 	editToolAccountedForEdit,
 	EDIT_NOT_APPLIED_REASON,
 	isUnappliedEdit,
@@ -32,7 +38,6 @@ function commitBufferedText(
 		context,
 		seedGeneration,
 		contentFormat,
-		workingSet,
 		shouldReplaceMarkdownTarget,
 	} = state;
 	if (state.currentText.length === 0) {
@@ -43,22 +48,32 @@ function commitBufferedText(
 			context?.sessionId ?? seedGeneration.id,
 		);
 		if (sink.source === "selection" && target.type === "selection") {
-			// a block-scoped rewrite replaces the selected blocks with the
-			// markdown the model returned; a text splice would fold every
-			// paragraph of the reply into the first block
+			const selection = state.selectionRange?.unchangedSelection();
+			if (!selection) {
+				state.currentMutationReceipt = buildMutationReceipt({
+					status: "invalid",
+					issues: [
+						"The selected content changed before the rewrite completed.",
+					],
+				});
+				return;
+			}
+			const operation = state.requestedOperation;
+			// Multi-paragraph Markdown must still use the block importer.
 			state.currentMutationReceipt =
-				state.requestedOperation &&
-				resolveScopedSelectionRewriteContentFormat(
-					state.requestedOperation,
-				) === "markdown"
-					? controller._commitRequestedOperationResult(
-							state.requestedOperation,
+				operation &&
+				resolveScopedSelectionRewriteContentFormat(operation) ===
+					"markdown"
+					? commitRequestedOperationResult(
+							controller,
+							operation,
 							state.currentText,
 							context?.sessionId,
-							{ contentFormat },
+							{ contentFormat, mutationMode: route.mutationMode },
 						)
-					: controller._commitSelectionRewrite(
-							target.selection,
+					: commitSelectionRewrite(
+							controller,
+							selection,
 							state.currentText,
 							route.mutationMode,
 							context?.sessionId,
@@ -69,19 +84,16 @@ function commitBufferedText(
 	if (target.type !== "block") {
 		return;
 	}
-	state.currentMutationReceipt = controller._commitBufferedBlockGeneration(
-		target.blockId,
-		state.currentText,
-		route.mutationMode,
+	state.currentMutationReceipt = commitBufferedBlockGeneration(controller, {
+		blockId: target.blockId,
+		text: state.currentText,
+		mutationMode: route.mutationMode,
 		contentFormat,
-		context?.sessionId,
-		{
-			insertionOffset: target.offset,
-			workingSet,
-			replaceTargetBlock: shouldReplaceMarkdownTarget,
-			replaceBlockIds: context?.replaceBlockIds,
-		},
-	);
+		sessionId: context?.sessionId,
+		insertionOffset: target.offset,
+		replaceTargetBlock: shouldReplaceMarkdownTarget,
+		replaceBlockIds: context?.replaceBlockIds,
+	});
 	controller._inlineCompletion.dismissSuggestion();
 }
 
@@ -97,7 +109,8 @@ function closeStreamingSink(
 			if (state.currentText.length > 0) {
 				controller._recordCommitDebug({
 					attempted: true,
-					succeeded: true,
+					succeeded:
+						state.currentMutationReceipt?.status !== "invalid",
 					executionPath: "selection-replacement",
 					contextChars: selectionSourceText.length,
 					diffChars: state.currentText.length,
@@ -160,7 +173,12 @@ export function finalizeGenerationExecution(
 	const unappliedEdit =
 		result.status === "complete" &&
 		isUnappliedEdit({
-			editAttempted: calledEditTool(result.steps),
+			editAttempted: attemptedEdit({
+				editsArriveAsToolCalls: route.editsArriveAsToolCalls,
+				steps: result.steps,
+				replyText: state.currentText,
+				receiptStatus: state.currentMutationReceipt?.status,
+			}),
 			editAccountedFor: editToolAccountedForEdit(result.steps),
 			receiptStatus: state.currentMutationReceipt?.status,
 			suggestionCount: suggestionIds.length,

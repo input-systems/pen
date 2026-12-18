@@ -311,7 +311,7 @@ function createMockHistoryController(
 	blockId: string,
 	initialSnapshotCount = 0,
 ) {
-	let state = {
+	const state = {
 		snapshots: buildSnapshotEntries(initialSnapshotCount),
 		isRestoring: false,
 	};

@@ -132,12 +132,13 @@ export function transformOpsForSuggestModeWithMetadata(
 			? options.origin.intent
 			: undefined;
 
-	for (const op of ops) {
+	for (const [index, op] of ops.entries()) {
 		const pushIntercepted = (nextOp: DocumentOp): void => {
 			intercepted.push(copyOpSymbols(op, nextOp));
 		};
 
 		if (intent === "pen.splitBlock" && op.type === "insert-block") {
+			insertedBlockIds.add(op.blockId);
 			const suggestionOptions = nextSuggestionOptions();
 			pushBlockSuggestion(
 				"split-block",
@@ -203,22 +204,33 @@ export function transformOpsForSuggestModeWithMetadata(
 						suggestionOptions,
 						op.cell,
 					);
+					const from = op.from + deleteLen;
+					const marks = createSuggestionMark(
+						"insert",
+						author,
+						authorType,
+						model,
+						sessionId,
+						suggestionOptions,
+					);
 					pushIntercepted({
 						...op,
-						from: op.from + deleteLen,
-						to: op.from + deleteLen,
-						marks: {
-							...(op.marks ?? {}),
-							...createSuggestionMark(
-								"insert",
-								author,
-								authorType,
-								model,
-								sessionId,
-								suggestionOptions,
-							),
-						},
+						from,
+						to: from,
+						marks: { ...op.marks, ...marks },
 					});
+					// PR1 applies splice marks only to strings. Rejection must also
+					// remove inserted atoms, including any moved onto a merged line.
+					if (typeof op.insert !== "string") {
+						pushIntercepted({
+							type: "format-text",
+							blockId: op.blockId,
+							from,
+							to: from + insertLen,
+							marks,
+							...(op.cell ? { cell: op.cell } : {}),
+						});
+					}
 				}
 				if (deleteLen === 0 && insertLen === 0) {
 					pushIntercepted(op);
@@ -349,8 +361,31 @@ export function transformOpsForSuggestModeWithMetadata(
 			}
 
 			case "format-text": {
+				// A block this apply creates is rejected whole, so formatting
+				// inside it applies as it is.
 				if (insertedBlockIds.has(op.blockId)) {
 					pushIntercepted(op);
+					break;
+				}
+				// A moved atom's attributes belong to the insertion proposal.
+				const previous = ops[index - 1];
+				const formatsInsertedAtom =
+					previous?.type === "splice-text" &&
+					typeof previous.insert !== "string" &&
+					!Array.isArray(previous.insert) &&
+					previous.blockId === op.blockId &&
+					!previous.cell &&
+					!op.cell &&
+					previous.from === previous.to &&
+					previous.from === op.from &&
+					op.to === op.from + 1;
+				if (formatsInsertedAtom) {
+					// The splice marked the atom as inserted. A pending
+					// suggestion it carried stays on the original and must
+					// not replace that mark, or rejecting the move leaves the
+					// atom in both blocks.
+					const { suggestion: _carried, ...marks } = op.marks;
+					pushIntercepted({ ...op, marks });
 					break;
 				}
 				const previousState: BlockSuggestionMeta["previousState"] = {

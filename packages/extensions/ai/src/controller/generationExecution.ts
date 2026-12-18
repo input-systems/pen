@@ -1,4 +1,4 @@
-import { selectionToRange, streamingTargetFacet } from "@input/pen-core";
+import { streamingTargetFacet } from "@input/pen-core";
 import { getDocumentToolRuntime } from "@input/pen-tools";
 import { generateId, type StreamingTarget } from "@input/pen-types";
 import { buildFlowMarkdownRequestPrompt } from "../runtime/flowMarkdown";
@@ -10,7 +10,6 @@ import {
 	buildSessionExecutionPrompt,
 	EMPTY_TOOL_RUNTIME,
 	isLocalRequestedOperation,
-	resolveCommonSelectionMarks,
 	resolveScopedSelectionRewriteContentFormat,
 	resolveSelectionText,
 	shouldReplaceEmptyMarkdownTarget,
@@ -20,9 +19,11 @@ import {
 	finalizeGenerationExecution,
 	handleGenerationExecutionError,
 } from "./generationExecutionFinalize";
+import { trackRewriteRange, type RewriteRange } from "./rewriteRange";
 import { runGenerationLoop } from "./generationExecutionLoop";
 import {
 	createSuggestionSpliceHead,
+	lostRewriteTargetReceipt,
 	resolveGenerationStreamingSink,
 } from "./streamingSink";
 import type {
@@ -34,12 +35,39 @@ export async function executeGeneration(
 	controller: AIControllerImpl,
 	input: ExecuteGenerationInput,
 ): Promise<GenerationState> {
-	const { prompt, target, commandId, maxSteps, context } = input;
-	if (!controller._model) {
-		throw new Error("No AI model configured");
-	}
-
+	if (!controller._model) throw new Error("No AI model configured");
 	controller.cancelActiveGeneration();
+	const range =
+		input.target.type === "selection"
+			? trackRewriteRange(controller._editor, input.target.selection)
+			: null;
+	try {
+		return await runGeneration(controller, input, range);
+	} finally {
+		range?.release();
+	}
+}
+
+type GenerationRequest = ExecuteGenerationInput &
+	Pick<
+		GenerationExecutionState,
+		| "toolRuntime"
+		| "abortController"
+		| "baselineSuggestionIds"
+		| "blockId"
+		| "requestedOperation"
+		| "selectionRange"
+	>;
+
+type GenerationPlan = GenerationRequest &
+	Pick<GenerationExecutionState, "selectionScope" | "route" | "workingSet">;
+
+function createGenerationRequest(
+	controller: AIControllerImpl,
+	input: ExecuteGenerationInput,
+	selectionRange: RewriteRange | null,
+): GenerationRequest {
+	const { target, context } = input;
 	const toolRuntime =
 		getDocumentToolRuntime(controller._editor) ?? EMPTY_TOOL_RUNTIME;
 	const abortController = new AbortController();
@@ -51,16 +79,36 @@ export async function executeGeneration(
 	const blockId =
 		target.type === "block"
 			? target.blockId
-			: selectionToRange(
-					controller._editor.internals.doc,
-					target.selection,
-				).start.blockId;
+			: (selectionRange?.resolve()?.start.blockId ??
+				target.selection.anchor.blockId);
 	const requestedOperation = context?.operation ?? null;
-	const selectionScope =
-		requestedOperation?.kind === "rewrite-selection" &&
-		requestedOperation.target.kind === "scoped-range"
-			? "whole-blocks"
-			: "partial";
+	return {
+		...input,
+		toolRuntime,
+		abortController,
+		baselineSuggestionIds,
+		blockId,
+		requestedOperation,
+		selectionRange,
+	};
+}
+
+async function runGeneration(
+	controller: AIControllerImpl,
+	input: ExecuteGenerationInput,
+	selectionRange: RewriteRange | null,
+): Promise<GenerationState> {
+	const request = createGenerationRequest(controller, input, selectionRange);
+	const {
+		prompt,
+		target,
+		commandId,
+		context,
+		blockId,
+		abortController,
+		baselineSuggestionIds,
+		requestedOperation,
+	} = request;
 	if (
 		context?.surface === "bottom-chat" &&
 		isLocalRequestedOperation(requestedOperation)
@@ -76,12 +124,60 @@ export async function executeGeneration(
 			operation: requestedOperation,
 		});
 	}
+	const plan = await planGeneration(controller, request);
+	const stream = prepareGenerationStream(controller, plan);
+	const session = startGenerationSession(controller, plan);
+	const state: GenerationExecutionState = {
+		...plan,
+		...stream,
+		...session,
+		currentText: "",
+		blockStreamingStarted: false,
+		suggestionSpliceHead:
+			stream.streamingSink.kind === "suggestion-splice" &&
+			target.type === "block"
+				? createSuggestionSpliceHead(controller._editor, target)
+				: null,
+		shouldTrimLeadingBlankBlockText:
+			target.type === "block" &&
+			shouldTrimLeadingBlankBlockGenerationText(
+				controller._editor.getBlock(blockId),
+			),
+		currentMutationReceipt: lostRewriteTargetReceipt({
+			route: plan.route,
+			streamingSink: stream.streamingSink,
+		}),
+	};
+	try {
+		// A lost rewrite target settles invalid without calling the model.
+		const result: GenerationState = state.currentMutationReceipt
+			? { ...state.seedGeneration, status: "complete" }
+			: await runGenerationLoop(controller, state);
+		return finalizeGenerationExecution(controller, state, result);
+	} catch (error) {
+		return handleGenerationExecutionError(controller, state, error);
+	} finally {
+		state.suggestionSpliceHead?.release();
+	}
+}
+
+async function planGeneration(
+	controller: AIControllerImpl,
+	request: GenerationRequest,
+): Promise<GenerationPlan> {
+	const { prompt, target, requestedOperation, blockId, toolRuntime } =
+		request;
+	const { context: { surface, scope } = {} } = request;
+	const selectionScope =
+		requestedOperation?.kind === "rewrite-selection" &&
+		requestedOperation.target.kind === "scoped-range"
+			? "whole-blocks"
+			: "partial";
 	const requestedContentFormat =
 		(target.type === "selection"
 			? resolveScopedSelectionRewriteContentFormat(requestedOperation)
-			: null) ??
-		controller._resolveContentFormat(target.type, context?.surface);
-	let route = routeAIRequest({
+			: null) ?? controller._resolveContentFormat(target.type, surface);
+	const route = routeAIRequest({
 		prompt,
 		selection: controller._editor.selection,
 		blockType: controller._editor.getBlock(blockId)?.type ?? null,
@@ -89,59 +185,49 @@ export async function executeGeneration(
 		suggestMode: controller._state.suggestMode,
 		target: target.type,
 		contentFormat: requestedContentFormat,
-		surface: context?.surface,
+		surface,
 		mutationPreference: controller._mutationPreference,
 	});
-	let workingSet = await controller._buildWorkingSet(
-		toolRuntime,
-		route,
-		target,
-		blockId,
-		prompt,
-		context?.scope,
-		selectionScope,
-	);
-	const refinedRoute = controller._refineRouteWithWorkingSet(
-		route,
-		workingSet,
-	);
-	if (refinedRoute.lane !== route.lane) {
-		route = refinedRoute;
-		workingSet = await controller._buildWorkingSet(
+	const buildWorkingSet = (decision: typeof route) =>
+		controller._buildWorkingSet(
 			toolRuntime,
-			route,
+			decision,
 			target,
 			blockId,
 			prompt,
-			context?.scope,
+			scope,
 			selectionScope,
 		);
-	} else {
-		route = refinedRoute;
-	}
+	const initial = await buildWorkingSet(route);
+	const refined = controller._refineRouteWithWorkingSet(route, initial);
+	const workingSet =
+		refined.lane === route.lane ? initial : await buildWorkingSet(refined);
+	return { ...request, selectionScope, route: refined, workingSet };
+}
+
+function prepareGenerationStream(
+	controller: AIControllerImpl,
+	plan: GenerationPlan,
+) {
+	const { target, route, selectionRange, blockId } = plan;
+	const { context: { surface, replaceTargetBlock, replaceBlockIds } = {} } =
+		plan;
 	const contentFormat = route.contentFormat;
 	const streamingTarget =
 		(controller._editor.facet(
 			streamingTargetFacet,
 		) as StreamingTarget | null) ?? null;
 	const shouldStreamDirectly = route.shouldStreamDirectly;
-	const selectionRange =
-		target.type === "selection"
-			? selectionToRange(
-					controller._editor.internals.doc,
-					target.selection,
-				)
-			: null;
-	const selectionSourceText =
-		target.type === "selection"
-			? resolveSelectionText(controller._editor, target.selection)
-			: "";
+	const liveSelection = selectionRange?.unchangedSelection();
+	const selectionSourceText = liveSelection
+		? resolveSelectionText(controller._editor, liveSelection)
+		: "";
 	const shouldReplaceMarkdownTarget =
-		context?.replaceTargetBlock === true ||
+		replaceTargetBlock === true ||
 		(contentFormat === "markdown" &&
 			target.type === "block" &&
 			(route.targetKind === "table" ||
-				(context?.surface === "bottom-chat" &&
+				(surface === "bottom-chat" &&
 					shouldReplaceEmptyMarkdownTarget(
 						controller._editor.getBlock(blockId),
 					))));
@@ -151,13 +237,37 @@ export async function executeGeneration(
 		contentFormat,
 		mutationMode: route.mutationMode,
 		editsArriveAsToolCalls: route.editsArriveAsToolCalls,
-		surface: context?.surface,
-		selectionRange,
+		surface,
+		selectionRange: selectionRange?.resolve() ?? null,
 		replaceTargetBlock: shouldReplaceMarkdownTarget,
-		replaceBlockIds: context?.replaceBlockIds,
+		replaceBlockIds,
 	});
-	const sessionTurnId = context?.sessionId ? generateId() : undefined;
-	const existingSession = findRequestSession(controller, context?.sessionId);
+	return {
+		contentFormat,
+		streamingTarget,
+		selectionSourceText,
+		shouldReplaceMarkdownTarget,
+		streamingSink,
+	};
+}
+
+function startGenerationSession(
+	controller: AIControllerImpl,
+	plan: GenerationPlan,
+) {
+	const {
+		prompt,
+		blockId,
+		commandId,
+		target,
+		requestedOperation,
+		route,
+		workingSet,
+	} = plan;
+	const { surface, sessionId } = plan.context ?? {};
+	const { contentFormat } = route;
+	const sessionTurnId = sessionId ? generateId() : undefined;
+	const existingSession = findRequestSession(controller, sessionId);
 	const executionPrompt = buildSessionExecutionPrompt(
 		existingSession,
 		prompt,
@@ -171,20 +281,21 @@ export async function executeGeneration(
 				})
 			: executionPrompt;
 
+	const generationId = generateId();
 	const seedGeneration: GenerationState = {
-		id: generateId(),
+		id: generationId,
 		zoneId: generateId(),
 		blockId,
 		target: target.type,
-		sessionId: context?.sessionId,
+		sessionId,
 		turnId: sessionTurnId,
-		surface: context?.surface,
+		surface,
 		prompt,
 		operation: requestedOperation,
 		status: "streaming",
 		tokenCount: 0,
 		steps: [],
-		undoGroupId: generateId(),
+		undoGroupId: generationId,
 		text: "",
 		commandId,
 		suggestionIds: [],
@@ -214,64 +325,18 @@ export async function executeGeneration(
 	};
 	startSeededGeneration(controller, {
 		seedGeneration,
-		sessionId: context?.sessionId,
+		sessionId,
 		prompt,
 		target,
 		operation: requestedOperation,
 		sessionTurnId,
 		existingSession,
 	});
-	const state: GenerationExecutionState = {
-		prompt,
-		target,
-		commandId,
-		maxSteps,
-		context,
-		toolRuntime,
-		abortController,
-		baselineSuggestionIds,
-		blockId,
-		requestedOperation,
-		selectionScope,
-		route,
-		workingSet,
-		contentFormat,
-		currentText: "",
-		streamingTarget,
-		blockStreamingStarted: false,
-		selectionRange,
-		selectionSourceText,
-		shouldReplaceMarkdownTarget,
-		streamingSink,
-		suggestionSpliceHead: createSuggestionSpliceHead(
-			controller._editor,
-			streamingSink,
-			streamingSink.kind === "suggestion-splice" &&
-				target.type === "selection"
-				? resolveCommonSelectionMarks(
-						controller._editor,
-						target.selection,
-					)
-				: undefined,
-		),
+	return {
+		seedGeneration,
 		sessionTurnId,
 		existingSession,
 		executionPrompt,
-		shouldTrimLeadingBlankBlockText:
-			target.type === "block" &&
-			shouldTrimLeadingBlankBlockGenerationText(
-				controller._editor.getBlock(blockId),
-			),
 		generationPrompt,
-		seedGeneration,
-		currentMutationReceipt: null,
 	};
-	try {
-		const result = await runGenerationLoop(controller, state);
-		return finalizeGenerationExecution(controller, state, result);
-	} catch (error) {
-		return handleGenerationExecutionError(controller, state, error);
-	} finally {
-		state.suggestionSpliceHead?.release();
-	}
 }

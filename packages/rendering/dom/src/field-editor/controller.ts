@@ -234,6 +234,7 @@ export interface FieldEditorKeyboardController extends Pick<
 	FieldEditorSelectionState,
 	"focusBlockId" | "inputMode"
 > {
+	readonly isComposing?: boolean;
 	readonly activeCellCoord: ActiveCellCoord | null;
 	syncCellTextSelection?(
 		cell: ActiveCellCoord,

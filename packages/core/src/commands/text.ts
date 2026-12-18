@@ -11,7 +11,7 @@ import { handleListIndent, handleSplitBlock } from "./textEnter";
 import {
 	handleInsertLineBreak,
 	handleInsertText,
-	handleToggleMark,
+	toggleSelectionMark,
 } from "./textInsert";
 import type {
 	ConvertBlockParam,
@@ -54,7 +54,7 @@ export function textCommandHandlers(): FacetProvider[] {
 		commandHandler(splitBlock, handleSplitBlock),
 		commandHandler(indent, (editor) => handleListIndent(editor, false)),
 		commandHandler(outdent, (editor) => handleListIndent(editor, true)),
-		commandHandler(toggleMark, handleToggleMark),
+		commandHandler(toggleMark, toggleSelectionMark),
 		commandHandler(convertBlock, handleConvertBlock),
 	];
 }

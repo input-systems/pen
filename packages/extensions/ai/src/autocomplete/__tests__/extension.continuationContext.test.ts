@@ -5,6 +5,48 @@ import { autocompleteExtension, getAutocompleteController } from "../index";
 import { fieldEditorSlot, waitForCondition } from "./extension.testHelpers";
 
 describe("@input/pen-ai/autocomplete: continuation context", () => {
+	it("N6 splits context at the logical caret after a mention", async () => {
+		let prompt = "";
+		const { fieldEditor, extension } = fieldEditorSlot();
+		const editor = createEditor({
+			schema: defaultSchema,
+			extensions: [
+				autocompleteExtension({
+					debounceMs: 0,
+					model: {
+						async *stream({ messages }) {
+							prompt = String(messages[1]?.content ?? "");
+							yield { type: "done" as const };
+						},
+					},
+				}),
+				extension,
+			],
+		});
+		const blockId = editor.firstBlock()!.id;
+		fieldEditor.focusBlockId = blockId;
+		editor.apply([
+			{
+				type: "splice-text",
+				blockId,
+				from: 0,
+				to: 0,
+				insert: [
+					{ nodeType: "mention", props: { id: "ada", label: "Ada" } },
+					"abc",
+				],
+			},
+		]);
+		editor.selectText(blockId, 2, 2);
+		expect(
+			getAutocompleteController(editor)?.request({ explicit: true }),
+		).toBe(true);
+		await waitForCondition(() => !!prompt);
+		expect(prompt).toContain('prefix="\uFFFCa"');
+		expect(prompt).toContain('suffix="bc"');
+		editor.destroy();
+	});
+
 	it("preserves a leading newline when a continuation starts with markdown blocks", async () => {
 		const { fieldEditor, extension: fieldEditorSlotExtension } =
 			fieldEditorSlot();

@@ -12,20 +12,14 @@ import {
 	insertText,
 	isMultiBlock,
 	splitBlock,
-	toggleMark,
 } from "@input/pen-core";
 import { toggleInlineMark } from "./commands";
 import {
-	activateFieldEditorFromSelection,
 	applyBeforeInputPolicy,
 	dispatchEditorCommand,
 	keymapContextFromSelection,
 } from "./commandDispatch";
 import { ensureLineEdgeMeasure } from "./contenteditableDomHelpers";
-import {
-	handleEditorKeyBindings,
-	handleSelectAllShortcut,
-} from "./keyHandling";
 import { dispatchKeymapEvent } from "./keymap";
 import { mapBeforeInput } from "./beforeinputMap";
 import {
@@ -206,9 +200,7 @@ export class ExpandedContentEditableBackend extends InputBackendBase {
 			case "formatUnderline": {
 				const mark =
 					FORMAT_MARKS[event.inputType as keyof typeof FORMAT_MARKS];
-				if (!dispatchEditorCommand(this.editor, toggleMark, { mark })) {
-					toggleInlineMark(this.editor, mark);
-				}
+				toggleInlineMark(this.editor, mark);
 				return;
 			}
 			default:
@@ -284,42 +276,25 @@ export class ExpandedContentEditableBackend extends InputBackendBase {
 	};
 
 	protected handleKeyDown = (event: KeyboardEvent): void => {
-		if (this.handleCompositionKeyDown(event)) {
+		if (event.defaultPrevented || this.handleCompositionKeyDown(event)) {
 			return;
 		}
-		if (
-			!event.defaultPrevented &&
-			handleSelectAllShortcut(this.editor, event, this.fieldEditor)
-		) {
-			event.preventDefault();
-			return;
-		}
-
 		if (this.element) {
 			ensureLineEdgeMeasure(this.editor, this.element.ownerDocument);
 		}
 
-		if (
-			!event.defaultPrevented &&
-			!(event.key === "Enter" && isMultiBlock(this.editor.selection)) &&
-			dispatchKeymapEvent(this.editor, event, {
-				composing: event.isComposing === true,
-				context: keymapContextFromSelection(
-					this.editor.selection,
-					false,
-				),
-			})
-		) {
-			event.preventDefault();
-			activateFieldEditorFromSelection(this.editor, this.fieldEditor);
-			return;
-		}
-
-		if (
-			handleEditorKeyBindings(this.editor, event, {
-				includeSelectAll: false,
-			})
-		) {
+		const composing = event.isComposing || this.composingOverRange;
+		const handled = dispatchKeymapEvent(this.editor, event, {
+			composing,
+			fieldEditor: this.fieldEditor,
+			context: keymapContextFromSelection(this.editor.selection, false),
+			// The expanded surface leaves range replacement to beforeinput.
+			commands:
+				event.key === "Enter" && isMultiBlock(this.editor.selection)
+					? []
+					: undefined,
+		});
+		if (handled && !composing) {
 			event.preventDefault();
 		}
 	};

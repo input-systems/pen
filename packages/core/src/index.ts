@@ -36,7 +36,8 @@ export { defineBlock } from "./schema/defineBlock";
 export type { DefinedBlockSchema } from "./schema/defineBlock";
 export { defineExtension } from "./schema/defineExtension";
 export { prop, resolveSchema } from "./schema/prop";
-export { createEmptySchema, resolveEditorSchema } from "./schema/emptySchema";
+export { createEmptySchema } from "./schema/emptySchema";
+export { resolveEditorSchema } from "./editor/resolveEditorOptions";
 
 export {
 	SchemaEngineImpl,
@@ -72,6 +73,7 @@ export { getEditorSelectionRecord } from "./editor/selectionRecord";
 export {
 	createTextSelection,
 	getSelectionBlockRange,
+	getTextSelectionSlices,
 	isBlockSelected,
 	isCollapsed,
 	isMultiBlock,
@@ -159,6 +161,7 @@ export { runMigrations } from "./migrations/runMigrations";
 export type { DocumentMigration, MigrationReport } from "./migrations/types";
 
 export {
+	findLiteralTextRanges,
 	foldAndNormalize,
 	nextGraphemeBoundary,
 	nextWordBoundary,
@@ -208,6 +211,7 @@ export {
 	type UrlContext,
 	type UrlPolicy,
 } from "./security/urlPolicy";
+export { getInlineTextRuns } from "./text/inlineTextRuns";
 export { blockLogicalText } from "./text/blockLogicalText";
 export {
 	inlineLogicalText,
@@ -227,9 +231,14 @@ export {
 	applySplitBlock,
 	buildMergeBlocksRecipe,
 	buildSplitBlockRecipe,
+	sliceInlineDeltas,
 	spliceDeleteOp,
 	spliceInsertOp,
 } from "./ops/recipes";
+export {
+	replaceRangeOps,
+	type RangeReplaceResult,
+} from "./commands/rangeReplace";
 export { defineCommand, commandHandler } from "./commands/define";
 export { createCommandRegistry } from "./commands/registry";
 export { getCommandRegistry } from "./commands/install";
@@ -281,6 +290,7 @@ export {
 	splitBlock,
 	toggleMark,
 } from "./commands/text";
+export { toggleSelectionMark } from "./commands/textInsert";
 export {
 	convertBlockOps,
 	isContainerBlockType,

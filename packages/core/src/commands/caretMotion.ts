@@ -2,6 +2,7 @@ import type {
 	CommandResult,
 	Editor,
 	Point,
+	SelectAllBehavior,
 	SelectionState,
 } from "@input/pen-types";
 
@@ -18,13 +19,12 @@ import {
 	escalateSelectAll,
 	type ArrowDirection,
 } from "../selection/transitions";
-import { isCollapsed } from "../selection/helpers";
+import { documentOrderedTextPoints, isCollapsed } from "../selection/helpers";
 import {
 	blockSelectionResult,
 	buildLazyNormalPositionSnapshot,
 	buildTransitionSnapshot,
 	collapsedAt,
-	documentOrderedTextPoints,
 	fromTransitionSelection,
 	getAdjacentVisibleBlockId,
 	getEditorLocale,
@@ -317,9 +317,16 @@ export function handleDocEdge(
 	});
 }
 
-export function handleSelectAll(editor: Editor): CommandResult | false {
+export function handleSelectAll(
+	editor: Editor,
+	behavior?: SelectAllBehavior,
+): CommandResult | false {
 	const snapshot = buildTransitionSnapshot(editor);
-	const next = escalateSelectAll(snapshot, toTransitionSelection(editor));
+	const next = escalateSelectAll(
+		snapshot,
+		toTransitionSelection(editor),
+		behavior,
+	);
 	const selection = fromTransitionSelection(next, snapshot.blockOrder);
 	if (!selection) {
 		return false;

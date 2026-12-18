@@ -12,6 +12,7 @@ import {
 	type CRDTUnknownArray,
 	type CRDTUnknownMap,
 } from "../editor/crdtShapes";
+import { textFromDeltas } from "../text/inlineTextRuns";
 
 type TextDelta = {
 	insert: unknown;
@@ -82,17 +83,7 @@ export function arrayValues<T>(array: CRDTUnknownArray<T>): T[] {
 }
 
 export function resolveText(content: CRDTTextLike): string {
-	const deltas = getDeltaFragments(content);
-	let result = "";
-	for (const d of deltas) {
-		if (typeof d.insert !== "string") continue;
-		const suggestion = d.attributes?.suggestion as
-			| { action?: string }
-			| undefined;
-		if (suggestion?.action === "delete") continue;
-		result += d.insert;
-	}
-	return result;
+	return textFromDeltas(getDeltaFragments(content), true);
 }
 
 export function toTableColumnSchema(column: unknown): TableColumnSchema | null {

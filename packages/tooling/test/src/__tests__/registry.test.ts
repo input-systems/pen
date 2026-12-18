@@ -2,36 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
 	defineBlock,
 	mergeSchemas,
-	prop,
 	SchemaRegistryImpl,
 	suggestion,
 } from "@input/pen-core";
-import {
-	blockquote,
-	bold,
-	bulletListItem,
-	callout,
-	checkListItem,
-	code,
-	codeBlock,
-	createDefaultSchema,
-	defaultSchema,
-	divider,
-	heading,
-	highlight,
-	image,
-	inlineApp,
-	italic,
-	link,
-	mention,
-	numberedListItem,
-	paragraph,
-	strikethrough,
-	table,
-	textColor,
-	toggle,
-	underline,
-} from "@input/pen-schema";
+import { defaultSchema } from "@input/pen-schema";
 import type { BlockSchema, InlineSchema } from "@input/pen-types";
 
 describe("SchemaRegistryImpl", () => {

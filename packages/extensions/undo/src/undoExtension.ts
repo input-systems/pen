@@ -232,7 +232,7 @@ export function undoExtension(options?: UndoExtensionOptions): Extension {
 			}
 
 			unsubscribeStackItemAdded =
-				crdtUndo.onStackItemAdded?.((stackItem, kind) => {
+				crdtUndo.onStackItemAdded?.((stackItem) => {
 					if (manager?._isHistoryOperation) {
 						pendingReverseItem = stackItem;
 					} else {
@@ -253,7 +253,7 @@ export function undoExtension(options?: UndoExtensionOptions): Extension {
 				}) ?? null;
 
 			unsubscribeStackItemUpdated =
-				crdtUndo.onStackItemUpdated?.((stackItem, kind) => {
+				crdtUndo.onStackItemUpdated?.((stackItem) => {
 					if (!manager?._isHistoryOperation) {
 						activeUndoStackItem = stackItem;
 						flushPendingMetadata(stackItem);

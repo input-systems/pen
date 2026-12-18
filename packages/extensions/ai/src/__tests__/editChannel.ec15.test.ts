@@ -281,14 +281,13 @@ describe("EC15: content in an edit payload streams into the blocks it addresses"
 	});
 
 	it("EC15: an operation that stopped arriving keeps its preview until the call lands", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const frames: AIStreamingReviewPreview[][] = [];
 		const model = twoOperationEditModel(() => {
 			frames.push([
 				...getAIController(editor)!.getState().streamingReviewPreviews,
 			]);
 		});
-		editor = createChatEditor(model);
+		const editor = createChatEditor(model);
 		await editor.whenReady();
 		seedDocument(editor);
 		const headingId = editor.firstBlock()!.id;
@@ -323,14 +322,13 @@ describe("EC15: content in an edit payload streams into the blocks it addresses"
 	});
 
 	it("EC15: text that arrives before its block id previews nowhere", async () => {
-		let editor!: ReturnType<typeof createEditor>;
 		const frames: AIStreamingReviewPreview[][] = [];
 		const model = textBeforeBlockIdModel(() => {
 			frames.push([
 				...getAIController(editor)!.getState().streamingReviewPreviews,
 			]);
 		});
-		editor = createChatEditor(model);
+		const editor = createChatEditor(model);
 		await editor.whenReady();
 		seedDocument(editor);
 		const headingId = editor.firstBlock()!.id;

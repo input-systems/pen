@@ -64,6 +64,8 @@ export type StructuralChange =
 			readonly targetBlockId: string;
 			readonly sourceBlockId: string;
 			readonly joinOffset: number;
+			/** Pre-commit start of the moved suffix. Absent for a whole-block merge. */
+			readonly sourceOffset?: number;
 			/**
 			 * Where the source sat before the merge — its parent's array (`null`
 			 * for the root order) and pre-commit index, as `block-removed`

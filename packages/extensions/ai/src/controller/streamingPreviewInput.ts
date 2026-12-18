@@ -50,7 +50,7 @@ function resolveMarkdownPreviewTarget(
 			start: { blockId: replaceBlockIds[0]!, offset: 0 },
 			end: {
 				blockId: endBlockId,
-				offset: blockTextLength(editor, endBlockId),
+				offset: logicalBlockLength(editor, endBlockId),
 			},
 			blockIds: [...replaceBlockIds],
 		};
@@ -60,7 +60,7 @@ function resolveMarkdownPreviewTarget(
 			kind: "text-range",
 			blockId: target.blockId,
 			from: 0,
-			to: blockTextLength(editor, target.blockId),
+			to: logicalBlockLength(editor, target.blockId),
 		};
 	}
 	return {
@@ -292,8 +292,4 @@ function editDocumentPreviewText(
 
 function logicalBlockLength(editor: Editor, blockId: string): number {
 	return editor.getBlock(blockId)?.length() ?? 0;
-}
-
-function blockTextLength(editor: Editor, blockId: string): number {
-	return editor.getBlock(blockId)?.textContent().length ?? 0;
 }

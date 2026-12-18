@@ -166,7 +166,6 @@ export async function runRs6Turn(
 	const frames: Rs6Frame[] = [];
 	let operations: unknown[] = [];
 	let passes = 0;
-	let editor!: Editor;
 	const model: ModelAdapter = {
 		capabilities: { partialToolInput: true },
 		async *stream() {
@@ -188,7 +187,7 @@ export async function runRs6Turn(
 			yield { type: "done" } as ModelStreamEvent;
 		},
 	};
-	editor = createRs6Editor(model, posture);
+	const editor = createRs6Editor(model, posture);
 	await editor.whenReady();
 	const seed = seedEditChannelCorpus(editor);
 	operations = corpusOperations(id, seed);

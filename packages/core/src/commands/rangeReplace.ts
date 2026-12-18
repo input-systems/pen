@@ -1,4 +1,7 @@
 import type {
+	ApplyOptions,
+	BlockHandle,
+	DocumentState,
 	DocumentOp,
 	Editor,
 	Point,
@@ -6,258 +9,275 @@ import type {
 	TextSelection,
 } from "@input/pen-types";
 import {
-	sliceDeltasFrom,
+	sliceInlineDeltas,
+	spliceInsertsFromDeltas,
 	spliceDeleteOp,
 	spliceInsertOp,
 } from "../ops/recipes";
-import { documentPreorderBlockIds } from "../editor/documentPreorder";
-import { isEditableTextBlock } from "./commandBlockContext";
-import { documentOrderedTextPoints } from "./commandSelection";
+import {
+	documentOrderedTextPoints,
+	getSelectionBlockRange,
+} from "../selection/helpers";
+import { usesInlineTextSelection } from "../schema/fieldEditorCapabilities";
+import { marksAtOffset } from "./commandBlockContext";
 
+/** One text edit and its resulting caret. Pass structural through to editor.apply. */
 export type RangeReplaceResult = {
 	ops: DocumentOp[];
 	caret: Point;
 	structural?: StructuralOriginTag;
 };
 
+/**
+ * Plan a logical text replacement without mutating the editor.
+ * Returns null for stale endpoints. Use an empty string for a range deletion.
+ * By default strings take the typing marks at the ordered insertion point.
+ * Pass explicit marks (including an empty object) to override that policy.
+ */
 export function replaceRangeOps(
 	editor: Editor,
 	selection: TextSelection,
 	text: string,
 	marks?: Record<string, unknown | null>,
 ): RangeReplaceResult | null {
-	const range = documentOrderedTextPoints(editor, selection);
-	if (!range) {
-		return null;
-	}
-	if (range.start.blockId === range.end.blockId) {
-		return replaceSingleBlockRange(
-			range.start.blockId,
-			range.start.offset,
-			range.end.offset,
-			text,
-			marks,
-		);
-	}
-	return replaceMultiBlockRange(editor, range.start, range.end, text, marks);
-}
-
-function replaceSingleBlockRange(
-	blockId: string,
-	start: number,
-	end: number,
-	text: string,
-	marks?: Record<string, unknown | null>,
-): RangeReplaceResult {
-	const ops: DocumentOp[] = [];
-	if (end > start) {
-		ops.push(spliceDeleteOp(blockId, start, end - start));
-	}
-	if (text.length > 0) {
-		ops.push(spliceInsertOp(blockId, start, text, marks));
-	}
-	return {
-		ops,
-		caret: { blockId, offset: start + text.length },
-	};
-}
-
-function replaceMultiBlockRange(
-	editor: Editor,
-	start: Point,
-	end: Point,
-	text: string,
-	marks?: Record<string, unknown | null>,
-): { ops: DocumentOp[]; caret: Point } | null {
-	const startIndex = editor.documentState.preorderIndexOf(start.blockId);
-	const endIndex = editor.documentState.preorderIndexOf(end.blockId);
-	if (startIndex < 0 || endIndex < 0 || startIndex >= endIndex) {
-		return null;
+	const range = resolveReplacementRange(editor, selection);
+	if (!range) return null;
+	const { start, end, first, last } = range;
+	const target = first.editable ? first : last;
+	if (!target.editable && text) return null;
+	const offset = first.editable ? start.offset : 0;
+	const insertionMarks = text
+		? (marks ?? marksAtOffset(target.block, offset, editor.schema))
+		: undefined;
+	if (first === last) {
+		return replaceInBlock(start, end, text, insertionMarks);
 	}
 
-	const startBlock = editor.getBlock(start.blockId);
-	const endBlock = editor.getBlock(end.blockId);
-	if (!startBlock || !endBlock) {
-		return null;
-	}
-
-	const startEditable = isEditableTextBlock(editor, start.blockId);
-	const endEditable = isEditableTextBlock(editor, end.blockId);
-	if (startEditable && endEditable) {
-		return replaceTextToTextRange(
-			editor,
-			start,
-			end,
-			text,
-			marks,
-			startIndex,
-			endIndex,
-			startBlock.length(),
-		);
-	}
-	return replaceMixedBoundaryRange(
+	const { ops: deletions, removed } = coveredBlockDeletions(
 		editor,
-		start,
-		end,
-		text,
-		marks,
-		startIndex,
-		endIndex,
-		startEditable,
-		endEditable,
-		startBlock.length(),
+		selection,
+		range,
 	);
-}
+	if (!target.editable) {
+		return deletions.length ? { ops: deletions, caret: start } : null;
+	}
 
-/**
- * Text-to-text multi-block replace. Middle structural blocks are
- * deleted; the two text ends merge. A divider sitting between two
- * paragraphs is a middle block, not an N2 endpoint.
- */
-function replaceTextToTextRange(
-	editor: Editor,
-	start: Point,
-	end: Point,
-	text: string,
-	marks: Record<string, unknown | null> | undefined,
-	startIndex: number,
-	endIndex: number,
-	startLength: number,
-): RangeReplaceResult {
-	const order = documentPreorderBlockIds(editor);
-	const ops: DocumentOp[] = [];
-	if (start.offset < startLength) {
-		ops.push(
-			spliceDeleteOp(
-				start.blockId,
-				start.offset,
-				startLength - start.offset,
-			),
-		);
-	}
-	if (end.offset > 0) {
-		ops.push(spliceDeleteOp(end.blockId, 0, end.offset));
-	}
-	for (const blockId of order.slice(startIndex + 1, endIndex)) {
-		ops.push({ type: "delete-block", blockId });
-	}
-	const endHandle = editor.getBlock(end.blockId);
-	if (endHandle) {
-		const remaining = sliceDeltasFrom(endHandle.inlineDeltas(), end.offset);
-		let appendAt = start.offset;
-		for (const delta of remaining) {
-			if (typeof delta.insert === "string") {
-				ops.push(
-					spliceInsertOp(
-						start.blockId,
-						appendAt,
-						delta.insert,
-						delta.attributes,
-					),
-				);
-				appendAt += delta.insert.length;
-			} else {
-				ops.push({
-					type: "splice-text",
-					blockId: start.blockId,
-					from: appendAt,
-					to: appendAt,
-					insert: {
-						nodeType: delta.insert.type,
-						props: { ...delta.insert.props },
-					},
-				});
-				appendAt += 1;
-			}
-		}
-		ops.push({ type: "delete-block", blockId: end.blockId });
-	}
-	if (text.length > 0) {
-		ops.push(spliceInsertOp(start.blockId, start.offset, text, marks));
-	}
+	const ops = trimEndpoints(range);
+	if (text)
+		ops.push(spliceInsertOp(target.block.id, offset, text, insertionMarks));
+	const caret = { blockId: target.block.id, offset: offset + text.length };
+	// An end container kept for its unselected children keeps its unselected
+	// text, so nothing merges into the start block.
+	if (!first.editable || !last.editable || !removed.has(last.block.id))
+		return { ops: [...ops, ...deletions], caret };
+
+	const suffix = sliceInlineDeltas(last.block.inlineDeltas(), end.offset);
+	ops.push(...spliceInsertsFromDeltas(first.block.id, caret.offset, suffix));
+	ops.push(...deletions);
 	return {
 		ops,
-		caret: { blockId: start.blockId, offset: start.offset + text.length },
+		caret,
 		structural: {
 			kind: "merge",
-			targetBlockId: start.blockId,
-			sourceBlockId: end.blockId,
+			targetBlockId: first.block.id,
+			sourceBlockId: last.block.id,
+			joinOffset: caret.offset,
+			sourceOffset: end.offset,
 		},
 	};
 }
 
-/**
- * N2 mixed-boundary replace. A text endpoint mid-paragraph plus a
- * non-text 0..1 endpoint must not become `BlockSelection` of both
- * blocks — that delete would drop the whole paragraph. Delete the
- * covered text suffix/prefix and `delete-block` a fully covered
- * structural end. Do not merge a divider into a paragraph.
- */
-function replaceMixedBoundaryRange(
+type ReplacementBlock = {
+	block: BlockHandle;
+	editable: boolean;
+	length: number;
+};
+
+type ReplacementRange = {
+	start: Point;
+	end: Point;
+	first: ReplacementBlock;
+	last: ReplacementBlock;
+};
+
+function resolveReplacementRange(
 	editor: Editor,
+	selection: TextSelection,
+): ReplacementRange | null {
+	const range = documentOrderedTextPoints(editor, selection);
+	if (!range) return null;
+	const { start, end } = range;
+	const first = replacementBlock(editor, start.blockId);
+	const last =
+		start.blockId === end.blockId
+			? first
+			: replacementBlock(editor, end.blockId);
+	if (!first || !last) return null;
+	if (first === last && !first.editable) return null;
+	if (
+		!isValidOffset(start.offset, first.length) ||
+		!isValidOffset(end.offset, last.length)
+	)
+		return null;
+	return { start, end, first, last };
+}
+
+function replacementBlock(
+	editor: Editor,
+	blockId: string,
+): ReplacementBlock | null {
+	const block = editor.getBlock(blockId);
+	if (!block) return null;
+	const editable = usesInlineTextSelection(editor.schema.resolve(block.type));
+	return { block, editable, length: editable ? block.length() : 1 };
+}
+
+function replaceInBlock(
 	start: Point,
 	end: Point,
 	text: string,
-	marks: Record<string, unknown | null> | undefined,
-	startIndex: number,
-	endIndex: number,
-	startEditable: boolean,
-	endEditable: boolean,
-	startLength: number,
-): { ops: DocumentOp[]; caret: Point } | null {
-	const order = documentPreorderBlockIds(editor);
+	marks?: Record<string, unknown | null>,
+): RangeReplaceResult {
+	// Delete, then insert at the start: suggestion mode stages the insertion
+	// before the struck text, and input rules still see a pure insertion.
 	const ops: DocumentOp[] = [];
-
-	if (startEditable) {
-		if (start.offset < startLength) {
-			ops.push(
-				spliceDeleteOp(
-					start.blockId,
-					start.offset,
-					startLength - start.offset,
-				),
-			);
-		}
-	} else if (coversStructuralBlock(start.offset, 1)) {
-		ops.push({ type: "delete-block", blockId: start.blockId });
-	}
-
-	for (const blockId of order.slice(startIndex + 1, endIndex)) {
-		ops.push({ type: "delete-block", blockId });
-	}
-
-	if (endEditable) {
-		if (end.offset > 0) {
-			ops.push(spliceDeleteOp(end.blockId, 0, end.offset));
-		}
-	} else if (coversStructuralBlock(0, end.offset)) {
-		ops.push({ type: "delete-block", blockId: end.blockId });
-	}
-
-	const caret = startEditable
-		? { blockId: start.blockId, offset: start.offset }
-		: endEditable
-			? { blockId: end.blockId, offset: 0 }
-			: null;
-	if (!caret) {
-		return ops.length > 0 ? { ops, caret: start } : null;
-	}
-	if (text.length > 0) {
-		ops.push(spliceInsertOp(caret.blockId, caret.offset, text, marks));
-		return {
-			ops,
-			caret: {
-				blockId: caret.blockId,
-				offset: caret.offset + text.length,
-			},
-		};
-	}
-	return { ops, caret };
+	if (end.offset > start.offset)
+		ops.push(
+			spliceDeleteOp(start.blockId, start.offset, end.offset - start.offset),
+		);
+	if (text) ops.push(spliceInsertOp(start.blockId, start.offset, text, marks));
+	return {
+		ops,
+		caret: { blockId: start.blockId, offset: start.offset + text.length },
+	};
 }
 
-function coversStructuralBlock(
-	startOffset: number,
-	endOffset: number,
+function trimEndpoints({
+	first,
+	last,
+	start,
+	end,
+}: ReplacementRange): DocumentOp[] {
+	const ops: DocumentOp[] = [];
+	if (first.editable && start.offset < first.length)
+		ops.push(
+			spliceDeleteOp(
+				first.block.id,
+				start.offset,
+				first.length - start.offset,
+			),
+		);
+	if (last.editable && end.offset > 0)
+		ops.push(spliceDeleteOp(last.block.id, 0, end.offset));
+	return ops;
+}
+
+type CoveredBlockDeletions = {
+	ops: DocumentOp[];
+	removed: ReadonlySet<string>;
+};
+
+function coveredBlockDeletions(
+	editor: Editor,
+	selection: TextSelection,
+	{ first, last, start, end }: ReplacementRange,
+): CoveredBlockDeletions {
+	const state = editor.documentState;
+	const covered = getSelectionBlockRange(state, selection);
+	const includeFirst = !first.editable && start.offset === 0;
+	const includeLast =
+		(first.editable && last.editable) ||
+		(!last.editable && end.offset === 1);
+	const removed = removableBlocks(
+		state,
+		covered.slice(includeFirst ? 0 : 1, includeLast ? undefined : -1),
+	);
+	const ops = keptMiddleTextDeletions(editor, covered.slice(1, -1), removed);
+	ops.push(...blockDeletionOps(state, removed));
+	return { ops, removed };
+}
+
+/** A middle container kept for its unselected children loses its own text,
+ * which the range covers in full. */
+function keptMiddleTextDeletions(
+	editor: Editor,
+	middle: readonly string[],
+	removed: ReadonlySet<string>,
+): DocumentOp[] {
+	const ops: DocumentOp[] = [];
+	for (const blockId of middle) {
+		if (removed.has(blockId)) continue;
+		const kept = replacementBlock(editor, blockId);
+		if (kept?.editable && kept.length > 0)
+			ops.push(spliceDeleteOp(blockId, 0, kept.length));
+	}
+	return ops;
+}
+
+function isValidOffset(offset: number, length: number): boolean {
+	return Number.isInteger(offset) && offset >= 0 && offset <= length;
+}
+
+/** A children-array container owns its subtree. Remove it only if the
+ * entire subtree is covered. */
+function removableBlocks(
+	state: DocumentState,
+	covered: readonly string[],
+): Set<string> {
+	const removed = new Set(covered);
+	for (let i = covered.length - 1; i >= 0; i--) {
+		const id = covered[i]!;
+		if (
+			state
+				.childrenOf(id)
+				.some(
+					(child) => state.indexOf(child) < 0 && !removed.has(child),
+				)
+		) {
+			removed.delete(id);
+		}
+	}
+	return removed;
+}
+
+/** Omit deletes already implied by a removed parent. Children stored via
+ * parentId remain in blockOrder and need their own op. */
+function blockDeletionOps(
+	state: DocumentState,
+	removed: ReadonlySet<string>,
+): DocumentOp[] {
+	const ops: DocumentOp[] = [];
+	for (const blockId of removed) {
+		const parent = state.parentOf(blockId);
+		if (parent && removed.has(parent) && state.indexOf(blockId) < 0)
+			continue;
+		ops.push({ type: "delete-block", blockId });
+	}
+	return ops;
+}
+
+/** Execute the same plan for commands and public selection methods. */
+export function applyTextReplacement(
+	editor: Editor,
+	selection: TextSelection,
+	text: string,
+	options?: ApplyOptions,
+	marks?: Record<string, unknown | null>,
 ): boolean {
-	return startOffset <= 0 && endOffset >= 1;
+	const replacement = replaceRangeOps(editor, selection, text, marks);
+	if (!replacement) return false;
+	const { ops, caret, structural } = replacement;
+	if (!ops.length) return true;
+	const before = editor.lastChangeSummary;
+	editor.apply(ops, { ...options, structural });
+	if (editor.lastChangeSummary === before) return true;
+	// With no text endpoint the caret is the range start, which the ops may
+	// have deleted. Clear the selection instead of letting the repair select
+	// text the user never selected.
+	if (replacementBlock(editor, caret.blockId)?.editable) {
+		editor.selectText(caret.blockId, caret.offset, caret.offset);
+	} else {
+		editor.setSelection(null);
+	}
+	return true;
 }

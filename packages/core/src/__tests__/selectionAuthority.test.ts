@@ -1,7 +1,6 @@
 import type {
 	DiagnosticEvent,
 	SelectionRecord,
-	SelectionState,
 	TextSelection,
 } from "@input/pen-types";
 import { mapOffsetThroughSplices } from "../changes/mapOffsetThroughSplices";

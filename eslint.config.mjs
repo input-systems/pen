@@ -21,17 +21,8 @@ const BINDING_LAYOUT_METRIC_NAMES = [
 	"IntersectionObserver",
 ];
 
-// CH2 (spec/rules/reliability.md): this config is where the repo's structural
-// invariants are enforced. It is permissive on purpose — a rule that would demand mass
-// edits lands as a warning until the cleanup it implies is done, so the error set stays
-// meaningful and the gate stays green.
-//
-// The warning count is ratcheted: `lint:eslint` passes `--max-warnings 1215`, the count
-// at the time the cap was introduced. Like MAX_UNDOCUMENTED it may only be lowered, and
-// only in the same change that removes the warnings. Without the cap this was the one
-// gate in the repo that could drift upward without limit, which is what let the count
-// reach 1215 in the first place. Promoting a rule below from "warn" to "error" is the
-// intended way down; lowering the cap records the result.
+// CH2: the root lint pass covers packages and repository scripts together.
+// CI accepts no warnings, including from rules that report advice locally.
 
 export default tseslint.config(
 	{
@@ -418,38 +409,27 @@ export default tseslint.config(
 		},
 	},
 	{
-		// Deliberately permissive baseline. Each entry names the cleanup that earns its
-		// promotion to "error"; promoting one before that only creates noise.
 		rules: {
 			// CH1: `@ts-nocheck` is gone. Remaining `@ts-expect-error`
 			// sites must keep an adjacent tracked-issue description.
 			"@typescript-eslint/ban-ts-comment": "error",
 			"@typescript-eslint/no-explicit-any": "warn",
-			// Concentrated in the mechanically split `PartN` files and their test
-			// counterparts; the count is the metric for that cleanup.
 			"@typescript-eslint/no-unused-vars": [
-				"warn",
+				"error",
 				{
 					argsIgnorePattern: "^_",
 					varsIgnorePattern: "^_",
 					caughtErrors: "none",
 				},
 			],
-			// F21 reviews these: each is a value computed and then discarded, or
-			// an expression evaluated for no effect — bug-shaped, but each needs intent to resolve.
-			"no-useless-assignment": "warn",
-			"@typescript-eslint/no-unused-expressions": "warn",
-			// Not a style nit here: leftover `let` bindings that are never written. Autofixing
-			// them to `const` would make dead logic look deliberate. Stay warn until the
-			// remaining unused-binding debt is gone — do not promote with ban-ts-comment.
-			"prefer-const": "warn",
-			// API5 decomposes the handle/interface merging these flag.
-			"@typescript-eslint/no-unsafe-declaration-merging": "warn",
+			"no-useless-assignment": "error",
+			"@typescript-eslint/no-unused-expressions": "error",
+			"prefer-const": "error",
+			"@typescript-eslint/no-unsafe-declaration-merging": "error",
 			"@typescript-eslint/no-this-alias": "warn",
 			"@typescript-eslint/no-empty-object-type": "warn",
-			"@typescript-eslint/no-unsafe-function-type": "warn",
-			"@typescript-eslint/no-require-imports": "warn",
-			// Silent catches are swept separately; until then an empty catch is a warning, not a stop.
+			"@typescript-eslint/no-unsafe-function-type": "error",
+			"@typescript-eslint/no-require-imports": "error",
 			"no-empty": ["warn", { allowEmptyCatch: true }],
 		},
 	},

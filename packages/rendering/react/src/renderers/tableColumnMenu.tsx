@@ -134,7 +134,7 @@ export function ColumnHeaderMenu(props: ColumnHeaderMenuProps) {
 			menu.ownerDocument.activeElement as HTMLElement,
 		);
 		const from = focusedIndex >= 0 ? focusedIndex : activeIndex;
-		let next = from;
+		let next: number;
 		switch (key) {
 			case "ArrowDown":
 				next = (from + 1) % items.length;

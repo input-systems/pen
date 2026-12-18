@@ -210,7 +210,7 @@ function moveRovingFocus(root: HTMLElement, event: React.KeyboardEvent): void {
 	const rtl =
 		root.ownerDocument.defaultView?.getComputedStyle(root).direction ===
 		"rtl";
-	let nextIndex: number | null = null;
+	let nextIndex: number;
 
 	switch (event.key) {
 		case "ArrowRight":

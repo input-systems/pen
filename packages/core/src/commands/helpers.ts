@@ -17,13 +17,10 @@ export {
 	isListBlock,
 	LIST_BLOCK_TYPES,
 	logicalInline,
-	marksAtOffset,
-	usesInlineMarks,
 } from "./commandBlockContext";
 export {
 	blockSelectionResult,
 	collapsedAt,
-	documentOrderedTextPoints,
 	readTextAffinity,
 	readTextAnchor,
 	readTextFocus,
@@ -36,4 +33,3 @@ export {
 	fromTransitionSelection,
 	toTransitionSelection,
 } from "./commandSnapshots";
-export { replaceRangeOps } from "./rangeReplace";

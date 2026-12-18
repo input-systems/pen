@@ -136,7 +136,7 @@ function installDom(html: string): {
 
 async function renderAndHydrate(editor: ReturnType<typeof createTestEditor>) {
 	const consoleCapture = captureConsole();
-	let html = "";
+	let html: string;
 	try {
 		html = renderToString(React.createElement(PenEditor, { editor }));
 	} catch (error) {

@@ -1,5 +1,3 @@
-import type { DocumentOp } from "@input/pen-types";
-import { buildDocumentWriteOps } from "@input/pen-tools";
 import type { AIContentFormat } from "../runtime/contracts";
 import type { RequestRouterDecision } from "../runtime/router";
 import type {
@@ -8,12 +6,7 @@ import type {
 	GenerationState,
 } from "../types";
 import type { GenerationTarget } from "../helpers";
-import {
-	resolveReplacementDeleteBlockIds,
-	shouldReplaceEmptyMarkdownTarget,
-	shouldTrimLeadingBlankBlockGenerationText,
-	trimLeadingBlankBlockGenerationText,
-} from "../helpers";
+import { createSelectionSignature } from "../helpers";
 import {
 	captureBlockViewHashes,
 	viewHashesChanged,
@@ -31,7 +24,7 @@ export const workingSetValidationMethods = {
 			return { valid: true, canRefresh: false };
 		}
 
-		const selectionSignature = this._createSelectionSignature(
+		const selectionSignature = createSelectionSignature(
 			this._editor.selection,
 		);
 		const selectionChanged =
@@ -89,70 +82,5 @@ export const workingSetValidationMethods = {
 			return this._contentFormat.selectionRewrite;
 		}
 		return this._contentFormat.blockGeneration;
-	},
-
-	_buildTextBlockGenerationOps(
-		this: AIControllerImpl,
-		blockId: string,
-		text: string,
-		insertionOffset?: number,
-	): DocumentOp[] {
-		const targetBlock = this._editor.getBlock(blockId);
-		const normalizedText = shouldTrimLeadingBlankBlockGenerationText(
-			targetBlock,
-		)
-			? trimLeadingBlankBlockGenerationText(text)
-			: text;
-		if (normalizedText.length === 0) {
-			return [];
-		}
-		return [
-			{
-				type: "splice-text",
-				blockId,
-				from: insertionOffset ?? targetBlock?.textContent().length ?? 0,
-				to: insertionOffset ?? targetBlock?.textContent().length ?? 0,
-				insert: normalizedText,
-			},
-		];
-	},
-
-	_buildMarkdownBlockGenerationOps(
-		this: AIControllerImpl,
-		blockId: string,
-		text: string,
-		replaceTargetBlock?: boolean,
-		replaceBlockIds?: readonly string[],
-	): DocumentOp[] {
-		const targetBlock = this._editor.getBlock(blockId);
-		if (!targetBlock) {
-			return [];
-		}
-
-		const { ops } = buildDocumentWriteOps(this._editor, {
-			format: "markdown",
-			content: text,
-			position: { after: blockId },
-			surface: "ai-markdown",
-		});
-		if (
-			!replaceTargetBlock &&
-			!shouldReplaceEmptyMarkdownTarget(targetBlock)
-		) {
-			return ops;
-		}
-
-		const deleteBlockIds = resolveReplacementDeleteBlockIds(
-			this._editor,
-			blockId,
-			replaceBlockIds,
-		);
-		return [
-			...ops,
-			...deleteBlockIds.map((nextBlockId) => ({
-				type: "delete-block" as const,
-				blockId: nextBlockId,
-			})),
-		];
 	},
 };

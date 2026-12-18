@@ -1,38 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import {
-	deepEqual,
-	defineBlock,
-	mergeSchemas,
-	SchemaEngineImpl,
-	SchemaRegistryImpl,
-	sortDeltaAttributes,
-} from "@input/pen-core";
-import {
-	bold,
-	code,
-	defaultSchema,
-	italic,
-	link,
-} from "@input/pen-schema";
+import { SchemaEngineImpl, sortDeltaAttributes } from "@input/pen-core";
+import { defaultSchema } from "@input/pen-schema";
 import { initBlockMap, wrapYjsDocument, yjsAdapter } from "@input/pen-yjs";
-import type { BlockSchema, LayoutSchema } from "@input/pen-types";
-import {
-	createTestDocument,
-	createTestEditor,
-	resetTestIdCounter,
-} from "../index";
+import { createTestEditor, resetTestIdCounter } from "../index";
 
 type YBlockMap = Y.Map<unknown>;
 type YBlocksMap = Y.Map<YBlockMap>;
 type DeltaWithAttributes = {
   attributes?: Record<string, unknown>;
 };
-
-const FLEX_LAYOUT_SCHEMA = {
-  modes: ["flex"],
-  defaultMode: "flex",
-} satisfies LayoutSchema;
 
 beforeEach(() => {
   resetTestIdCounter();

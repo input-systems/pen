@@ -3,8 +3,8 @@ import type { BlockHandle, DiagnosticEvent, Editor } from "@input/pen-types";
 const MISSING_BLOCK_CODE = "block-logical-text-missing";
 
 /**
- * Stored text of a block. Empty string is empty; missing blocks emit a
- * diagnostic and return "".
+ * Stored text only, omitting inline atoms. Missing blocks emit a diagnostic and return "".
+ * @deprecated Use block.textContent() for stored text or inlineLogicalText(block) for caret offsets.
  */
 export function blockLogicalText(editor: Editor, blockId: string): string {
 	const handle = editor.getBlock(blockId);

@@ -5,8 +5,7 @@ import {
 } from "./autocompleteCompletionText";
 import type { AutocompleteControllerHost } from "./autocompleteControllerHost";
 import { setState } from "./autocompleteControllerState";
-import { acceptFullVisibleSuggestion } from "./autocompleteControllerLifecycle";
-import { buildContextForPosition } from "./autocompleteControllerRequest";
+import { buildContextForPosition } from "./autocompleteControllerContext";
 import {
 	logAutocompleteEvent,
 	previewAutocompleteTextForLog,
@@ -33,10 +32,7 @@ export function showSequenceSuggestion(
 		text: preview.inlineText,
 		type: "inline",
 		previewBlocks: preview.previewBlocks,
-		accept: () =>
-			acceptFullVisibleSuggestion(controller, {
-				activateContinuation: true,
-			}),
+		accept: () => controller.acceptVisibleSuggestion(),
 	});
 	controller._visibleAnchor = controller._editor.anchors.create(
 		{ blockId: sequence.blockId, offset: sequence.startOffset },
@@ -201,14 +197,10 @@ function activatePendingAcceptedContinuation(
 	return true;
 }
 
-export function clearSequence(controller: AutocompleteControllerHost): void {
-	controller._continuation.clearSequence();
-}
-
 export function clearVisibleSuggestionAfterAccept(
 	controller: AutocompleteControllerHost,
 ): void {
-	clearSequence(controller);
+	controller._continuation.clearSequence();
 	setState(controller, {
 		status: "idle",
 		activeRequestId: null,

@@ -1,13 +1,20 @@
 import type { CommandResult, DocumentOp, Editor } from "@input/pen-types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { commandsFacet } from "../../facets/coreFacets";
+import { defineExtension } from "../../schema/defineExtension";
 import {
 	commandHandler,
 	createCommandRegistry,
 	defineCommand,
 	splitBlock,
 } from "..";
-import { caretOf, createCommandEditor, createCommandHarness } from "./fixture";
+import {
+	caretOf,
+	createCommandEditor,
+	createCommandHarness,
+	liveRegistry,
+} from "./fixture";
 
 function insertAt(blockId: string, offset: number, text: string): DocumentOp {
 	return {
@@ -38,6 +45,113 @@ function blockIds(editor: Editor): string[] {
 }
 
 describe("command registry dispatch", () => {
+	it("D1 / SM2 shares the editor's registry with a separately bundled consumer", async () => {
+		const editor = createCommandEditor([{ id: "p", type: "paragraph" }]);
+		try {
+			const registry = liveRegistry(editor);
+			vi.resetModules();
+			const consumer = await import("../install");
+			expect(consumer.getCommandRegistry(editor)).toBe(registry);
+			expect(
+				consumer.getCommandRegistry(registry.probe()),
+			).toBeUndefined();
+		} finally {
+			await editor.destroy();
+		}
+	});
+
+	it.each([true, false])(
+		"D1/D2 isolates a throwing provider and avoids a second effect (writes = %s)",
+		(writes) => {
+			const ping = defineCommand("test.ping");
+			const editor = createCommandEditor(
+				[{ id: "p", type: "paragraph" }],
+				[
+					defineExtension({
+						name: "host",
+						facets: [
+							commandHandler(
+								ping,
+								(current) => {
+									if (writes)
+										current.apply([insertAt("p", 0, "X")]);
+									throw new Error("host command failed");
+								},
+								"high",
+							),
+							commandHandler(ping, () => ({
+								ops: [insertAt("p", 0, "Y")],
+							})),
+						],
+					}),
+				],
+			);
+			const registry = liveRegistry(editor);
+			expect(registry.canDispatch(ping, undefined)).toBe(true);
+			expect(editor.getBlock("p")?.textContent()).toBe("");
+			expect(registry.dispatch(ping, undefined)).toBe(true);
+			expect(editor.getBlock("p")?.textContent()).toBe(
+				writes ? "X" : "Y",
+			);
+			expect(registry.diagnostics).toMatchObject([
+				{ code: "PEN_EXT_008", command: ping.name },
+				{ code: "PEN_EXT_008", command: ping.name },
+			]);
+			editor.destroy();
+		},
+	);
+
+	it("D1: an installed registry reads computed command providers after selection settles", () => {
+		const ping = defineCommand("test.ping");
+		const editor = createCommandEditor(
+			[{ id: "p", type: "paragraph", text: "hello" }],
+			[
+				defineExtension({
+					name: "host",
+					facets: [
+						commandsFacet.compute(["selection"], (source) => {
+							const enabled = source.selection?.type === "text";
+							return { command: ping, handler: () => enabled };
+						}),
+					],
+				}),
+			],
+		);
+		const registry = liveRegistry(editor);
+		editor.selectBlock("p");
+		expect(registry.canDispatch(ping, undefined)).toBe(false);
+		expect(registry.dispatch(ping, undefined)).toBe(false);
+		editor.selectText("p", 0, 0);
+		expect(registry.canDispatch(ping, undefined)).toBe(true);
+		expect(registry.dispatch(ping, undefined)).toBe(true);
+		editor.destroy();
+	});
+
+	it("D1: standalone registries order commandsFacet and commandHandler providers together", () => {
+		const ping = defineCommand("test.ping");
+		const seen: string[] = [];
+		const registry = createCommandRegistry({
+			providers: [
+				commandHandler(ping, () => {
+					seen.push("default");
+					return true;
+				}),
+				commandsFacet.of(
+					{
+						command: ping,
+						handler: () => {
+							seen.push("high");
+							return false;
+						},
+					},
+					"high",
+				),
+			],
+		});
+		expect(registry.dispatch(ping, undefined)).toBe(true);
+		expect(seen).toEqual(["high", "default"]);
+	});
+
 	it("D5: a high handler overrides pen.splitBlock in one block type and leaves the default elsewhere", () => {
 		const editor = createCommandEditor([
 			{ id: "h", type: "heading", text: "Title", props: { level: 2 } },
@@ -206,6 +320,49 @@ describe("command registry dispatch", () => {
 });
 
 describe("command registry probe", () => {
+	it("D2 / D4: selection helpers commit through dispatch and stay inert during probes", () => {
+		const edit = defineCommand("test.replace");
+		const editor = createCommandEditor(
+			[{ id: "p", type: "paragraph", text: "hello" }],
+			[
+				defineExtension({
+					name: "host-replacement",
+					facets: [
+						commandHandler(edit, (current) => {
+							current.selectText("p", 1, 4);
+							current.replaceSelection("i");
+							return true;
+						}),
+					],
+				}),
+			],
+		);
+		const registry = liveRegistry(editor);
+		const before = editor.selection;
+		expect(registry.canDispatch(edit, undefined)).toBe(true);
+		expect(editor.getBlock("p")?.textContent()).toBe("hello");
+		expect(editor.selection).toEqual(before);
+		expect(
+			registry.dispatch(edit, undefined, {
+				fromKeymap: true,
+				origin: "ai",
+			}),
+		).toBe(true);
+		expect(editor.getBlock("p")?.textContent()).toBe("hio");
+		expect(registry.recordedApplies).toHaveLength(1);
+		expect(registry.recordedApplies[0]?.options?.origin).toMatchObject({
+			type: "ai",
+			intent: "test.replace",
+		});
+		expect(registry.recordedSelections.map(({ origin }) => origin)).toEqual(
+			["keyboard", "keyboard"],
+		);
+		expect(editor.selection).toMatchObject({
+			focus: { blockId: "p", offset: 2 },
+		});
+		editor.destroy();
+	});
+
 	it("D4: probe apply and selection writes are swallowed on a live document", () => {
 		const editor = createCommandEditor([
 			{ id: "a", type: "paragraph", text: "hello" },

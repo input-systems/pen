@@ -1,5 +1,4 @@
 import type {
-	CreateEditorOptions,
 	CRDTDocument,
 	CRDTEvent,
 	DiagnosticEvent,
@@ -7,8 +6,6 @@ import type {
 	PipelinePhase,
 	DocumentSession,
 	DocumentScopeReplacementEvent,
-	DocumentProfile,
-	Extension,
 	DocumentOp,
 	UndoManager,
 	CRDTMap,
@@ -17,6 +14,8 @@ import type {
 } from "@input/pen-types";
 import { generateId } from "@input/pen-types";
 import { SchemaEngineImpl } from "../schema/normalize";
+import { NOOP_UNDO } from "./undoManager";
+import { resolveDocumentProfile } from "./resolveEditorOptions";
 import { filterOpsForDocumentProfile } from "./profilePolicy";
 import {
 	installChangeSummaries,
@@ -37,7 +36,6 @@ import type {
 	EditorImplInternal,
 } from "./editorImplContext";
 
-type EditorImplRuntime = EditorImplInternal;
 type RawPenDocumentLike = {
 	getArray?(name: "blockOrder"): CRDTArray<string>;
 	getMap?(name: "blocks" | "apps" | "metadata"): CRDTMap<unknown>;
@@ -49,24 +47,11 @@ type RawPenDocumentLike = {
 function missingPenDocumentRoot(name: string): never {
 	throw new Error(`CRDT document is missing required Pen root "${name}".`);
 }
-/** Inert undo manager used when @input/pen-undo is not installed. */
-export const NOOP_UNDO: UndoManager = {
-	undo: () => false,
-	redo: () => false,
-	canUndo: () => false,
-	canRedo: () => false,
-	stopCapturing: () => {},
-	withCapture: (_origin, _groupId, run) => run(),
-	setGroupTimeout: () => {},
-	registerTrackedOrigins: () => () => {},
-	onStackChange: () => () => {},
-};
 
 export function createPenDocumentForEditor(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	crdtDoc: CRDTDocument,
 ): PenDocument {
-	const self = editor as EditorImplRuntime;
 	const wrapped = crdtDoc as CRDTDocument & { penDocument?: PenDocument };
 	if (wrapped.penDocument) {
 		return wrapped.penDocument;
@@ -96,33 +81,16 @@ export function createPenDocumentForEditor(
 	};
 }
 
-export function resolveEditorExtensions(
-	editor: EditorImplRuntime,
-	options: CreateEditorOptions,
-): Extension[] {
-	const self = editor as EditorImplRuntime;
-	const defaultExtensions =
-		options.preset?.resolve({
-			schema: self._registry,
-			documentProfile: self._documentProfile,
-		}).extensions ?? [];
-
-	const userExtensions = options.extensions ?? [];
-	return [...defaultExtensions, ...userExtensions];
-}
-
-export function installProfilePolicyHook(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function installProfilePolicyHook(self: EditorImplInternal): void {
 	self._pipeline.setFinalBeforeApplyHook((ops: DocumentOp[]) =>
 		self._enforceDocumentProfileBoundary(ops),
 	);
 }
 
 export function enforceDocumentProfileBoundary(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	ops: DocumentOp[],
 ): DocumentOp[] {
-	const self = editor as EditorImplRuntime;
 	const result = filterOpsForDocumentProfile(
 		ops,
 		self._documentProfile,
@@ -149,33 +117,27 @@ export function enforceDocumentProfileBoundary(
 	return result.ops;
 }
 
-export function refreshCoreSlots(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function refreshCoreSlots(self: EditorImplInternal): void {
 	self._engine.setOnDiagnostic((event: DiagnosticEvent) =>
 		self._emitter.emit("diagnostic", event),
 	);
 }
 
-export function bindEditorSession(
-	editor: EditorImplRuntime,
+export function attachEditorSession(
+	self: EditorImplInternal,
 	session: DocumentSession,
-	scopeId?: string,
 ): void {
-	const self = editor as EditorImplRuntime;
-	self._bindScope(session, scopeId);
 	self._releaseSession = session.attachEditor({
-		onScopeReplaced: (event) => {
-			self._handleScopeReplacement(session, event);
-		},
+		onScopeReplaced: (event) =>
+			handleEditorScopeReplacement(self, session, event),
 	});
 }
 
 export function bindEditorScope(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	session: DocumentSession,
 	scopeId?: string,
 ): void {
-	const self = editor as EditorImplRuntime;
 	self._documentSession = session;
 	const scope =
 		(scopeId ? session.getScope(scopeId) : null) ?? session.rootScope;
@@ -185,38 +147,26 @@ export function bindEditorScope(
 	self._awareness = session.getAwareness(scope.id);
 }
 
-export function handleEditorScopeReplacement(
-	editor: EditorImplRuntime,
+function handleEditorScopeReplacement(
+	self: EditorImplInternal,
 	session: DocumentSession,
 	event: DocumentScopeReplacementEvent,
 ): void {
-	const self = editor as EditorImplRuntime;
 	if (event.previousScope.id !== self._documentScope.id) {
 		return;
 	}
 	self._queueExtensionLifecycle(async () => {
-		await self._extensions.deactivateAll(self as unknown as Editor);
+		await self._extensions.deactivateAll();
 		if (self._isDestroyed) {
 			return;
 		}
 		self._teardownObservation();
-		self._bindScope(session, event.scope.id);
+		bindEditorScope(self, session, event.scope.id);
 		await self._rebindActiveScope();
 	});
 }
 
-export function resolveEditorDocumentProfile(
-	editor: EditorImplRuntime,
-	requestedProfile?: DocumentProfile,
-): DocumentProfile {
-	const self = editor as EditorImplRuntime;
-	const persistedProfile =
-		self._adapter.getDocumentProfile?.(self._crdtDoc) ?? null;
-	return persistedProfile ?? requestedProfile ?? "structured";
-}
-
-export function persistEditorDocumentProfile(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function persistEditorDocumentProfile(self: EditorImplInternal): void {
 	const persistedProfile =
 		self._adapter.getDocumentProfile?.(self._crdtDoc) ?? null;
 	if (persistedProfile == null) {
@@ -228,10 +178,12 @@ export function persistEditorDocumentProfile(editor: EditorImplRuntime): void {
 }
 
 export async function rebindActiveScope(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 ): Promise<void> {
-	const self = editor as EditorImplRuntime;
-	self._documentProfile = self._resolveDocumentProfile();
+	self._documentProfile = resolveDocumentProfile(
+		self._adapter,
+		self._crdtDoc,
+	);
 	self._editorViewMode =
 		self._explicitEditorViewMode ?? self._documentProfile;
 	self._clientId = self._adapter.getClientId(self._crdtDoc);
@@ -243,24 +195,30 @@ export async function rebindActiveScope(
 	);
 	self._anchors.updateDocument(self._crdtDoc);
 	self._selection.updateDocument(self._doc, self._crdtDoc);
-	self._facetRegistry?.settle({
-		selectionVersion: self._selection.record.version,
-	});
 	self._pipeline.updateDocument(self._doc, self._crdtDoc, self._engine);
+	self._refreshCoreSlots();
+
+	// Same construction rule as the EditorImpl constructor: binding a scope is
+	// bookkeeping, so neither write may reach hosts as a commit (OB6), and both
+	// land while the pipeline's callbacks and the observer are unwired, which
+	// also gives them construction's apply hooks. The observer went with the
+	// previous scope; clearing the callbacks an earlier bind wired keeps a
+	// migration from dispatching a commit against the previous document's
+	// indexes (R3).
+	// Migrations run before the profile write: persisting refreshes the format
+	// stamp, which would hide a stamp-2 document from the migration check.
+	self._pipeline._init();
+	runPendingEmptyBlockMigrations(self as unknown as Editor);
+	persistEditorDocumentProfile(self);
 	self._documentState.updateDocument(
 		self._doc,
 		self._crdtDoc,
 		self._documentProfile,
 	);
-	self._refreshCoreSlots();
-
-	// Same construction rule as the EditorImpl constructor: binding a scope is
-	// bookkeeping, so neither write may reach hosts as a commit, and both land
-	// before the pipeline's dispatch callback and the observer are wired.
-	// Migrations run before the profile write: persisting refreshes the format
-	// stamp, which would hide a stamp-2 document from the migration check.
-	runPendingEmptyBlockMigrations(self as unknown as Editor);
-	persistEditorDocumentProfile(self);
+	self._facetRegistry.settle({
+		documentReplaced: true,
+		selectionVersion: self._selection.record.version,
+	});
 
 	self._pipeline._init(
 		(event: CRDTEvent) => {
@@ -276,16 +234,14 @@ export async function rebindActiveScope(
 	self._refreshDecorations();
 }
 
-export function refreshUndoManager(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function refreshUndoManager(self: EditorImplInternal): void {
 	const slotUndo = self._slots.get("undo:manager") as UndoManager | undefined;
 	self.undoManager = slotUndo ?? NOOP_UNDO;
 }
 
 export async function activateEditorExtensions(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 ): Promise<void> {
-	const self = editor as EditorImplRuntime;
 	const activation = self._extensions.activateAll(self as unknown as Editor);
 	self._refreshUndoManager();
 	await activation;
@@ -293,10 +249,9 @@ export async function activateEditorExtensions(
 }
 
 export function queueExtensionLifecycle(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	task: () => Promise<void>,
 ): Promise<void> {
-	const self = editor as EditorImplRuntime;
 	const runTask = async (): Promise<void> => {
 		try {
 			await task();
@@ -320,8 +275,7 @@ export function queueExtensionLifecycle(
 	return self._extensionLifecycle;
 }
 
-export function ensureInitialParagraph(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function ensureInitialParagraph(self: EditorImplInternal): void {
 	if (self._doc.blockOrder.length > 0) {
 		return;
 	}
@@ -341,10 +295,9 @@ export function ensureInitialParagraph(editor: EditorImplRuntime): void {
 }
 
 export function createCommitEvent(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	event: CRDTEvent,
 ): DocumentCommitEvent {
-	const self = editor as EditorImplRuntime;
 	const blockRevisions: Record<string, number> = {};
 	for (const blockId of event.affectedBlocks) {
 		const nextRevision = (self._blockRevisions.get(blockId) ?? 0) + 1;
@@ -383,10 +336,9 @@ function indexAffectedBlocks(
 }
 
 export function dispatchCRDTEvent(
-	editor: EditorImplRuntime,
+	self: EditorImplInternal,
 	event: CRDTEvent,
 ): void {
-	const self = editor as EditorImplRuntime;
 	self._syncDocumentProfileFromStorage();
 	self._recordPipelinePhase("summarize");
 	const documentCommit = self._createCommitEvent(event);
@@ -453,10 +405,7 @@ export function dispatchCRDTEvent(
 	self._extensions.dispatchObserve([commit], self as unknown as Editor);
 }
 
-export function syncDocumentProfileFromStorage(
-	editor: EditorImplRuntime,
-): void {
-	const self = editor as EditorImplRuntime;
+export function syncDocumentProfileFromStorage(self: EditorImplInternal): void {
 	const persistedProfile =
 		self._adapter.getDocumentProfile?.(self._crdtDoc) ?? null;
 	if (!persistedProfile || persistedProfile === self._documentProfile) {
@@ -470,8 +419,7 @@ export function syncDocumentProfileFromStorage(
 	self._documentState.setDocumentProfile(persistedProfile);
 }
 
-export function wireEditorObservation(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function wireEditorObservation(self: EditorImplInternal): void {
 	installChangeSummaries(self);
 	if (self._documentSession) {
 		self._unsubObserve = self._documentSession.observe(
@@ -492,7 +440,7 @@ export function wireEditorObservation(editor: EditorImplRuntime): void {
 }
 
 function dispatchObservedCRDTEvent(
-	self: EditorImplRuntime,
+	self: EditorImplInternal,
 	event: CRDTEvent,
 ): void {
 	if (self._pipeline.suppressObserver) return;
@@ -504,8 +452,7 @@ function dispatchObservedCRDTEvent(
 	self._deferredCRDTEvent = event;
 }
 
-export function teardownEditorObservation(editor: EditorImplRuntime): void {
-	const self = editor as EditorImplRuntime;
+export function teardownEditorObservation(self: EditorImplInternal): void {
 	teardownChangeSummaries(self);
 	if (self._unsubObserve) {
 		self._unsubObserve();

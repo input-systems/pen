@@ -1,10 +1,15 @@
-import { inputRulesEngineFacet } from "@input/pen-core";
+import {
+	inputRulesEngineFacet,
+	isCollapsed,
+	toggleMark,
+} from "@input/pen-core";
 import type { DocumentOp, Editor } from "@input/pen-types";
 import {
 	toggleInlineMark as toggleInlineMarkCommand,
 	setInlineMark as setInlineMarkCommand,
 } from "@input/pen-shortcuts";
 import { matchListInputRule } from "../utils/listInputRule";
+import { dispatchEditorCommand } from "./commandDispatch";
 import { applyInputRule } from "./inputRuleApply";
 import {
 	type BlockInputRuleEngine,
@@ -12,8 +17,19 @@ import {
 	type SelectionTarget,
 } from "./commandsShared";
 
+/**
+ * Format input and toolbar toggles dispatch `pen.toggleMark` first, so an
+ * installed handler gets first refusal (D2). A collapsed caret every handler
+ * misses arms a pending mark instead (D7).
+ */
 export function toggleInlineMark(editor: Editor, markType: string): boolean {
-	return toggleInlineMarkCommand(editor, markType);
+	if (dispatchEditorCommand(editor, toggleMark, { mark: markType })) {
+		return true;
+	}
+	return (
+		isCollapsed(editor.selection) &&
+		toggleInlineMarkCommand(editor, markType)
+	);
 }
 
 export function setInlineMark(

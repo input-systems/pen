@@ -608,7 +608,7 @@ export async function loadPublishedPackages(repoRoot) {
 				path.dirname(packageJsonPath),
 				"README.md",
 			);
-			let readme = "";
+			let readme;
 			try {
 				readme = await fs.readFile(readmePath, "utf8");
 			} catch {

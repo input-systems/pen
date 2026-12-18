@@ -484,12 +484,6 @@ describe("inlineContentToOps", () => {
 				from: 2,
 				to: 2,
 				insert: "hi",
-			},
-			{
-				type: "format-text",
-				blockId: "target",
-				from: 2,
-				to: 4,
 				marks: { italic: true },
 			},
 			{
@@ -505,6 +499,7 @@ describe("inlineContentToOps", () => {
 				from: 5,
 				to: 5,
 				insert: "!",
+				marks: {},
 			},
 		]);
 	});

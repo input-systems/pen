@@ -3,7 +3,7 @@ import type { FacetProvider, Precedence } from "./facets";
 import type { ApplyOptions, DocumentOp } from "./ops";
 import type { SelectionState } from "./selection";
 
-export interface Command<P = void> {
+export interface Command<_P = void> {
 	readonly name: string;
 }
 

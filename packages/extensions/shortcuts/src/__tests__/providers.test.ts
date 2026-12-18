@@ -23,29 +23,30 @@ function competitor(binding: KeyBinding): Extension {
 }
 
 describe("R-keymap / K1", () => {
-	it("R-keymap / K1: ships one highest provider per default mark binding", () => {
+	it("R-keymap / K1: ships one default provider per standard mark binding", () => {
 		const extension = richTextShortcutsExtension();
 
 		expect("keyBindings" in extension).toBe(false);
-		expect(extension.facets?.map((provider) => provider.facetName)).toEqual([
-			PEN_KEYMAP_FACET_NAME,
-			PEN_KEYMAP_FACET_NAME,
-			PEN_KEYMAP_FACET_NAME,
-		]);
-		expect(extension.facets?.map((provider) => provider.precedence)).toEqual([
-			"highest",
-			"highest",
-			"highest",
-		]);
+		expect(extension.facets?.map((provider) => provider.facetName)).toEqual(
+			[
+				PEN_KEYMAP_FACET_NAME,
+				PEN_KEYMAP_FACET_NAME,
+				PEN_KEYMAP_FACET_NAME,
+			],
+		);
+		expect(
+			extension.facets?.map((provider) => provider.precedence),
+		).toEqual(["default", "default", "default"]);
 	});
 
-	it("K1: priority 100 still precedes a shim-lifted undeclared-priority binding", () => {
+	it("K1: a host override precedes the standard bold binding", () => {
 		const editor = createHeadlessEditor({
 			schema: defaultSchema,
 			extensions: [
 				richTextShortcutsExtension(),
 				competitor({
 					key: "Mod-b",
+					priority: 100,
 					handler: () => true,
 				}),
 			],
@@ -56,7 +57,7 @@ describe("R-keymap / K1", () => {
 			.filter((binding) => binding.key === "Mod-b");
 		expect(modB).toHaveLength(2);
 		expect(modB[0]?.priority).toBe(100);
-		expect(modB[0]?.description).toBe("Toggle bold formatting");
+		expect(modB[1]?.description).toBe("Toggle bold formatting");
 		expect(modB[1]?.priority).toBeUndefined();
 		expect(keyBindingPriorityToPrecedence(modB[0]?.priority ?? 300)).toBe(
 			"highest",
