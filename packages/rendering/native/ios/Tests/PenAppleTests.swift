@@ -69,9 +69,17 @@ private extension Input {
     var name: String { self["text"] as? String ?? self["history"] as? String ?? "selection" }
 }
 
+private enum EmbeddedLayout {
+    static let viewportSize = CGSize(width: 320, height: 480)
+    static let editorSize = CGSize(width: viewportSize.width, height: 96)
+    static let headerHeight: CGFloat = 200
+    static let keyboardHeight: CGFloat = 100
+    static let accessoryHeight: CGFloat = 50
+}
+
 @MainActor @Test("API6: only an embedded editor reports its natural height, including reflow and shrinkage")
 func embeddedEditorHeight() throws {
-    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 96), textContainer: nil)
+    let view = PenTextView(frame: CGRect(origin: .zero, size: EmbeddedLayout.editorSize), textContainer: nil)
     var height: CGFloat?
     view.onContentHeightChange = { height = $0 }
     view.apply(state("Short"))
@@ -85,7 +93,7 @@ func embeddedEditorHeight() throws {
     view.layoutIfNeeded()
     let long = try #require(height)
     #expect(long > short)
-    view.frame.size.width = 160
+    view.frame.size.width /= 2
     view.layoutIfNeeded()
     #expect(try #require(height) > long)
     view.apply(state("Short", revision: 3))
@@ -107,10 +115,11 @@ private final class Viewport: UIScrollView {
 }
 
 @MainActor private func focusedEditor(_ text: String) throws -> (UIWindow, Viewport, PenTextView) {
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = UIWindow(frame: CGRect(origin: .zero, size: EmbeddedLayout.viewportSize))
     let viewport = Viewport(frame: window.bounds)
     viewport.contentInsetAdjustmentBehavior = .never
-    let view = PenTextView(frame: CGRect(x: 0, y: 200, width: 320, height: 96), textContainer: nil)
+    let origin = CGPoint(x: 0, y: EmbeddedLayout.headerHeight)
+    let view = PenTextView(frame: CGRect(origin: origin, size: EmbeddedLayout.editorSize), textContainer: nil)
     window.addSubview(viewport)
     viewport.addSubview(view)
     view.onContentHeightChange = { [weak viewport] in viewport?.measuredHeight = $0 }
@@ -121,7 +130,7 @@ private final class Viewport: UIScrollView {
     window.makeKeyAndVisible()
     view.layoutIfNeeded()
     view.frame.size.height = try #require(viewport.measuredHeight)
-    viewport.contentSize = CGSize(width: 320, height: view.frame.maxY)
+    viewport.contentSize = CGSize(width: viewport.bounds.width, height: view.frame.maxY)
     try #require(view.becomeFirstResponder())
     view.layoutIfNeeded()
     return (window, viewport, view)
@@ -129,7 +138,8 @@ private final class Viewport: UIScrollView {
 
 @MainActor @Test("API6: local input and viewport changes reveal the caret, remote reflow leaves the reader in place")
 func embeddedEditorScrolling() throws {
-    let text = String(repeating: "line\n", count: 19)
+    let line = "line\n"
+    let text = String(repeating: line, count: 19)
     let (window, viewport, view) = try focusedEditor(text)
     defer { window.isHidden = true }
     #expect(viewport.contentOffset.y > 0)
@@ -146,7 +156,7 @@ func embeddedEditorScrolling() throws {
     let end = try #require(view.selectedTextRange).end
     #expect(viewport.bounds.contains(view.convert(view.caretRect(for: end), to: viewport)))
     let previous = viewport.contentOffset.y
-    viewport.bounds.size.height -= 100
+    viewport.bounds.size.height -= EmbeddedLayout.keyboardHeight
     view.layoutIfNeeded()
     #expect(viewport.contentOffset.y > previous)
 
@@ -159,7 +169,7 @@ func embeddedEditorScrolling() throws {
     #expect(viewport.contentOffset == .zero)
 
     // A drag can start between a resize and the layout that would reveal the caret.
-    viewport.bounds.size.height -= 50
+    viewport.bounds.size.height -= EmbeddedLayout.accessoryHeight
     viewport.simulatesDrag = true
     let remote = "another line\n" + updated
     view.apply(state(remote, revision: 4, ack: view.flush(), selection: NSRange(location: remote.utf16.count, length: 0)))
@@ -170,7 +180,7 @@ func embeddedEditorScrolling() throws {
     view.layoutIfNeeded()
     #expect(viewport.contentOffset == .zero)
 
-    view.selectedRange = NSRange(location: updated.utf16.count - 5, length: 0)
+    view.selectedRange = NSRange(location: updated.utf16.count - line.utf16.count, length: 0)
     view.layoutIfNeeded()
     #expect(viewport.contentOffset.y > 0)
 }
@@ -207,7 +217,7 @@ func embeddedEditorHistory() throws {
     let (window, viewport, view) = try focusedEditor(text)
     defer { window.isHidden = true }
     let history = try #require(view.undoManager)
-    viewport.contentInset.bottom = 100
+    viewport.contentInset.bottom = EmbeddedLayout.keyboardHeight
     view.insertText("a")
     view.apply(state(text + "a", revision: 2, ack: view.flush(), selection: view.selectedRange))
 

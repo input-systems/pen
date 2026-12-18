@@ -1,6 +1,8 @@
 #if canImport(UIKit)
 import UIKit
 
+private let textPadding: CGFloat = 16
+
 /// A UITextView that displays Pen snapshots and sends its input back to Pen.
 public final class PenTextView: UITextView, UITextViewDelegate {
     /// Edits, selections and history requests as the surface's `NativeInput`, sharing one sequence.
@@ -61,7 +63,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         backgroundColor = .clear
         font = .preferredFont(forTextStyle: .body)
         textColor = .label
-        textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        textContainerInset = UIEdgeInsets(top: textPadding, left: textPadding, bottom: textPadding, right: textPadding)
         self.textContainer.lineFragmentPadding = 0
         hint.font = font
         hint.textColor = .placeholderText
@@ -302,9 +304,9 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         let visible = viewport.bounds.inset(by: inset)
         guard !visible.isEmpty, !caret.isEmpty else { return }
 
-        // Move only as far as the host can scroll, even when it hasn't applied a new height yet.
-        let padding = min(textContainerInset.bottom, max(0, (visible.height - caret.height) / 2))
-        let target = caret.insetBy(dx: 0, dy: -padding)
+        let availableHeight = max(0, visible.height - caret.height)
+        let caretPadding = min(textContainerInset.bottom, availableHeight / 2)
+        let target = caret.insetBy(dx: 0, dy: -caretPadding)
         let delta: CGFloat
         if target.maxY > visible.maxY {
             delta = target.maxY - visible.maxY
@@ -313,8 +315,11 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         } else {
             return
         }
-        let bottom = viewport.contentSize.height + inset.bottom - viewport.bounds.height
-        viewport.contentOffset.y = max(-inset.top, min(viewport.contentOffset.y + delta, bottom))
+
+        // The host may not have applied the measured height yet.
+        let maxOffsetY = viewport.contentSize.height + inset.bottom - viewport.bounds.height
+        let targetOffsetY = viewport.contentOffset.y + delta
+        viewport.contentOffset.y = max(-inset.top, min(targetOffsetY, maxOffsetY))
     }
 
     public override func layoutSubviews() {
