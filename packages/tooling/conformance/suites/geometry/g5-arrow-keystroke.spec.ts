@@ -2,7 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { formatCheckReport } from "../../src/checkReport";
 import { scenario } from "../../src/scenario";
 import { G5_WRAP_BLOCK } from "../../src/g5Geometry";
-import { midpoint, readFocus } from "../specHelpers";
+import {
+	clickOffsetAndAwaitCaret,
+	midpoint,
+	readBlockIds,
+	readFocus,
+} from "../specHelpers";
 
 async function readGeometryDiagnostics(page: Page): Promise<string[]> {
 	return page.evaluate(() =>
@@ -67,6 +72,67 @@ scenario(
 			),
 		).toEqual([]);
 		await s.assert.domMatchesAuthority();
+	},
+);
+
+scenario(
+	"G5: ArrowDown and ArrowUp cross list items with smaller inline code",
+	async (s, page) => {
+		await s.load("empty");
+		await page.addStyleTag({
+			content: `
+				[data-pen-inline-content] { font: 20px / 28px monospace; }
+				[data-pen-inline-content] code { font-size: 0.75em; }
+			`,
+		});
+		await s.importHtml(
+			"<ul><li>Type <code>#</code> for a heading, <code>-</code> for a list</li>" +
+				"<li>Wrap words in <code>**</code> for bold</li></ul>",
+		);
+		await expect(page.locator("[data-pen-inline-content] code")).toHaveText(
+			["#", "-", "**"],
+		);
+		const [, first, second] = await readBlockIds(page);
+		const offset = "Type # for".length;
+		await clickOffsetAndAwaitCaret(page, first, offset);
+
+		await s.keyboard.press("ArrowDown");
+		expect(await readFocus(page)).toEqual({ blockId: second, offset });
+		await s.keyboard.press("ArrowUp");
+		expect(await readFocus(page)).toEqual({ blockId: first, offset });
+		expect(await s.geometry.lineBoxes(first)).toHaveLength(1);
+	},
+);
+
+scenario(
+	"G1 / G5: tightly spaced wrapped lines stay distinct with smaller inline code",
+	async (s, page) => {
+		await s.load("hello-world");
+		await page.addStyleTag({
+			content: `
+				[data-pen-inline-content] { font: 20px / 0.9 monospace; width: 6ch; }
+				[data-pen-inline-content] code { font-size: 0.75em; }
+			`,
+		});
+		await s.apply([
+			{
+				type: "format-text",
+				blockId: "hello-p1",
+				from: 1,
+				to: 4,
+				marks: { code: true },
+			},
+		]);
+		expect(await s.geometry.lineBoxes("hello-p1")).toMatchObject([
+			{ startOffset: 0, endOffset: 6 },
+			{ startOffset: 6, endOffset: 11 },
+		]);
+		await s.selectText(0, 1);
+		await s.keyboard.press("ArrowDown");
+		expect(await readFocus(page)).toEqual({
+			blockId: "hello-p1",
+			offset: 7,
+		});
 	},
 );
 
