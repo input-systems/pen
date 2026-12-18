@@ -1,5 +1,14 @@
 # @input/pen-transport
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @input/pen-core@0.6.3
+  - @input/pen-ai@0.6.3
+  - @input/pen-types@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes

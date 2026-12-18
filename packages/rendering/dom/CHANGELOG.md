@@ -1,5 +1,18 @@
 # @input/pen-dom
 
+## 0.6.3
+
+### Patch Changes
+
+- [#163](https://github.com/input-systems/pen/pull/163) [`9d4106e`](https://github.com/input-systems/pen/commit/9d4106ec32d7ab7d8e29308c4f16ae8c87c188b1) Thanks [@krijnrijshouwer](https://github.com/krijnrijshouwer)! - Fix ArrowDown getting stuck on lines where inline code or other text uses a different font size.
+
+  Breaking: no
+
+- Updated dependencies []:
+  - @input/pen-core@0.6.3
+  - @input/pen-shortcuts@0.6.3
+  - @input/pen-types@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes
