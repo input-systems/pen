@@ -2,8 +2,7 @@ import {
 	fieldEditorHostFacet,
 	getCommandRegistry,
 	isCollapsed,
-	toggleMark,
-	type CommandDispatchContext,
+	toggleSelectionMark,
 } from "@input/pen-core";
 import type { Editor, FieldEditor } from "@input/pen-types";
 
@@ -16,47 +15,21 @@ import type { Editor, FieldEditor } from "@input/pen-types";
  * mark becomes a pending mark on the attached field editor and applies
  * to the next typed character.
  *
+ * The helper formats the selection itself instead of dispatching
+ * `pen.toggleMark`, so a command handler can call it, a `pen.toggleMark`
+ * override included: a dispatch from inside a handler only queues (D3).
+ *
  * Returns `false` when the selection is not text, the mark is not in the
  * schema, or a collapsed toggle has no rich-text field editor to hold
  * the pending mark.
  */
-export function toggleInlineMark(
-	editor: Editor,
-	markType: string,
-	context?: CommandDispatchContext,
-): boolean {
+export function toggleInlineMark(editor: Editor, markType: string): boolean {
 	const selection = editor.selection;
 	if (!selection || selection.type !== "text") return false;
 	if (!editor.schema.resolveInline(markType)) return false;
 
-	const fieldEditor = getAttachedFieldEditor(editor);
-	if (dispatchMark(editor, markType, fieldEditor, undefined, context))
-		return true;
-	if (!isCollapsed(selection) || fieldEditor?.inputMode !== "richtext") {
-		return false;
-	}
-	return fieldEditor.togglePendingMark?.(markType) ?? false;
-}
-
-function getAttachedFieldEditor(editor: Editor): FieldEditor | null {
-	return (editor.facet(fieldEditorHostFacet) as FieldEditor | null) ?? null;
-}
-
-function dispatchMark(
-	editor: Editor,
-	mark: string,
-	fieldEditor: FieldEditor | null,
-	value?: Record<string, unknown> | null,
-	context?: CommandDispatchContext,
-): boolean {
-	const handled = getCommandRegistry(editor)?.dispatch(
-		toggleMark,
-		{ mark, value },
-		context,
-	);
-	if (!handled) return false;
-	fieldEditor?.clearPendingMarks?.();
-	return true;
+	if (isCollapsed(selection)) return togglePendingMark(editor, markType);
+	return formatSelection(editor, markType);
 }
 
 /**
@@ -80,10 +53,48 @@ export function setInlineMark(
 	if (!editor.schema.resolveInline(markType)) return false;
 
 	if (isCollapsed(selection)) return false;
-	return dispatchMark(
-		editor,
-		markType,
-		getAttachedFieldEditor(editor),
-		value,
-	);
+	return formatSelection(editor, markType, value);
+}
+
+function getAttachedFieldEditor(editor: Editor): FieldEditor | null {
+	return (editor.facet(fieldEditorHostFacet) as FieldEditor | null) ?? null;
+}
+
+/**
+ * D4: a capability probe (`canDispatch`) hides the command registry and
+ * swallows applies, but pending marks live on the field editor, outside
+ * that view. In a probe the helpers only report what they would do.
+ */
+function isCapabilityProbe(editor: Editor): boolean {
+	return !getCommandRegistry(editor);
+}
+
+function togglePendingMark(editor: Editor, markType: string): boolean {
+	const fieldEditor = getAttachedFieldEditor(editor);
+	if (
+		fieldEditor?.inputMode !== "richtext" ||
+		!fieldEditor.togglePendingMark
+	) {
+		return false;
+	}
+	if (isCapabilityProbe(editor)) return fieldEditor.isEditing;
+	return fieldEditor.togglePendingMark(markType);
+}
+
+/**
+ * Format the selection with core's `pen.toggleMark` logic, called directly
+ * rather than dispatched (D3). The apply takes no origin: a direct call
+ * commits as `user`, and inside a command handler the dispatch context's
+ * origin applies (D2).
+ */
+function formatSelection(
+	editor: Editor,
+	markType: string,
+	value?: Record<string, unknown> | null,
+): boolean {
+	const formatted = toggleSelectionMark(editor, { mark: markType, value });
+	if (formatted && !isCapabilityProbe(editor)) {
+		getAttachedFieldEditor(editor)?.clearPendingMarks?.();
+	}
+	return formatted;
 }

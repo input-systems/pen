@@ -345,6 +345,84 @@ describe("clipboard JSON-flavor paste", () => {
 		},
 	);
 
+	it.each([
+		{
+			atom: "an unregistered node",
+			insert: { type: "ghostchip", props: {} },
+			expected: [{ insert: "heXYllo" }],
+			caret: 4,
+			droppedByReason: [{ reason: "invalid-props", count: 1 }],
+		},
+		{
+			atom: "a mention",
+			insert: { type: "mention", props: { id: "ada", label: "Ada" } },
+			expected: [
+				{ insert: "heX" },
+				{
+					insert: { type: "mention", props: { id: "ada", label: "Ada" } },
+					attributes: { bold: true },
+				},
+				{ insert: "Yllo" },
+			],
+			caret: 5,
+			droppedByReason: null,
+		},
+	])(
+		"IOP6 / IOP7: pasting $atom with attributes mid-text formats only that atom",
+		async ({ insert, expected, caret, droppedByReason }) => {
+			const editor = createBareEditor();
+			const blockId = editor.firstBlock()!.id;
+			editor.apply([
+				{ type: "splice-text", blockId, from: 0, to: 0, insert: "hello" },
+			]);
+			editor.selectText(blockId, 2, 2);
+			const diagnostics: unknown[] = [];
+			editor.on("diagnostic", (event) => {
+				diagnostics.push(event);
+			});
+			const fieldEditor = createFieldEditorStub();
+
+			await executePasteTransfer({
+				source: "paste",
+				editor,
+				dataTransfer: createClipboardData({
+					[PEN_CLIPBOARD_JSON_MIME]: serializePenClipboardPayload([
+						{
+							type: "paragraph",
+							props: {},
+							isPartial: true,
+							deltas: [
+								{ insert: "X" },
+								{ insert, attributes: { bold: true } },
+								{ insert: "Y" },
+							],
+						},
+					]),
+				}),
+				fieldEditor,
+			});
+
+			expect(editor.getBlock(blockId)!.inlineDeltas()).toEqual(expected);
+			expect(fieldEditor.activateTextSelection).toHaveBeenLastCalledWith(
+				blockId,
+				caret,
+				caret,
+				expect.anything(),
+			);
+			expect(diagnostics).toEqual(
+				droppedByReason
+					? [
+							expect.objectContaining({
+								code: "import-dropped",
+								droppedByReason,
+							}),
+						]
+					: [],
+			);
+			editor.destroy();
+		},
+	);
+
 	it("IOP7: cut then paste keeps an inline atom in the Pen JSON flavor", async () => {
 		const editor = createBareEditor();
 		const blockId = editor.firstBlock()!.id;

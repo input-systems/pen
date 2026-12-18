@@ -124,8 +124,15 @@ function SlashMenuRootContent(props: SlashMenuRootContentProps) {
 			onOpenChange?.(false);
 		},
 		confirm: (index?: number) => {
+			// A confirm with an item to pick ends the menu whether it applies
+			// the item or finds the trigger gone, when `useSlashMenu` closes
+			// itself and returns false. A controlled host must close too, or
+			// the emptied menu keeps capturing Enter, Tab and the arrows. A
+			// confirm with no item changes nothing.
+			const hasItem =
+				controller.items[index ?? controller.selectedIndex] !== undefined;
 			const didConfirm = controller.confirm(index);
-			if (didConfirm) {
+			if (didConfirm || hasItem) {
 				onOpenChange?.(false);
 			}
 			return didConfirm;

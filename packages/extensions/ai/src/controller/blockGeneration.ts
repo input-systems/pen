@@ -27,7 +27,11 @@ export function planBlockGeneration(
 ): { ops: DocumentOp[]; targetBlockCount?: number } | { issue: string } {
 	const { blockId, text, contentFormat } = input;
 	const block = editor.getBlock(blockId);
-	if (!block) return { ops: [] };
+	if (!block) {
+		return {
+			issue: "The target block was removed before the generation was ready.",
+		};
+	}
 	if (contentFormat === "text") return planTextInsertion(block, input);
 
 	const scopedIds = [...new Set(input.replaceBlockIds)];

@@ -290,6 +290,7 @@ export {
 	splitBlock,
 	toggleMark,
 } from "./commands/text";
+export { toggleSelectionMark } from "./commands/textInsert";
 export {
 	convertBlockOps,
 	isContainerBlockType,

@@ -18,6 +18,7 @@ import {
 	caretOf,
 	createCommandHarness,
 	createCommandTestSchema,
+	liveRegistry,
 } from "./fixture";
 
 const emailQuote = defineBlock("emailQuote", {
@@ -332,6 +333,131 @@ describe("D6 nested container text ranges", () => {
 		expect(
 			selectionToRange(editor.internals.doc, selection).blockRange,
 		).toEqual(["q1", "q2", "q3"]);
+		editor.destroy();
+	});
+});
+
+const textToggle = defineBlock("toggle", {
+	content: "inline",
+	fieldEditor: "richtext",
+	isContainer: true,
+	props: {
+		open: prop.boolean().default(true),
+	},
+});
+
+/** p0 "Hello", then toggle t "Title" with children-array children c1 "Child" and c2 "Second". */
+function createTextToggleEditor() {
+	const editor = createHeadlessEditor({
+		schema: mergeSchemas(
+			createCommandTestSchema(),
+			new SchemaRegistryImpl({
+				blocks: [textToggle],
+				inlines: [],
+			}),
+		),
+	});
+	const initial = editor.firstBlock();
+	editor.apply(
+		[
+			...(initial
+				? [{ type: "delete-block" as const, blockId: initial.id }]
+				: []),
+			{
+				type: "insert-block",
+				blockId: "p0",
+				blockType: "paragraph",
+				props: {},
+				position: "last",
+			},
+			{
+				type: "insert-block",
+				blockId: "t",
+				blockType: "toggle",
+				props: { open: true },
+				position: "last",
+			},
+			{
+				type: "insert-block",
+				blockId: "c1",
+				blockType: "paragraph",
+				props: {},
+				position: { parent: "t", index: 0 },
+			},
+			{
+				type: "insert-block",
+				blockId: "c2",
+				blockType: "paragraph",
+				props: {},
+				position: { parent: "t", index: 1 },
+			},
+			{ type: "splice-text", blockId: "p0", from: 0, to: 0, insert: "Hello" },
+			{ type: "splice-text", blockId: "t", from: 0, to: 0, insert: "Title" },
+			{ type: "splice-text", blockId: "c1", from: 0, to: 0, insert: "Child" },
+			{ type: "splice-text", blockId: "c2", from: 0, to: 0, insert: "Second" },
+		],
+		{ origin: "user" },
+	);
+	return editor;
+}
+
+describe("D6 text containers kept for unselected children", () => {
+	it("D6: replacing a range that ends in a kept container does not copy its text", () => {
+		const editor = createTextToggleEditor();
+		editor.selectTextRange(
+			{ blockId: "p0", offset: 2 },
+			{ blockId: "t", offset: 3 },
+		);
+		editor.replaceSelection("X");
+
+		expect(editor.getBlock("p0")?.textContent()).toBe("HeX");
+		expect(editor.getBlock("t")?.textContent()).toBe("le");
+		expect(editor.documentState.childrenOf("t")).toEqual(["c1", "c2"]);
+		expect(caretOf(editor)).toEqual({ blockId: "p0", offset: 3 });
+		expect(editor.lastChangeSummary?.structural ?? []).not.toContainEqual(
+			expect.objectContaining({ type: "blocks-merged" }),
+		);
+		editor.destroy();
+	});
+
+	it.each(["deleteSelection", "deleteBackward"] as const)(
+		"D6: %s over a range that ends in a kept container keeps its unselected text once",
+		(path) => {
+			const editor = createTextToggleEditor();
+			editor.selectTextRange(
+				{ blockId: "p0", offset: 2 },
+				{ blockId: "t", offset: 3 },
+			);
+			if (path === "deleteSelection") editor.deleteSelection();
+			else
+				expect(
+					liveRegistry(editor).dispatch(deleteBackward, {
+						granularity: "grapheme",
+					}),
+				).toBe(true);
+
+			expect(editor.getBlock("p0")?.textContent()).toBe("He");
+			expect(editor.getBlock("t")?.textContent()).toBe("le");
+			expect(editor.documentState.childrenOf("t")).toEqual(["c1", "c2"]);
+			expect(caretOf(editor)).toEqual({ blockId: "p0", offset: 2 });
+			editor.destroy();
+		},
+	);
+
+	it("D6: a kept middle container loses the text the range covers", () => {
+		const editor = createTextToggleEditor();
+		editor.selectTextRange(
+			{ blockId: "p0", offset: 2 },
+			{ blockId: "c1", offset: 3 },
+		);
+		expect(editor.getSelectedText()).toBe("llo\nTitle\nChi");
+		editor.replaceSelection("X");
+
+		expect(editor.getBlock("p0")?.textContent()).toBe("HeXld");
+		expect(editor.getBlock("t")?.textContent()).toBe("");
+		expect(editor.getBlock("c1")).toBeNull();
+		expect(editor.documentState.childrenOf("t")).toEqual(["c2"]);
+		expect(editor.getBlock("c2")?.textContent()).toBe("Second");
 		editor.destroy();
 	});
 });

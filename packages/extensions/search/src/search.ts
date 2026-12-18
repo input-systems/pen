@@ -4,7 +4,13 @@ import {
 	localeFacet,
 	wordRangeAt,
 } from "@input/pen-core";
-import type { BlockHandle, DiagnosticEvent, DocumentOp, Editor } from "@input/pen-types";
+import type {
+	BlockHandle,
+	DiagnosticEvent,
+	DocumentOp,
+	Editor,
+	TableCellHandle,
+} from "@input/pen-types";
 import type { SearchMatch, SearchOptions, SearchState } from "./types";
 
 export const SEARCH_QUERY_MAX_LENGTH = 1_024;
@@ -277,31 +283,38 @@ export interface SearchExecution {
 	deadline: number | null;
 }
 
+type CreateMatch = (
+	from: number,
+	to: number,
+	matchedText: string,
+	index: number,
+) => SearchMatch;
+
+type RegexRange = { from: number; to: number; text: string };
+
+const INLINE_ATOM_TEXT = "\uFFFC";
+
 function findMatchesInBlock(
 	handle: BlockHandle,
 	execution: SearchExecution,
 	startIndex: number,
 ): { matches: SearchMatch[]; exceeded: boolean } {
-	const matches: SearchMatch[] = [];
-
-	for (const { text, from: offset } of getInlineTextRuns(handle)) {
-		const textResult = collectMatchesInText(
-			text,
-			execution,
-			startIndex + matches.length,
-			(from, to, matchedText, index) => ({
-				kind: "block",
-				blockId: handle.id,
-				from: offset + from,
-				to: offset + to,
-				text: matchedText,
-				index,
-			}),
-		);
-		matches.push(...textResult.matches);
-		if (textResult.exceeded) {
-			return { matches, exceeded: true };
-		}
+	const textResult = collectInlineMatches(
+		handle,
+		execution,
+		startIndex,
+		(from, to, matchedText, index) => ({
+			kind: "block",
+			blockId: handle.id,
+			from,
+			to,
+			text: matchedText,
+			index,
+		}),
+	);
+	const matches = textResult.matches;
+	if (textResult.exceeded) {
+		return { matches, exceeded: true };
 	}
 
 	const tableResult = findMatchesInGridCells(
@@ -334,76 +347,74 @@ function findMatchesInGridCells(
 		for (let col = 0; col < columnCount; col += 1) {
 			const cell = table.tableCell(row, col);
 			if (!cell) continue;
-			const runs = getInlineTextRuns(cell);
-			const cellText = runs.map(({ text }) => text).join("");
-			for (const { text, from: offset } of runs) {
-				const cellResult = collectMatchesInText(
-					text,
-					execution,
-					startIndex + matches.length,
-					(from, to, matchedText, index) => ({
-						kind: "table-cell",
-						blockId: handle.id,
-						row,
-						col,
-						from: offset + from,
-						to: offset + to,
-						text: matchedText,
-						index,
-						cellText,
-					}),
-				);
-				matches.push(...cellResult.matches);
-				if (cellResult.exceeded) return { matches, exceeded: true };
-			}
+			const cellText = getInlineTextRuns(cell)
+				.map(({ text }) => text)
+				.join("");
+			const cellResult = collectInlineMatches(
+				cell,
+				execution,
+				startIndex + matches.length,
+				(from, to, matchedText, index) => ({
+					kind: "table-cell",
+					blockId: handle.id,
+					row,
+					col,
+					from,
+					to,
+					text: matchedText,
+					index,
+					cellText,
+				}),
+			);
+			matches.push(...cellResult.matches);
+			if (cellResult.exceeded) return { matches, exceeded: true };
 		}
 	}
 
 	return { matches, exceeded: false };
 }
 
-function collectMatchesInText(
-	text: string,
+/** Matches in a block's or cell's inline content, in logical offsets (N1). */
+function collectInlineMatches(
+	target: BlockHandle | TableCellHandle,
 	execution: SearchExecution,
 	startIndex: number,
-	createMatch: (
-		from: number,
-		to: number,
-		matchedText: string,
-		index: number,
-	) => SearchMatch,
+	createMatch: CreateMatch,
 ): { matches: SearchMatch[]; exceeded: boolean } {
 	if (execution.regex) {
-		return collectSegmentedMatches(
-			text,
+		return collectRegexMatches(
+			target,
+			execution.regex,
 			execution,
 			startIndex,
 			createMatch,
 		);
 	}
 
-	return {
-		matches: collectLiteralMatches(text, execution, startIndex, createMatch),
-		exceeded: false,
-	};
+	const matches: SearchMatch[] = [];
+	for (const { text, from: offset } of getInlineTextRuns(target)) {
+		matches.push(
+			...collectLiteralMatches(
+				text,
+				execution,
+				startIndex + matches.length,
+				(from, to, matchedText, index) =>
+					createMatch(offset + from, offset + to, matchedText, index),
+			),
+		);
+	}
+	return { matches, exceeded: false };
 }
 
-function collectSegmentedMatches(
-	text: string,
+function collectRegexMatches(
+	target: BlockHandle | TableCellHandle,
+	regex: RegExp,
 	execution: SearchExecution,
 	startIndex: number,
-	createMatch: (
-		from: number,
-		to: number,
-		matchedText: string,
-		index: number,
-	) => SearchMatch,
+	createMatch: CreateMatch,
 ): { matches: SearchMatch[]; exceeded: boolean } {
+	const { text, atoms } = readLogicalText(target);
 	const matches: SearchMatch[] = [];
-	const regex = execution.regex;
-	if (!regex) {
-		return { matches, exceeded: false };
-	}
 
 	for (
 		let segmentStart = 0;
@@ -418,62 +429,133 @@ function collectSegmentedMatches(
 			segmentStart,
 			segmentStart + SEARCH_REGEX_SEGMENT_MAX_CODE_UNITS,
 		);
-		matches.push(
-			...collectTextMatches(
-				text,
-				segment,
-				segmentStart,
-				regex,
-				execution,
-				startIndex + matches.length,
-				createMatch,
-			),
+		const segmentAtoms = atoms
+			.filter(
+				(atom) =>
+					atom >= segmentStart && atom < segmentStart + segment.length,
+			)
+			.map((atom) => atom - segmentStart);
+		const found = findRegexRanges(
+			segment,
+			segmentAtoms,
+			regex,
+			execution.deadline,
 		);
+		for (const range of found.ranges) {
+			const from = segmentStart + range.from;
+			const to = segmentStart + range.to;
+			if (
+				execution.options.wholeWord &&
+				!isWholeWordMatch(text, from, to, execution.locale)
+			) {
+				continue;
+			}
+			matches.push(
+				createMatch(from, to, range.text, startIndex + matches.length),
+			);
+		}
+		if (found.exceeded) {
+			return { matches, exceeded: true };
+		}
 	}
 
 	return { matches, exceeded: false };
 }
 
-function collectTextMatches(
+/**
+ * Regex matches in logical text that never include an inline atom (the
+ * U+FFFC at each offset in `atoms`). The pattern runs over the whole text,
+ * so `^` and `$` hold only at its edges, and lookarounds and `\b` see an atom
+ * as an object character rather than the end of the input. When the preferred
+ * match at an offset runs into an atom, the pattern is retried there on the
+ * text up to and including that atom and must end before it, so `.+` still
+ * matches the text between two atoms. That retry sees no text after the atom,
+ * which matters only to a lookahead that reads past it. A pattern that keeps
+ * running into an atom retries at every offset before it, so each retry
+ * checks the search budget (SEC9).
+ */
+function findRegexRanges(
 	text: string,
-	segment: string,
-	segmentStart: number,
+	atoms: readonly number[],
 	regex: RegExp,
-	execution: SearchExecution,
-	startIndex: number,
-	createMatch: (
-		from: number,
-		to: number,
-		matchedText: string,
-		index: number,
-	) => SearchMatch,
-): SearchMatch[] {
-	const matches: SearchMatch[] = [];
-	const localRegex = new RegExp(regex.source, regex.flags);
+	deadline: number | null,
+): { ranges: RegexRange[]; exceeded: boolean } {
+	const ranges: RegexRange[] = [];
+	const scan = new RegExp(regex.source, regex.flags);
+	const beforeAtom = new RegExp(
+		`(?:${regex.source})(?=[^])`,
+		`${regex.flags}y`,
+	);
+	const nextAtom = atomCursor(atoms, text.length);
 	let match: RegExpExecArray | null;
 
-	while ((match = localRegex.exec(segment)) !== null) {
-		const from = segmentStart + match.index;
-		const to = from + match[0].length;
-		if (
-			!execution.options.wholeWord ||
-			isWholeWordMatch(text, from, to, execution.locale)
-		) {
-			matches.push(
-				createMatch(from, to, match[0], startIndex + matches.length),
-			);
+	while ((match = scan.exec(text)) !== null) {
+		const from = match.index;
+		const atom = nextAtom(from);
+		let kept: string | null = match[0];
+		if (from + kept.length > atom) {
+			if (hasExceededDeadline(deadline)) {
+				return { ranges, exceeded: true };
+			}
+			kept = matchBeforeAtom(beforeAtom, text, from, atom);
 		}
-
-		if (!localRegex.global) {
-			break;
+		if (kept !== null) {
+			ranges.push({ from, to: from + kept.length, text: kept });
 		}
-
-		if (match[0].length === 0) {
-			localRegex.lastIndex += 1;
-		}
+		// An empty match steps over a whole code point; stepping into a
+		// surrogate pair would find the same empty match again.
+		scan.lastIndex = kept
+			? from + kept.length
+			: nextCodePointOffset(text, from);
 	}
 
-	return matches;
+	return { ranges, exceeded: false };
+}
+
+/** The first atom offset at or after each increasing `from`, else `end`. */
+function atomCursor(
+	atoms: readonly number[],
+	end: number,
+): (from: number) => number {
+	let index = 0;
+	return (from) => {
+		while ((atoms[index] ?? end) < from) index += 1;
+		return atoms[index] ?? end;
+	};
+}
+
+/** The pattern's match at `from` that ends before the atom at `atom`. */
+function matchBeforeAtom(
+	beforeAtom: RegExp,
+	text: string,
+	from: number,
+	atom: number,
+): string | null {
+	beforeAtom.lastIndex = from;
+	return beforeAtom.exec(text.slice(0, atom + 1))?.[0] ?? null;
+}
+
+/** Inline content with one U+FFFC per atom, plus each atom's offset. */
+function readLogicalText(target: BlockHandle | TableCellHandle): {
+	text: string;
+	atoms: number[];
+} {
+	let text = "";
+	const atoms: number[] = [];
+	for (const { insert } of target.inlineDeltas()) {
+		if (typeof insert === "string") {
+			text += insert;
+			continue;
+		}
+		atoms.push(text.length);
+		text += INLINE_ATOM_TEXT;
+	}
+	return { text, atoms };
+}
+
+function nextCodePointOffset(text: string, offset: number): number {
+	const codePoint = text.codePointAt(offset);
+	return offset + (codePoint !== undefined && codePoint > 0xffff ? 2 : 1);
 }
 
 function collectLiteralMatches(

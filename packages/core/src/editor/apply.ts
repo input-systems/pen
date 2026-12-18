@@ -137,7 +137,10 @@ export class ApplyPipeline implements ApplyPipelineInternal {
 		this._selection = selection;
 	}
 
-	/** Called after EditorImpl construction to wire circular refs. */
+	/**
+	 * Called after EditorImpl construction to wire circular refs. A rebind
+	 * calls it with no arguments first, so its bookkeeping writes reach no host.
+	 */
 	_init(
 		onDidApply?: (event: CRDTEvent) => void,
 		resolveBeforeApplyHooks?: () => ReadonlyArray<

@@ -53,8 +53,8 @@ export function replaceRangeOps(
 		return replaceInBlock(start, end, text, insertionMarks);
 	}
 
-	const deletions = coveredBlockDeletions(
-		editor.documentState,
+	const { ops: deletions, removed } = coveredBlockDeletions(
+		editor,
 		selection,
 		range,
 	);
@@ -66,7 +66,9 @@ export function replaceRangeOps(
 	if (text)
 		ops.push(spliceInsertOp(target.block.id, offset, text, insertionMarks));
 	const caret = { blockId: target.block.id, offset: offset + text.length };
-	if (!first.editable || !last.editable)
+	// An end container kept for its unselected children keeps its unselected
+	// text, so nothing merges into the start block.
+	if (!first.editable || !last.editable || !removed.has(last.block.id))
 		return { ops: [...ops, ...deletions], caret };
 
 	const suffix = sliceInlineDeltas(last.block.inlineDeltas(), end.offset);
@@ -136,17 +138,14 @@ function replaceInBlock(
 	text: string,
 	marks?: Record<string, unknown | null>,
 ): RangeReplaceResult {
+	// Delete, then insert at the start: suggestion mode stages the insertion
+	// before the struck text, and input rules still see a pure insertion.
 	const ops: DocumentOp[] = [];
-	if (start.offset !== end.offset || text.length > 0) {
-		ops.push({
-			type: "splice-text",
-			blockId: start.blockId,
-			from: start.offset,
-			to: end.offset,
-			insert: text,
-			...(marks && { marks }),
-		});
-	}
+	if (end.offset > start.offset)
+		ops.push(
+			spliceDeleteOp(start.blockId, start.offset, end.offset - start.offset),
+		);
+	if (text) ops.push(spliceInsertOp(start.blockId, start.offset, text, marks));
 	return {
 		ops,
 		caret: { blockId: start.blockId, offset: start.offset + text.length },
@@ -173,33 +172,58 @@ function trimEndpoints({
 	return ops;
 }
 
+type CoveredBlockDeletions = {
+	ops: DocumentOp[];
+	removed: ReadonlySet<string>;
+};
+
 function coveredBlockDeletions(
-	state: DocumentState,
+	editor: Editor,
 	selection: TextSelection,
 	{ first, last, start, end }: ReplacementRange,
-): DocumentOp[] {
+): CoveredBlockDeletions {
+	const state = editor.documentState;
 	const covered = getSelectionBlockRange(state, selection);
 	const includeFirst = !first.editable && start.offset === 0;
 	const includeLast =
 		(first.editable && last.editable) ||
 		(!last.editable && end.offset === 1);
-	return rangeBlockDeletions(
+	const removed = removableBlocks(
 		state,
 		covered.slice(includeFirst ? 0 : 1, includeLast ? undefined : -1),
 	);
+	const ops = keptMiddleTextDeletions(editor, covered.slice(1, -1), removed);
+	ops.push(...blockDeletionOps(state, removed));
+	return { ops, removed };
+}
+
+/** A middle container kept for its unselected children loses its own text,
+ * which the range covers in full. */
+function keptMiddleTextDeletions(
+	editor: Editor,
+	middle: readonly string[],
+	removed: ReadonlySet<string>,
+): DocumentOp[] {
+	const ops: DocumentOp[] = [];
+	for (const blockId of middle) {
+		if (removed.has(blockId)) continue;
+		const kept = replacementBlock(editor, blockId);
+		if (kept?.editable && kept.length > 0)
+			ops.push(spliceDeleteOp(blockId, 0, kept.length));
+	}
+	return ops;
 }
 
 function isValidOffset(offset: number, length: number): boolean {
 	return Number.isInteger(offset) && offset >= 0 && offset <= length;
 }
 
-/** A children-array container owns its subtree. Delete it only if the
- * entire subtree is covered, then omit deletes already implied by its parent.
- * Children stored via parentId remain in blockOrder and need their own op. */
-function rangeBlockDeletions(
+/** A children-array container owns its subtree. Remove it only if the
+ * entire subtree is covered. */
+function removableBlocks(
 	state: DocumentState,
 	covered: readonly string[],
-): DocumentOp[] {
+): Set<string> {
 	const removed = new Set(covered);
 	for (let i = covered.length - 1; i >= 0; i--) {
 		const id = covered[i]!;
@@ -213,6 +237,15 @@ function rangeBlockDeletions(
 			removed.delete(id);
 		}
 	}
+	return removed;
+}
+
+/** Omit deletes already implied by a removed parent. Children stored via
+ * parentId remain in blockOrder and need their own op. */
+function blockDeletionOps(
+	state: DocumentState,
+	removed: ReadonlySet<string>,
+): DocumentOp[] {
 	const ops: DocumentOp[] = [];
 	for (const blockId of removed) {
 		const parent = state.parentOf(blockId);
@@ -237,8 +270,14 @@ export function applyTextReplacement(
 	if (!ops.length) return true;
 	const before = editor.lastChangeSummary;
 	editor.apply(ops, { ...options, structural });
-	if (editor.lastChangeSummary !== before && editor.getBlock(caret.blockId)) {
+	if (editor.lastChangeSummary === before) return true;
+	// With no text endpoint the caret is the range start, which the ops may
+	// have deleted. Clear the selection instead of letting the repair select
+	// text the user never selected.
+	if (replacementBlock(editor, caret.blockId)?.editable) {
 		editor.selectText(caret.blockId, caret.offset, caret.offset);
+	} else {
+		editor.setSelection(null);
 	}
 	return true;
 }

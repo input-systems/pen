@@ -1,6 +1,9 @@
 import { isCollapsed } from "@input/pen-core";
 import type { Editor } from "@input/pen-types";
-import { readAllSuggestions } from "../suggestions/persistent";
+import {
+	readAllSuggestions,
+	readSuggestionsFromBlock,
+} from "../suggestions/persistent";
 import type {
 	AIRequestedOperation,
 	AISessionTarget,
@@ -68,19 +71,18 @@ function resolveStagedBlockRewriteTarget(
 	};
 }
 
-export function resolvePendingInlineSelectionTarget(
-	editor: Editor,
+type StagedTextSpan = {
+	blockId: string;
+	from: number;
+	to: number;
+	deletedLength: number;
+	insertedLength: number;
+};
+
+/** The block a single-block selection rewrite targets. */
+function singleBlockRewriteBlockId(
 	operation: AIRequestedOperation | undefined,
-	suggestionIds: readonly string[],
-): Extract<AISessionTarget, { kind: "selection" }> | null {
-	const stagedBlockRewrite = resolveStagedBlockRewriteTarget(
-		editor,
-		operation,
-		suggestionIds,
-	);
-	if (stagedBlockRewrite) {
-		return stagedBlockRewrite;
-	}
+): string | null {
 	if (
 		operation?.kind !== "rewrite-selection" ||
 		operation.target.kind !== "selection" ||
@@ -88,45 +90,83 @@ export function resolvePendingInlineSelectionTarget(
 	) {
 		return null;
 	}
-	const textSuggestions = readAllSuggestions(editor).filter(
-		(suggestion): suggestion is PersistentTextSuggestion =>
+	return operation.target.anchor.blockId;
+}
+
+/**
+ * Where a single-block selection rewrite's staged text lives now: from its
+ * first suggestion to the end of its last. The request-time selection is no
+ * re-anchoring source, because the rewrite lands on its tracked range and a
+ * concurrent edit at or before the start moves that range (AN2, I13).
+ */
+function resolveStagedTextSpan(
+	editor: Editor,
+	operation: AIRequestedOperation | undefined,
+	suggestionIds: readonly string[],
+): StagedTextSpan | null {
+	const blockId = singleBlockRewriteBlockId(operation);
+	if (!blockId) {
+		return null;
+	}
+	const span: StagedTextSpan = {
+		blockId,
+		from: Number.POSITIVE_INFINITY,
+		to: Number.NEGATIVE_INFINITY,
+		deletedLength: 0,
+		insertedLength: 0,
+	};
+	for (const suggestion of readSuggestionsFromBlock(editor, blockId)) {
+		if (
 			suggestion.kind === "text" &&
-			(suggestion.action === "insert" ||
-				suggestion.action === "delete") &&
-			suggestionIds.includes(suggestion.id),
-	);
-	if (textSuggestions.length === 0) {
-		return null;
+			!suggestion.cell &&
+			suggestionIds.includes(suggestion.id)
+		) {
+			addToSpan(span, suggestion);
+		}
 	}
-	const blockId = operation.target.anchor.blockId;
-	const startOffset = Math.min(
-		operation.target.anchor.offset,
-		operation.target.focus.offset,
-	);
-	const previewSpanLength = textSuggestions.reduce(
-		(totalLength, suggestion) => totalLength + suggestion.length,
-		0,
-	);
-	const endOffset = startOffset + previewSpanLength;
-	if (endOffset <= startOffset) {
-		return null;
+	return span.to > span.from ? span : null;
+}
+
+function addToSpan(
+	span: StagedTextSpan,
+	suggestion: PersistentTextSuggestion,
+): void {
+	span.from = Math.min(span.from, suggestion.offset);
+	span.to = Math.max(span.to, suggestion.offset + suggestion.length);
+	if (suggestion.action === "delete") {
+		span.deletedLength += suggestion.length;
+	} else {
+		span.insertedLength += suggestion.length;
 	}
+}
+
+function singleBlockSelectionTarget(
+	editor: Editor,
+	blockId: string,
+	from: number,
+	to: number,
+): Extract<AISessionTarget, { kind: "selection" }> {
 	return {
 		kind: "selection",
 		blockId,
 		selection: recreateTextSelection(editor, {
-			anchor: { blockId, offset: startOffset },
-			focus: { blockId, offset: endOffset },
+			anchor: { blockId, offset: from },
+			focus: { blockId, offset: to },
 			blockRange: [blockId],
 			isMultiBlock: false,
 		}),
 	};
 }
 
-export function resolveAcceptedInlineSelectionTarget(
+/**
+ * A turn's target from what it staged: a block rewrite's blocks, or the
+ * span of its text suggestions ending where `spanEnd` says.
+ */
+function resolveStagedTurnTarget(
 	editor: Editor,
 	operation: AIRequestedOperation | undefined,
 	suggestionIds: readonly string[],
+	spanEnd: (span: StagedTextSpan) => number | null,
 ): Extract<AISessionTarget, { kind: "selection" }> | null {
 	const stagedBlockRewrite = resolveStagedBlockRewriteTarget(
 		editor,
@@ -136,43 +176,37 @@ export function resolveAcceptedInlineSelectionTarget(
 	if (stagedBlockRewrite) {
 		return stagedBlockRewrite;
 	}
-	if (
-		operation?.kind !== "rewrite-selection" ||
-		operation.target.kind !== "selection" ||
-		operation.target.anchor.blockId !== operation.target.focus.blockId
-	) {
-		return null;
-	}
-	const insertSuggestions = readAllSuggestions(editor).filter(
-		(suggestion): suggestion is PersistentTextSuggestion =>
-			suggestion.kind === "text" &&
-			suggestion.action === "insert" &&
-			suggestionIds.includes(suggestion.id),
+	const span = resolveStagedTextSpan(editor, operation, suggestionIds);
+	const end = span ? spanEnd(span) : null;
+	return span && end !== null
+		? singleBlockSelectionTarget(editor, span.blockId, span.from, end)
+		: null;
+}
+
+export function resolvePendingInlineSelectionTarget(
+	editor: Editor,
+	operation: AIRequestedOperation | undefined,
+	suggestionIds: readonly string[],
+): Extract<AISessionTarget, { kind: "selection" }> | null {
+	return resolveStagedTurnTarget(
+		editor,
+		operation,
+		suggestionIds,
+		(span) => span.to,
 	);
-	if (insertSuggestions.length === 0) {
-		return null;
-	}
-	const blockId = operation.target.anchor.blockId;
-	const startOffset = Math.min(
-		operation.target.anchor.offset,
-		operation.target.focus.offset,
+}
+
+/**
+ * Resolved before the accept it describes: accepting removes the turn's
+ * staged deletions, all of which lie inside the span, so the inserted text
+ * closes up behind the span's start.
+ */
+export function resolveAcceptedInlineSelectionTarget(
+	editor: Editor,
+	operation: AIRequestedOperation | undefined,
+	suggestionIds: readonly string[],
+): Extract<AISessionTarget, { kind: "selection" }> | null {
+	return resolveStagedTurnTarget(editor, operation, suggestionIds, (span) =>
+		span.insertedLength > 0 ? span.to - span.deletedLength : null,
 	);
-	const insertedLength = insertSuggestions.reduce(
-		(totalLength, suggestion) => totalLength + suggestion.length,
-		0,
-	);
-	const endOffset = startOffset + insertedLength;
-	if (endOffset <= startOffset) {
-		return null;
-	}
-	return {
-		kind: "selection",
-		blockId,
-		selection: recreateTextSelection(editor, {
-			anchor: { blockId, offset: startOffset },
-			focus: { blockId, offset: endOffset },
-			blockRange: [blockId],
-			isMultiBlock: false,
-		}),
-	};
 }

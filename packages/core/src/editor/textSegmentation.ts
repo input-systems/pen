@@ -235,10 +235,11 @@ export function wordRangeAt(
  * Turkish ı/I and ς/σ.
  */
 export function foldAndNormalize(text: string, locale: string): string {
-	return text
-		.toLocaleLowerCase(locale)
-		.replaceAll("\u03C2", "\u03C3")
-		.normalize("NFC");
+	return lowerCaseFold(text, locale).normalize("NFC");
+}
+
+function lowerCaseFold(text: string, locale: string): string {
+	return text.toLocaleLowerCase(locale).replaceAll("\u03C2", "\u03C3");
 }
 
 /**
@@ -255,12 +256,14 @@ export function* findLiteralTextRanges(
 	const needle = caseSensitive ? query : foldAndNormalize(query, locale);
 	if (!needle) return;
 
-	const haystack = caseSensitive ? text : foldAndNormalize(text, locale);
+	const folded = caseSensitive ? text : foldAndNormalize(text, locale);
+	if (!folded.includes(needle)) return;
+	// The offsets index the per-grapheme folds, which differ from the whole
+	// fold wherever NFC joins two graphemes, so matches are found in those.
+	const map = caseSensitive ? null : foldedOffsets(text, folded, locale);
+	const haystack = map?.haystack ?? folded;
+	const offsets = map?.offsets ?? null;
 	let index = haystack.indexOf(needle);
-	if (index < 0) return;
-	const offsets = caseSensitive
-		? null
-		: foldedOffsets(text, haystack, locale);
 	while (index >= 0) {
 		const end = index + needle.length;
 		const range = originalRange(offsets, index, end);
@@ -279,31 +282,40 @@ function originalRange(offsets: number[] | null, start: number, end: number) {
 	return { from, to };
 }
 
-// A contraction and an expansion can cancel out, as in "e\u0301İ" → "éi\u0307".
-// Most text needs no map. Segment once when normalized boundaries can differ.
+// Without Intl.Segmenter, keep together what NFC joins: combining marks with
+// their base, and conjoining Hangul jamo with their syllable.
+const FALLBACK_GRAPHEMES =
+	/(?:[\u1100-\u1112][\u1161-\u1175]|[\uAC00-\uD7A3])[\u11A8-\u11C2]?\p{M}*|\P{M}\p{M}*|\p{M}+/gu;
+
+// A contraction and an expansion can cancel out, as in "e\u0301İ" → "éi\u0307",
+// or "J\u030CİX" → "ǰi\u0307x" where only the lowercase composes. Most text
+// needs no map: lowercasing kept its length and left NFC nothing to change.
+// Otherwise segment once and fold each grapheme on its own.
 function foldedOffsets(
 	text: string,
 	folded: string,
 	locale: string,
-): number[] | null {
+): { haystack: string; offsets: number[] } | null {
 	if (
 		text === folded ||
-		(text.length === folded.length && text.normalize("NFC") === text)
+		(text.length === folded.length &&
+			lowerCaseFold(text, locale) === folded)
 	) {
 		return null;
 	}
 	const offsets: number[] = [0];
-	let cursor = 0;
+	let haystack = "";
 	const segments = resolveSegmenter(locale, "grapheme")?.segment(text);
-	// Keep combining marks with their base on hosts without Intl.Segmenter.
-	for (const part of segments ?? text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+	for (const part of segments ?? text.matchAll(FALLBACK_GRAPHEMES)) {
 		const segment = "segment" in part ? part.segment : part[0];
-		const size = foldAndNormalize(segment, locale).length;
-		if (size === segment.length) {
-			for (let i = 1; i < size; i++) offsets[cursor + i] = part.index + i;
+		const piece = foldAndNormalize(segment, locale);
+		if (piece.length === segment.length) {
+			for (let i = 1; i < piece.length; i++) {
+				offsets[haystack.length + i] = part.index + i;
+			}
 		}
-		cursor += size;
-		offsets[cursor] = part.index + segment.length;
+		haystack += piece;
+		offsets[haystack.length] = part.index + segment.length;
 	}
-	return offsets;
+	return { haystack, offsets };
 }

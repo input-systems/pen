@@ -260,10 +260,14 @@ describe("RS3: a turn that applies nothing does not report success", () => {
 		release.resolve();
 		const generation = await generationPromise;
 
-		// The turn produced text, staged nothing, and wrote nothing.
+		// The turn produced text, staged nothing, and wrote nothing, and its
+		// receipt says the target went away rather than reading as a noop.
 		expect(generation.text.trim().length).toBeGreaterThan(0);
 		expect(controller.getSuggestions()).toEqual([]);
-		expect(generation.mutationReceipt?.status).toBe("noop");
+		expect(generation.mutationReceipt?.status).toBe("invalid");
+		expect(generation.mutationReceipt?.issues).toEqual([
+			"The target block was removed before the generation was ready.",
+		]);
 		expect(editor.documentState.blockOrder.length).toBe(1);
 
 		// RS3's floor: the host is not told this succeeded. That is the part of

@@ -18,7 +18,7 @@ import {
 import type { GenerationExecutionState } from "./generationExecutionState";
 import type { GenerationStreamingSink } from "./streamingSink";
 import {
-	calledEditTool,
+	attemptedEdit,
 	editToolAccountedForEdit,
 	EDIT_NOT_APPLIED_REASON,
 	isUnappliedEdit,
@@ -173,7 +173,12 @@ export function finalizeGenerationExecution(
 	const unappliedEdit =
 		result.status === "complete" &&
 		isUnappliedEdit({
-			editAttempted: calledEditTool(result.steps),
+			editAttempted: attemptedEdit({
+				editsArriveAsToolCalls: route.editsArriveAsToolCalls,
+				steps: result.steps,
+				replyText: state.currentText,
+				receiptStatus: state.currentMutationReceipt?.status,
+			}),
 			editAccountedFor: editToolAccountedForEdit(result.steps),
 			receiptStatus: state.currentMutationReceipt?.status,
 			suggestionCount: suggestionIds.length,

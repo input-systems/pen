@@ -12,6 +12,8 @@ import {
 	splitBlock,
 	toggleMark,
 } from "..";
+import { createTextSelection } from "../../selection/helpers";
+import { replaceRangeOps } from "../rangeReplace";
 import {
 	caretOf,
 	createCommandEditor,
@@ -432,6 +434,29 @@ describe("text commands", () => {
 		expect(registry.dispatch(insertText, { text: "i" })).toBe(true);
 		expect(editor.getBlock("a")?.textContent()).toBe("hio");
 		expect(caretOf(editor)).toEqual({ blockId: "a", offset: 2 });
+		editor.destroy();
+	});
+
+	it("D6: a same-block replacement deletes, then inserts at the range start", () => {
+		const editor = createCommandEditor([
+			{ id: "a", type: "paragraph", text: "hello" },
+		]);
+		const selection = createTextSelection({
+			anchor: { blockId: "a", offset: 4 },
+			focus: { blockId: "a", offset: 1 },
+		});
+
+		expect(replaceRangeOps(editor, selection, "i", {})?.ops).toEqual([
+			{ type: "splice-text", blockId: "a", from: 1, to: 4, insert: "" },
+			{
+				type: "splice-text",
+				blockId: "a",
+				from: 1,
+				to: 1,
+				insert: "i",
+				marks: {},
+			},
+		]);
 		editor.destroy();
 	});
 

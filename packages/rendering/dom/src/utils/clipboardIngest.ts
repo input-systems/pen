@@ -224,7 +224,7 @@ function admitBlock(
 		next.content = block.content;
 	}
 	if (Array.isArray(block.deltas)) {
-		next.deltas = admitDeltas(block.deltas);
+		next.deltas = admitDeltas(block.deltas, editor, counts);
 	}
 	if (children.length > 0) {
 		next.children = children;
@@ -263,18 +263,45 @@ function admitProps(
 	return { props: copyOwn(validated), unknownCount };
 }
 
+/**
+ * Drops inline nodes the target schema does not register (IOP6), as JSON
+ * import does. Apply would skip such a node, but the attributes restored on
+ * it (IOP7) would still format the character after it.
+ */
 function admitDeltas(
 	deltas: NonNullable<PenBlock["deltas"]>,
+	editor: Editor,
+	counts: Map<ClipboardIngestDropReason, number>,
 ): NonNullable<PenBlock["deltas"]> {
-	return deltas.map((delta) => {
+	const admitted: NonNullable<PenBlock["deltas"]>[number][] = [];
+	for (const delta of deltas) {
+		if (
+			typeof delta.insert !== "string" &&
+			!isRegisteredInlineNode(editor, delta.insert)
+		) {
+			addDrop(counts, "invalid-props");
+			continue;
+		}
 		const next: NonNullable<PenBlock["deltas"]>[number] = {
 			insert: delta.insert,
 		};
 		if (delta.attributes) {
 			next.attributes = copyOwn(delta.attributes);
 		}
-		return next;
-	});
+		admitted.push(next);
+	}
+	return admitted;
+}
+
+function isRegisteredInlineNode(editor: Editor, insert: unknown): boolean {
+	if (typeof insert !== "object" || insert === null) {
+		return false;
+	}
+	const { type } = insert as { type?: unknown };
+	return (
+		typeof type === "string" &&
+		editor.schema.resolveInline(type)?.kind === "node"
+	);
 }
 
 function clipboardTextLength(block: PenBlock): number {

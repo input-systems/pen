@@ -22,7 +22,7 @@ Add optional runtime behavior on top of the editor core without changing the can
 
 ## Data Flow / Runtime Model
 
-`richTextShortcutsExtension()` publishes bindings on `keymapFacet` (`pen.keymap`). Installed command handlers get first refusal (D2). The default mark commands format noncollapsed selections through core’s logical ranges (N1). The field editor retains pending typing marks for a collapsed caret. `defaultPreset()` includes these bindings.
+`richTextShortcutsExtension()` publishes bindings on `keymapFacet` (`pen.keymap`). The bindings dispatch `pen.toggleMark` before any check of their own, so installed command handlers get first refusal (D2), in a table cell too; a collapsed caret every handler misses arms a pending mark. `toggleInlineMark` and `setInlineMark` format directly and never dispatch, so a command handler, a `pen.toggleMark` override included, can call them (D3); in a capability probe they report without arming a pending mark (D4). The default mark commands format noncollapsed selections through core’s logical ranges (N1). The field editor retains pending typing marks for a collapsed caret. `defaultPreset()` includes these bindings.
 
 ## Integration Notes
 

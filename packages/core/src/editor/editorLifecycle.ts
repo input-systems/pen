@@ -199,10 +199,15 @@ export async function rebindActiveScope(
 	self._refreshCoreSlots();
 
 	// Same construction rule as the EditorImpl constructor: binding a scope is
-	// bookkeeping, so neither write may reach hosts as a commit, and both land
-	// before the pipeline's dispatch callback and the observer are wired.
+	// bookkeeping, so neither write may reach hosts as a commit (OB6), and both
+	// land while the pipeline's callbacks and the observer are unwired, which
+	// also gives them construction's apply hooks. The observer went with the
+	// previous scope; clearing the callbacks an earlier bind wired keeps a
+	// migration from dispatching a commit against the previous document's
+	// indexes (R3).
 	// Migrations run before the profile write: persisting refreshes the format
 	// stamp, which would hide a stamp-2 document from the migration check.
+	self._pipeline._init();
 	runPendingEmptyBlockMigrations(self as unknown as Editor);
 	persistEditorDocumentProfile(self);
 	self._documentState.updateDocument(

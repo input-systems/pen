@@ -375,8 +375,15 @@ export abstract class AIControllerSessionState {
 				(operation.target.blockIds?.length ?? 0) > 0
 					? [...(operation.target.blockIds ?? [])]
 					: undefined;
-			const replacePreviousGeneratedBlocks =
-				shouldReplacePreviousGeneratedBlocks(session, prompt);
+			// The previous turn's ids include the blocks it deleted. Replace
+			// only what is still in the document; a block removed while this
+			// turn runs still invalidates the replacement.
+			const previousGeneratedBlockIds =
+				shouldReplacePreviousGeneratedBlocks(session, prompt)
+					? resolvePreviousGeneratedBlockIds(session).filter(
+							(blockId) => this._editor.getBlock(blockId) != null,
+						)
+					: [];
 			return this._runDocumentGeneration(
 				prompt,
 				options?.blockId ??
@@ -391,8 +398,8 @@ export abstract class AIControllerSessionState {
 					operation,
 					replaceBlockIds:
 						targetBlockIds ??
-						(replacePreviousGeneratedBlocks
-							? resolvePreviousGeneratedBlockIds(session)
+						(previousGeneratedBlockIds.length > 0
+							? previousGeneratedBlockIds
 							: undefined),
 				},
 			);

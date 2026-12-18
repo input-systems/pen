@@ -3,7 +3,7 @@ import type { Anchor, Point, DocumentRange, Editor } from "@input/pen-types";
 import type { AIContentFormat, AIMutationMode } from "../runtime/contracts";
 import { resolveCommonSelectionMarks, type GenerationTarget } from "../helpers";
 import { buildMutationReceipt } from "../runtime/mutationReceipt";
-import type { AISurface } from "../types";
+import type { AIMutationReceipt, AISurface } from "../types";
 import type { AIControllerImpl } from "./aiController";
 import type { GenerationExecutionState } from "./generationExecutionState";
 import {
@@ -12,6 +12,9 @@ import {
 	markdownReviewPreviewInput,
 	selectionReviewPreviewInput,
 } from "./streamingPreviewInput";
+
+const SELECTION_CHANGED_BEFORE_REWRITE =
+	"The selected content changed before the rewrite started.";
 
 /**
  * Where a generation's arriving text goes, and what close does with it.
@@ -102,6 +105,26 @@ export function resolveGenerationStreamingSink(input: {
 	return { kind: "none" };
 }
 
+/**
+ * RS3: on a text lane the reply is the edit, so a `none` sink there means the
+ * selection could not be tracked. The run stops with this invalid receipt
+ * before the model is called, rather than dropping its reply as a noop.
+ */
+export function lostRewriteTargetReceipt(
+	state: Pick<GenerationExecutionState, "route" | "streamingSink">,
+): AIMutationReceipt | null {
+	if (
+		state.route.editsArriveAsToolCalls ||
+		state.streamingSink.kind !== "none"
+	) {
+		return null;
+	}
+	return buildMutationReceipt({
+		status: "invalid",
+		issues: [SELECTION_CHANGED_BEFORE_REWRITE],
+	});
+}
+
 export function applyGenerationStreamingDelta(
 	controller: AIControllerImpl,
 	state: GenerationExecutionState,
@@ -186,9 +209,7 @@ function applySuggestionSplice(
 		) {
 			state.currentMutationReceipt = buildMutationReceipt({
 				status: "invalid",
-				issues: [
-					"The selected content changed before the rewrite started.",
-				],
+				issues: [SELECTION_CHANGED_BEFORE_REWRITE],
 			});
 			return;
 		}

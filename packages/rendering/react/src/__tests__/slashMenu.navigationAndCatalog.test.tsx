@@ -144,6 +144,90 @@ describe("@input/pen-react slash menu: navigation and catalog copy", () => {
 		editor.destroy();
 	});
 
+	it.each(["block", "null"] as const)(
+		"AX3: a confirm declined for a %s selection closes a controlled menu so it stops capturing keys",
+		async (selectionKind) => {
+			const editor = createSlashMenuEditor();
+			const blockId = editor.firstBlock()!.id;
+			editor.apply([
+				{ type: "splice-text", blockId, from: 0, to: 0, insert: "Hello" },
+			]);
+			const onOpenChange = vi.fn();
+			const menu: { current?: ReturnType<typeof useSlashMenu> } = {};
+
+			function Harness() {
+				const slashMenu = useSlashMenu(editor);
+				const [open, setOpen] = React.useState(true);
+				menu.current = slashMenu;
+				const handleOpenChange = (next: boolean) => {
+					onOpenChange(next);
+					setOpen(next);
+				};
+				return (
+					<Pen.Editor.Root editor={editor}>
+						<Pen.Editor.Content />
+						<Pen.SlashMenu.Root
+							controller={slashMenu}
+							editor={editor}
+							open={open}
+							onOpenChange={handleOpenChange}
+						>
+							<Pen.SlashMenu.Input />
+							<Pen.SlashMenu.List />
+						</Pen.SlashMenu.Root>
+					</Pen.Editor.Root>
+				);
+			}
+
+			const container = document.createElement("div");
+			const outside = document.createElement("button");
+			document.body.append(container, outside);
+			const root = createRoot(container);
+			await act(async () => {
+				root.render(<Harness />);
+			});
+			await act(async () => {
+				editor.setSelection(
+					selectionKind === "block"
+						? { type: "block", blockIds: [blockId] }
+						: null,
+				);
+			});
+			// The host-driven Input flow: a query without a document trigger.
+			await act(async () => {
+				menu.current!.setQuery("head");
+			});
+			expect(menu.current!.items.length).toBeGreaterThan(0);
+
+			await act(async () => {
+				dispatchKey("Enter", outside);
+			});
+
+			expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+			expect(
+				container
+					.querySelector("[data-pen-slash-menu]")
+					?.hasAttribute("data-open"),
+			).toBe(false);
+			const reachedOutside = vi.fn();
+			outside.addEventListener("keydown", reachedOutside);
+			await act(async () => {
+				dispatchKey("Tab", outside);
+			});
+			expect(reachedOutside).toHaveBeenCalledTimes(1);
+			expect(editor.firstBlock()?.inlineDeltas()).toEqual([
+				{ insert: "Hello" },
+			]);
+
+			await act(async () => {
+				root.unmount();
+			});
+			container.remove();
+			outside.remove();
+			editor.destroy();
+		},
+	);
+
 	it("N6 only confirms a live trigger at the logical start of a block", async () => {
 		const editor = createSlashMenuEditor();
 		const blockId = editor.firstBlock()!.id;

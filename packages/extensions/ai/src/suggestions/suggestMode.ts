@@ -138,6 +138,7 @@ export function transformOpsForSuggestModeWithMetadata(
 		};
 
 		if (intent === "pen.splitBlock" && op.type === "insert-block") {
+			insertedBlockIds.add(op.blockId);
 			const suggestionOptions = nextSuggestionOptions();
 			pushBlockSuggestion(
 				"split-block",
@@ -360,6 +361,12 @@ export function transformOpsForSuggestModeWithMetadata(
 			}
 
 			case "format-text": {
+				// A block this apply creates is rejected whole, so formatting
+				// inside it applies as it is.
+				if (insertedBlockIds.has(op.blockId)) {
+					pushIntercepted(op);
+					break;
+				}
 				// A moved atom's attributes belong to the insertion proposal.
 				const previous = ops[index - 1];
 				const formatsInsertedAtom =
@@ -372,8 +379,13 @@ export function transformOpsForSuggestModeWithMetadata(
 					previous.from === previous.to &&
 					previous.from === op.from &&
 					op.to === op.from + 1;
-				if (insertedBlockIds.has(op.blockId) || formatsInsertedAtom) {
-					pushIntercepted(op);
+				if (formatsInsertedAtom) {
+					// The splice marked the atom as inserted. A pending
+					// suggestion it carried stays on the original and must
+					// not replace that mark, or rejecting the move leaves the
+					// atom in both blocks.
+					const { suggestion: _carried, ...marks } = op.marks;
+					pushIntercepted({ ...op, marks });
 					break;
 				}
 				const previousState: BlockSuggestionMeta["previousState"] = {

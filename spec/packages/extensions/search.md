@@ -49,7 +49,7 @@ flowchart TD
 
 Important rules:
 
-- Search state is derived from the current editor document and options. Block and cell matches use `getInlineTextRuns()` (N1). A match can span formatting changes and stops at an inline atom. Highlights, navigation and replacement share the resulting logical offsets.
+- Search state is derived from the current editor document and options. Literal block and cell matches use `getInlineTextRuns()` (N1). A regex sees the block's or cell's logical text with one U+FFFC per inline atom: `^` and `$` match only at its edges, and lookarounds and `\b` see an atom as a non-word character. A match can span formatting changes and never includes an inline atom; when a regex's preferred match would run into an atom, the pattern is retried at the same start and must end before it. Highlights, navigation and replacement share the resulting logical offsets.
 - Literal matching uses `findLiteralTextRanges()` with the editor locale. Case-insensitive matching returns ranges in the original text even when folding changes the length. Case-sensitive search skips folding. Replacements use disjoint matches.
 - The extension declares `Mod-f` / `Mod-g` (and siblings) on `keymapFacet`, which is the only binding channel.
 - With an active query, a commit rescans only its affected blocks and rebuilds the match list in document order; a query or option change scans the document once. The search decoration source is scoped: it is recomputed only for the blocks whose matches or active match changed (SCALE2).

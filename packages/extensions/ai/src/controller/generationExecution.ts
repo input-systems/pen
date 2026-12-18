@@ -23,6 +23,7 @@ import { trackRewriteRange, type RewriteRange } from "./rewriteRange";
 import { runGenerationLoop } from "./generationExecutionLoop";
 import {
 	createSuggestionSpliceHead,
+	lostRewriteTargetReceipt,
 	resolveGenerationStreamingSink,
 } from "./streamingSink";
 import type {
@@ -142,10 +143,16 @@ async function runGeneration(
 			shouldTrimLeadingBlankBlockGenerationText(
 				controller._editor.getBlock(blockId),
 			),
-		currentMutationReceipt: null,
+		currentMutationReceipt: lostRewriteTargetReceipt({
+			route: plan.route,
+			streamingSink: stream.streamingSink,
+		}),
 	};
 	try {
-		const result = await runGenerationLoop(controller, state);
+		// A lost rewrite target settles invalid without calling the model.
+		const result: GenerationState = state.currentMutationReceipt
+			? { ...state.seedGeneration, status: "complete" }
+			: await runGenerationLoop(controller, state);
 		return finalizeGenerationExecution(controller, state, result);
 	} catch (error) {
 		return handleGenerationExecutionError(controller, state, error);

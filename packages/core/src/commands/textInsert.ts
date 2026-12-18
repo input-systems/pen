@@ -26,10 +26,17 @@ export function handleInsertLineBreak(editor: Editor): CommandResult | false {
 	return handleInsertText(editor, { text: "\n" });
 }
 
-export function handleToggleMark(
+/**
+ * Formats the current text selection with `param.mark`: the logic behind
+ * `pen.toggleMark`, without the command registry, so a command handler can
+ * call it (D3). A `value` of `undefined` toggles, removing the mark only when
+ * every selected character carries it. Returns false when the selection is
+ * collapsed or nothing in it can carry the mark.
+ */
+export function toggleSelectionMark(
 	editor: Editor,
 	param: ToggleMarkParam,
-): CommandResult | false {
+): boolean {
 	const selection = editor.selection;
 	if (!selection || selection.type !== "text") {
 		return false;
