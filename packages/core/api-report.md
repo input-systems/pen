@@ -162,6 +162,7 @@
 - supportsInlineInputRules
 - supportsInlineMarks
 - textStreamExtension
+- toggleSelectionMark
 - toPseudoLocaleText
 - usesInlineTextSelection
 - wordRangeAt
