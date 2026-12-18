@@ -1,5 +1,12 @@
 # @input/pen-assets
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [[`89a7e79`](https://github.com/input-systems/pen/commit/89a7e797af8cf99c3f6546a58bfb9bde198461f0)]:
+  - @input/pen-types@0.7.0
+
 ## 0.6.3
 
 ### Patch Changes
