@@ -58,6 +58,8 @@ One ready editor per document. Remount on document changes with `<Note key={note
 
 By default the editor scrolls inside the height you give it. Set `scrollEnabled={false}` to let the whole page scroll together. Pen grows with the text and reveals the caret in the parent scroll view. The host handles keyboard insets. Use `minHeight` to leave room to tap an empty editor.
 
+To switch back, set `scrollEnabled` to `true` or omit it. The same editor uses the height from your layout again.
+
 ```tsx
 import { PenEditor } from "@input/pen-native/react-native";
 import type { Editor } from "@input/pen-types";

@@ -91,36 +91,45 @@ func embeddedEditorHeight() throws {
     view.apply(state("Short", revision: 3))
     view.layoutIfNeeded()
     #expect(height == short)
+    height = nil
     view.isScrollEnabled = true
     view.layoutIfNeeded()
     #expect(height == nil)
+    view.isScrollEnabled = false
+    view.layoutIfNeeded()
+    #expect(height == short)
 }
 
-@MainActor @Test("API6: local input and viewport changes reveal the caret, remote reflow leaves the reader in place")
-func embeddedEditorScrolling() throws {
-    final class Viewport: UIScrollView {
-        var simulatesDrag = false
-        override var isDragging: Bool { simulatesDrag }
-    }
+private final class Viewport: UIScrollView {
+    var simulatesDrag = false
+    override var isDragging: Bool { simulatesDrag }
+    var measuredHeight: CGFloat?
+}
 
+@MainActor private func focusedEditor(_ text: String) throws -> (UIWindow, Viewport, PenTextView) {
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let viewport = Viewport(frame: window.bounds)
     viewport.contentInsetAdjustmentBehavior = .never
     let view = PenTextView(frame: CGRect(x: 0, y: 200, width: 320, height: 96), textContainer: nil)
     window.addSubview(viewport)
     viewport.addSubview(view)
-    var height: CGFloat?
-    view.onContentHeightChange = { height = $0 }
+    view.onContentHeightChange = { [weak viewport] in viewport?.measuredHeight = $0 }
     view.isScrollEnabled = false
-    let text = String(repeating: "line\n", count: 19)
     view.apply(state(text, selection: NSRange(location: text.utf16.count, length: 0)))
     window.makeKeyAndVisible()
-    defer { window.isHidden = true }
     view.layoutIfNeeded()
-    view.frame.size.height = try #require(height)
+    view.frame.size.height = try #require(viewport.measuredHeight)
     viewport.contentSize = CGSize(width: 320, height: view.frame.maxY)
     try #require(view.becomeFirstResponder())
     view.layoutIfNeeded()
+    return (window, viewport, view)
+}
+
+@MainActor @Test("API6: local input and viewport changes reveal the caret, remote reflow leaves the reader in place")
+func embeddedEditorScrolling() throws {
+    let text = String(repeating: "line\n", count: 19)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
     #expect(viewport.contentOffset.y > 0)
     viewport.contentOffset = .zero
     let updated = "new\n" + text
@@ -129,7 +138,7 @@ func embeddedEditorScrolling() throws {
     #expect(viewport.contentOffset == .zero)
     view.insertText("\n")
     view.layoutIfNeeded()
-    view.frame.size.height = try #require(height)
+    view.frame.size.height = try #require(viewport.measuredHeight)
     viewport.contentSize.height = view.frame.maxY
     view.layoutIfNeeded()
     let end = try #require(view.selectedTextRange).end
@@ -162,6 +171,61 @@ func embeddedEditorScrolling() throws {
     view.selectedRange = NSRange(location: updated.utf16.count - 5, length: 0)
     view.layoutIfNeeded()
     #expect(viewport.contentOffset.y > 0)
+}
+
+@MainActor @Test("API6: a delayed resize cannot reveal the caret after another reflow")
+func embeddedEditorDelayedResize() throws {
+    let text = String(repeating: "line\n", count: 35)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    let delayedHeight = try #require(viewport.measuredHeight)
+    try #require(delayedHeight > view.bounds.height)
+
+    viewport.contentOffset = .zero
+    let remote = "remote\n" + text + "\n"
+    view.apply(state(remote, revision: 2, ack: view.flush(), selection: NSRange(location: remote.utf16.count, length: 0)))
+    view.frame.size.height = delayedHeight
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    let newHeight = try #require(viewport.measuredHeight)
+    try #require(newHeight > delayedHeight)
+    #expect(viewport.contentOffset == .zero)
+
+    view.frame.size.height = newHeight
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+}
+
+@MainActor @Test("API6: native undo and redo reveal the restored selection only after acknowledgment")
+func embeddedEditorHistory() throws {
+    let text = String(repeating: "line\n", count: 90)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
+    let history = try #require(view.undoManager)
+    view.insertText("a")
+    view.apply(state(text + "a", revision: 2, ack: view.flush(), selection: view.selectedRange))
+
+    func check(_ action: () -> Void, restores restored: String, revision: Int) throws {
+        view.selectedRange = NSRange()
+        view.layoutIfNeeded()
+        viewport.contentOffset = .zero
+        action()
+        view.layoutIfNeeded()
+        #expect(viewport.contentOffset == .zero)
+
+        let selection = NSRange(location: restored.utf16.count, length: 0)
+        view.apply(state(restored, revision: revision, ack: view.flush(), selection: selection))
+        view.layoutIfNeeded()
+        #expect(view.selectedRange == selection)
+        let end = try #require(view.selectedTextRange).end
+        #expect(viewport.bounds.contains(view.convert(view.caretRect(for: end), to: viewport)))
+    }
+
+    try check(history.undo, restores: text, revision: 3)
+    try check(history.redo, restores: text + "a", revision: 4)
 }
 
 @MainActor @Test func inputsMatchTheSurfaceEvents() throws {

@@ -5,7 +5,7 @@ public final class PenEditorModule: Module {
         Name("PenEditor")
 
         View(PenEditorView.self) {
-            Events("onPenInput", "onPenFocus", "onPenBlur", "onRendered")
+            Events("onPenInput", "onPenFocus", "onPenBlur", "onRendered", "onContentHeightChange")
 
             Prop("snapshot") { (view: PenEditorView, snapshot: String) in
                 view.editor.apply(json: snapshot)
@@ -44,6 +44,7 @@ final class PenEditorView: ExpoView {
     let onPenFocus = EventDispatcher()
     let onPenBlur = EventDispatcher()
     let onRendered = EventDispatcher()
+    let onContentHeightChange = EventDispatcher()
 
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
@@ -51,7 +52,7 @@ final class PenEditorView: ExpoView {
         editor.onFocus = { [weak self] in self?.onPenFocus() }
         editor.onBlur = { [weak self] in self?.onPenBlur() }
         editor.onContentHeightChange = { [weak self] height in
-            self?.setStyleSize(nil, height: height.map { NSNumber(value: $0) })
+            self?.onContentHeightChange(["height": height])
         }
         editor.onRendered = { [weak self] revision in self?.onRendered(["revision": revision]) }
         addSubview(editor)

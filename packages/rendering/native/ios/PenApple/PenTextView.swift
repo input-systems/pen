@@ -10,16 +10,17 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     public var onFocus: (() -> Void)?
     public var onBlur: (() -> Void)?
 
-    // nil returns sizing to the host when internal scrolling resumes.
-    var onContentHeightChange: ((CGFloat?) -> Void)?
+    var onContentHeightChange: ((CGFloat) -> Void)?
+    private enum CaretReveal { case requested, afterResize }
+    private var caretReveal: CaretReveal?
     private var measuredHeight: CGFloat?
     private weak var viewport: UIScrollView?
     private var viewportObservation: NSKeyValueObservation?
-    private var revealCaretAtHeight: CGFloat?
 
     public override var isScrollEnabled: Bool {
         didSet {
             guard oldValue != isScrollEnabled else { return }
+            measuredHeight = nil
             updateViewport()
             setNeedsLayout()
         }
@@ -143,7 +144,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         applyTypingAttributes(snapshot)
         hint.isHidden = hasText
         if decorationWidth == nil { setNeedsLayout() }
-        history.complete()
+        if history.complete() { requestCaretReveal() }
         onRendered?(snapshot.revision)
     }
 
@@ -246,7 +247,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     private func updateViewport() {
         viewportObservation = nil
         viewport = nil
-        revealCaretAtHeight = nil
+        caretReveal = nil
         guard !isScrollEnabled, window != nil else { return }
         var parent = superview
         while let view = parent, !(view is UIScrollView) { parent = view.superview }
@@ -261,36 +262,40 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     // A snapshot can reflow the text while the reader is looking elsewhere.
     private func requestCaretReveal() {
         guard viewport != nil, isFirstResponder else { return }
-        revealCaretAtHeight = 0
+        caretReveal = .requested
         setNeedsLayout()
     }
 
-    private func layoutEmbeddedEditor(revealCaret: Bool) {
-        guard bounds.width > 0 else { return }
+    private func layoutEmbeddedEditor(previousOffset: CGPoint?) {
+        guard !isScrollEnabled, bounds.width > 0 else { return }
         let constraint = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
-        let height = isScrollEnabled ? nil : ceil(sizeThatFits(constraint).height)
+        let height = ceil(sizeThatFits(constraint).height)
         if measuredHeight != height {
             measuredHeight = height
-            revealCaretAtHeight = nil
+            // A second pass belongs to the measurement that requested it.
+            if caretReveal == .afterResize { caretReveal = nil }
             onContentHeightChange?(height)
         }
-        guard revealCaret, let viewport, let height, let selection = selectedTextRange else { return }
-        // Only repeat the reveal if the host actually applies the requested height.
-        revealCaretAtHeight = bounds.height < height ? height : nil
+
+        guard let viewport else { return }
+        if !isFirstResponder || viewport.isDragging || viewport.isDecelerating {
+            caretReveal = nil
+        }
+        guard let request = caretReveal, request == .requested || bounds.height >= height,
+              let selection = selectedTextRange else {
+            // UIKit can scroll the parent for a selection moved by a snapshot.
+            if let previousOffset, viewport.contentOffset != previousOffset { viewport.contentOffset = previousOffset }
+            return
+        }
+        caretReveal = bounds.height < height ? .afterResize : nil
         let caret = convert(caretRect(for: selection.end), to: viewport)
         viewport.scrollRectToVisible(caret.insetBy(dx: 0, dy: -textContainerInset.bottom), animated: false)
     }
 
     public override func layoutSubviews() {
-        if let viewport, !isFirstResponder || viewport.isDragging || viewport.isDecelerating {
-            revealCaretAtHeight = nil
-        }
-        // UIKit also scrolls the parent for a selection moved by a snapshot.
-        let revealCaret = revealCaretAtHeight.map { bounds.height >= $0 } ?? false
-        let offset = revealCaret ? nil : viewport?.contentOffset
+        let offset = viewport?.contentOffset
         super.layoutSubviews()
-        if let offset, let viewport, viewport.contentOffset != offset { viewport.contentOffset = offset }
-        defer { layoutEmbeddedEditor(revealCaret: revealCaret) }
+        defer { layoutEmbeddedEditor(previousOffset: offset) }
         guard let rendered, bounds.width > 0, decorationWidth != bounds.width,
               markedTextRange == nil, rendered.ack == sequence else { return }
         if styles == nil {
