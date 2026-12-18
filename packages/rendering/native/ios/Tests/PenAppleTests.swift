@@ -291,6 +291,67 @@ func embeddedEditorHistory() throws {
     #expect(view.text == "One\nTwo")
 }
 
+@MainActor @Test("API6: an empty block's placeholder follows its insertion point")
+func placeholderFollowsEmptyBlock() throws {
+    let editorSize = CGSize(width: 320, height: 200)
+    let narrowWidth: CGFloat = 180
+    let listIndent: CGFloat = 20
+    let horizontalTolerance: CGFloat = 0.5
+    let verticalTolerance: CGFloat = 1
+
+    let view = PenTextView(frame: CGRect(origin: .zero, size: editorSize), textContainer: nil)
+    view.placeholder = "Write"
+    let hint = try #require(view.subviews.compactMap { $0 as? UILabel }.first { $0.text == "Write" })
+
+    func apply(_ block: String, alignment: String = "natural", indent: Int = 0) {
+        view.apply(json: """
+            {
+              "text":"","runs":[{"start":0,"end":0,"block":"\(block)","textAlignment":"\(alignment)",
+                "indent":\(indent),"bold":false,"italic":false,"underline":false,"strikethrough":false}],
+              "start":0,"end":0,"ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[],
+              "textStyle":{"listIndent":\(listIndent)}
+            }
+            """)
+        view.layoutIfNeeded()
+    }
+
+    for block in ["bulletListItem", "numberedListItem", "blockquote", "heading", "codeBlock",
+                  "checkListItem", "toggle", "callout", "paragraph"] {
+        apply(block, indent: 1)
+        let caret = view.caretRect(for: view.beginningOfDocument)
+        #expect(!hint.isHidden)
+        #expect(abs(hint.frame.minX - caret.midX) < horizontalTolerance, "\(block)")
+        #expect(abs(hint.frame.midY - caret.midY) <= verticalTolerance, "\(block)")
+        #expect(hint.font == view.typingAttributes[.font] as? UIFont, "\(block)")
+    }
+
+    apply("bulletListItem", alignment: "center")
+    #expect(abs(hint.frame.midX - view.caretRect(for: view.beginningOfDocument).midX) < horizontalTolerance)
+    let bullet = try marker(in: view)
+    #expect(bullet.frame.maxX < hint.frame.minX)
+
+    apply("numberedListItem", alignment: "right")
+    view.placeholder = "A much longer placeholder that needs to truncate"
+    view.frame.size.width = narrowWidth
+    view.layoutIfNeeded()
+    #expect(abs(hint.frame.maxX - view.caretRect(for: view.beginningOfDocument).midX) < horizontalTolerance)
+    #expect(hint.frame.minX >= view.textContainerInset.left + listIndent)
+    let number = try marker(in: view)
+    #expect(number.frame.maxX < hint.frame.minX)
+
+    view.semanticContentAttribute = .forceRightToLeft
+    view.placeholder = "اكتب رسالة"
+    apply("paragraph")
+    #expect(hint.frame.minX >= view.textContainerInset.left)
+    #expect(hint.frame.maxX <= view.bounds.width - view.textContainerInset.right)
+
+    view.semanticContentAttribute = .unspecified
+    apply("paragraph", alignment: "justify")
+    #expect(abs(hint.frame.minX - view.caretRect(for: view.beginningOfDocument).midX) < horizontalTolerance)
+    #expect(view.text.isEmpty)
+    #expect(view.flush() == 0)
+}
+
 @MainActor @Test func emptyBlocksStyleTheirNewlinesAndTheFinalCaret() throws {
     let view = PenTextView()
     let flags = #""bold":false,"italic":false,"underline":false,"strikethrough":false"#

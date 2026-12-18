@@ -32,7 +32,8 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         get { hint.text }
         set {
             hint.text = newValue
-            hint.sizeToFit()
+            decorationWidth = nil
+            setNeedsLayout()
         }
     }
 
@@ -68,7 +69,6 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         hint.font = font
         hint.textColor = .placeholderText
         hint.isAccessibilityElement = false
-        hint.frame.origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
         addSubview(hint)
         layer.addSublayer(decorations)
         if #available(iOS 17.0, *) {
@@ -161,12 +161,28 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             styles = resolved
             hint.font = resolved.font
             hint.textColor = UIColor(penHex: snapshot.textStyle?.placeholderColor) ?? .placeholderText
-            hint.sizeToFit()
         }
         textStorage.beginEditing()
         if let change { textStorage.replaceCharacters(in: change.range, with: change.text) }
         textStorage.applyStyles(snapshot.runs, styles: resolved)
         textStorage.endEditing()
+    }
+
+    private func layoutPlaceholder() -> CGFloat? {
+        guard !hint.isHidden, let text = hint.text, !text.isEmpty else { return nil }
+        let caret = caretRect(for: beginningOfDocument)
+        let paragraph = typingAttributes[.paragraphStyle] as? NSParagraphStyle
+        hint.font = typingAttributes[.font] as? UIFont ?? styles?.font
+
+        // UIKit positions the insertion point. Constrain long hints to the same line.
+        let left = textContainerInset.left + (paragraph?.firstLineHeadIndent ?? 0)
+        let right = bounds.width - textContainerInset.right
+        let availableWidth = max(0, right - left)
+        let width = min(hint.intrinsicContentSize.width, availableWidth)
+        let origin = paragraph?.alignment == .center ? caret.midX - width / 2 : caret.midX
+        let x = max(left, min(origin, right - width))
+        hint.frame = CGRect(x: x, y: caret.minY, width: width, height: caret.height)
+        return hint.frame.minX
     }
 
     // an empty block has no characters to carry its style, so typing takes it from the run
@@ -334,7 +350,8 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         }
         guard let styles else { return }
         decorationWidth = bounds.width
-        decorations.draw(rendered, styles: styles, in: self)
+        let placeholderX = layoutPlaceholder()
+        decorations.draw(rendered, styles: styles, in: self, placeholderX: placeholderX)
     }
 }
 #endif
