@@ -1,26 +1,24 @@
 import { requireNativeView } from "expo";
-import { useMemo, type Ref } from "react";
-import {
-	processColor,
-	type NativeSyntheticEvent,
-	type StyleProp,
-	type ViewStyle,
-} from "react-native";
+import { useMemo, useState, type Ref } from "react";
+import { processColor, type NativeSyntheticEvent } from "react-native";
 
 import type { NativeInput, NativeSnapshot } from "./nativeSurface";
 import type { PenEditorProps, ViewMethods } from "./PenEditor";
 
-interface NativeViewProps {
+interface NativeViewProps extends Pick<
+	PenEditorProps,
+	"autoFocus" | "placeholder" | "scrollEnabled" | "style"
+> {
 	ref: Ref<ViewMethods>;
 	editorLabel?: string;
-	autoFocus?: boolean;
-	placeholder?: string;
-	style?: StyleProp<ViewStyle>;
 	snapshot: string;
 	onPenInput: (event: NativeSyntheticEvent<NativeInput>) => void;
 	onRendered: (event: NativeSyntheticEvent<{ revision: number }>) => void;
 	onPenFocus: () => void;
 	onPenBlur: () => void;
+	onContentHeightChange: (
+		event: NativeSyntheticEvent<{ height: number }>,
+	) => void;
 }
 
 const View = requireNativeView<NativeViewProps>("PenEditor");
@@ -34,7 +32,7 @@ function hex(value?: string) {
 	return "#" + argb.slice(2) + argb.slice(0, 2);
 }
 
-type Props = Omit<NativeViewProps, "snapshot"> &
+type Props = Omit<NativeViewProps, "snapshot" | "onContentHeightChange"> &
 	Pick<PenEditorProps, "textStyle" | "resolveColor"> & {
 		snapshot: NativeSnapshot;
 	};
@@ -43,8 +41,11 @@ export default function NativeEditor({
 	snapshot,
 	textStyle,
 	resolveColor,
+	scrollEnabled,
+	style,
 	...props
 }: Props) {
+	const [height, setHeight] = useState<number>();
 	const runs = useMemo(() => {
 		function color(
 			value: string | undefined,
@@ -80,5 +81,20 @@ export default function NativeEditor({
 			}),
 		[snapshot, runs, textStyle],
 	);
-	return <View {...props} snapshot={frame} />;
+
+	return (
+		<View
+			{...props}
+			snapshot={frame}
+			scrollEnabled={scrollEnabled}
+			onContentHeightChange={({ nativeEvent }) =>
+				setHeight(nativeEvent.height)
+			}
+			style={
+				scrollEnabled === false && height !== undefined
+					? [style, { height }]
+					: style
+			}
+		/>
+	);
 }

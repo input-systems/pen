@@ -1,6 +1,8 @@
 #if canImport(UIKit)
 import UIKit
 
+private let textPadding: CGFloat = 16
+
 /// A UITextView that displays Pen snapshots and sends its input back to Pen.
 public final class PenTextView: UITextView, UITextViewDelegate {
     /// Edits, selections and history requests as the surface's `NativeInput`, sharing one sequence.
@@ -9,6 +11,22 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     public var onRendered: ((Int) -> Void)?
     public var onFocus: (() -> Void)?
     public var onBlur: (() -> Void)?
+
+    var onContentHeightChange: ((CGFloat) -> Void)?
+    private enum CaretReveal { case requested, afterResize }
+    private var caretReveal: CaretReveal?
+    private var measuredHeight: CGFloat?
+    private weak var viewport: UIScrollView?
+    private var viewportObservation: NSKeyValueObservation?
+
+    public override var isScrollEnabled: Bool {
+        didSet {
+            guard oldValue != isScrollEnabled else { return }
+            measuredHeight = nil
+            updateViewport()
+            setNeedsLayout()
+        }
+    }
 
     public var placeholder: String? {
         get { hint.text }
@@ -45,7 +63,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         backgroundColor = .clear
         font = .preferredFont(forTextStyle: .body)
         textColor = .label
-        textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        textContainerInset = UIEdgeInsets(top: textPadding, left: textPadding, bottom: textPadding, right: textPadding)
         self.textContainer.lineFragmentPadding = 0
         hint.font = font
         hint.textColor = .placeholderText
@@ -123,12 +141,17 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         sentSelection = NSRange(location: start, length: end - start)
         if selectedRange != sentSelection {
             selectedRange = sentSelection
-            if isFirstResponder { scrollRangeToVisible(sentSelection) }
+            if isFirstResponder && isScrollEnabled { scrollRangeToVisible(sentSelection) }
         }
         applyTypingAttributes(snapshot)
         hint.isHidden = hasText
         if decorationWidth == nil { setNeedsLayout() }
-        history.complete()
+        if history.complete(), viewport != nil, isFirstResponder {
+            // History can replace the text and move the selection in one frame.
+            layoutIfNeeded()
+            caretReveal = .requested
+            updateCaretVisibility()
+        }
         onRendered?(snapshot.revision)
     }
 
@@ -187,6 +210,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     private func sendSelection() {
+        requestCaretReveal()
         sentSelection = selectedRange
         send(["start": selectedRange.location, "end": NSMaxRange(selectedRange)])
     }
@@ -212,6 +236,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     public func textViewDidChange(_ textView: UITextView) {
+        requestCaretReveal()
         sendEdit()
     }
 
@@ -221,8 +246,86 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         sendSelection()
     }
 
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateViewport()
+    }
+
+    private func updateViewport() {
+        viewportObservation = nil
+        viewport = nil
+        caretReveal = nil
+        guard !isScrollEnabled, window != nil else { return }
+        var parent = superview
+        while let view = parent, !(view is UIScrollView) { parent = view.superview }
+        viewport = parent as? UIScrollView
+        viewportObservation = viewport?.observe(\.bounds, options: [.old, .new]) { [weak self] _, change in
+            guard change.oldValue?.size != change.newValue?.size else { return }
+            MainActor.assumeIsolated { self?.requestCaretReveal() }
+        }
+        requestCaretReveal()
+    }
+
+    // A snapshot can reflow the text while the reader is looking elsewhere.
+    private func requestCaretReveal() {
+        guard viewport != nil, isFirstResponder else { return }
+        caretReveal = .requested
+        setNeedsLayout()
+    }
+
+    private func layoutEmbeddedEditor(previousOffset: CGPoint?) {
+        guard !isScrollEnabled, bounds.width > 0 else { return }
+        let constraint = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
+        let height = ceil(sizeThatFits(constraint).height)
+        if measuredHeight != height {
+            measuredHeight = height
+            // A second pass belongs to the measurement that requested it.
+            if caretReveal == .afterResize { caretReveal = nil }
+            onContentHeightChange?(height)
+        }
+
+        updateCaretVisibility(previousOffset: previousOffset)
+    }
+
+    private func updateCaretVisibility(previousOffset: CGPoint? = nil) {
+        guard let viewport, let height = measuredHeight else { return }
+        if !isFirstResponder || viewport.isDragging || viewport.isDecelerating {
+            caretReveal = nil
+        }
+        guard let request = caretReveal, request == .requested || bounds.height >= height,
+              let selection = selectedTextRange else {
+            // UIKit can scroll the parent for a selection moved by a snapshot.
+            if let previousOffset, viewport.contentOffset != previousOffset { viewport.contentOffset = previousOffset }
+            return
+        }
+        caretReveal = bounds.height < height ? .afterResize : nil
+        let caret = convert(caretRect(for: selection.end), to: viewport)
+        let inset = viewport.adjustedContentInset
+        let visible = viewport.bounds.inset(by: inset)
+        guard !visible.isEmpty, !caret.isEmpty else { return }
+
+        let availableHeight = max(0, visible.height - caret.height)
+        let caretPadding = min(textContainerInset.bottom, availableHeight / 2)
+        let target = caret.insetBy(dx: 0, dy: -caretPadding)
+        let delta: CGFloat
+        if target.maxY > visible.maxY {
+            delta = target.maxY - visible.maxY
+        } else if target.minY < visible.minY {
+            delta = target.minY - visible.minY
+        } else {
+            return
+        }
+
+        // The host may not have applied the measured height yet.
+        let maxOffsetY = viewport.contentSize.height + inset.bottom - viewport.bounds.height
+        let targetOffsetY = viewport.contentOffset.y + delta
+        viewport.contentOffset.y = max(-inset.top, min(targetOffsetY, maxOffsetY))
+    }
+
     public override func layoutSubviews() {
+        let offset = viewport?.contentOffset
         super.layoutSubviews()
+        defer { layoutEmbeddedEditor(previousOffset: offset) }
         guard let rendered, bounds.width > 0, decorationWidth != bounds.width,
               markedTextRange == nil, rendered.ack == sequence else { return }
         if styles == nil {

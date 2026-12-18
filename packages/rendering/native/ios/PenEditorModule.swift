@@ -5,13 +5,16 @@ public final class PenEditorModule: Module {
         Name("PenEditor")
 
         View(PenEditorView.self) {
-            Events("onPenInput", "onPenFocus", "onPenBlur", "onRendered")
+            Events("onPenInput", "onPenFocus", "onPenBlur", "onRendered", "onContentHeightChange")
 
             Prop("snapshot") { (view: PenEditorView, snapshot: String) in
                 view.editor.apply(json: snapshot)
             }
             Prop("autoFocus") { (view: PenEditorView, autoFocus: Bool) in
                 view.focusOnMount = autoFocus
+            }
+            Prop("scrollEnabled") { (view: PenEditorView, enabled: Bool?) in
+                view.editor.isScrollEnabled = enabled ?? true
             }
             Prop("placeholder") { (view: PenEditorView, placeholder: String?) in
                 view.editor.placeholder = placeholder
@@ -41,12 +44,16 @@ final class PenEditorView: ExpoView {
     let onPenFocus = EventDispatcher()
     let onPenBlur = EventDispatcher()
     let onRendered = EventDispatcher()
+    let onContentHeightChange = EventDispatcher()
 
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
         editor.onInput = { [weak self] in self?.onPenInput($0) }
         editor.onFocus = { [weak self] in self?.onPenFocus() }
         editor.onBlur = { [weak self] in self?.onPenBlur() }
+        editor.onContentHeightChange = { [weak self] height in
+            self?.onContentHeightChange(["height": height])
+        }
         editor.onRendered = { [weak self] revision in self?.onRendered(["revision": revision]) }
         addSubview(editor)
     }

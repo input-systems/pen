@@ -69,6 +69,189 @@ private extension Input {
     var name: String { self["text"] as? String ?? self["history"] as? String ?? "selection" }
 }
 
+private enum EmbeddedLayout {
+    static let viewportSize = CGSize(width: 320, height: 480)
+    static let editorSize = CGSize(width: viewportSize.width, height: 96)
+    static let headerHeight: CGFloat = 200
+    static let keyboardHeight: CGFloat = 100
+    static let accessoryHeight: CGFloat = 50
+}
+
+@MainActor @Test("API6: only an embedded editor reports its natural height, including reflow and shrinkage")
+func embeddedEditorHeight() throws {
+    let view = PenTextView(frame: CGRect(origin: .zero, size: EmbeddedLayout.editorSize), textContainer: nil)
+    var height: CGFloat?
+    view.onContentHeightChange = { height = $0 }
+    view.apply(state("Short"))
+    view.layoutIfNeeded()
+    #expect(height == nil)
+
+    view.isScrollEnabled = false
+    view.layoutIfNeeded()
+    let short = try #require(height)
+    view.apply(state(String(repeating: "A longer line ", count: 25), revision: 2))
+    view.layoutIfNeeded()
+    let long = try #require(height)
+    #expect(long > short)
+    view.frame.size.width /= 2
+    view.layoutIfNeeded()
+    #expect(try #require(height) > long)
+    view.apply(state("Short", revision: 3))
+    view.layoutIfNeeded()
+    #expect(height == short)
+    height = nil
+    view.isScrollEnabled = true
+    view.layoutIfNeeded()
+    #expect(height == nil)
+    view.isScrollEnabled = false
+    view.layoutIfNeeded()
+    #expect(height == short)
+}
+
+private final class Viewport: UIScrollView {
+    var simulatesDrag = false
+    override var isDragging: Bool { simulatesDrag }
+    var measuredHeight: CGFloat?
+}
+
+@MainActor private func focusedEditor(_ text: String) throws -> (UIWindow, Viewport, PenTextView) {
+    let window = UIWindow(frame: CGRect(origin: .zero, size: EmbeddedLayout.viewportSize))
+    let viewport = Viewport(frame: window.bounds)
+    viewport.contentInsetAdjustmentBehavior = .never
+    let origin = CGPoint(x: 0, y: EmbeddedLayout.headerHeight)
+    let view = PenTextView(frame: CGRect(origin: origin, size: EmbeddedLayout.editorSize), textContainer: nil)
+    window.addSubview(viewport)
+    viewport.addSubview(view)
+    view.onContentHeightChange = { [weak viewport] in viewport?.measuredHeight = $0 }
+    // The test controls viewport changes directly, without the system keyboard resizing the window.
+    view.inputView = UIView()
+    view.isScrollEnabled = false
+    view.apply(state(text, selection: NSRange(location: text.utf16.count, length: 0)))
+    window.makeKeyAndVisible()
+    view.layoutIfNeeded()
+    view.frame.size.height = try #require(viewport.measuredHeight)
+    viewport.contentSize = CGSize(width: viewport.bounds.width, height: view.frame.maxY)
+    try #require(view.becomeFirstResponder())
+    view.layoutIfNeeded()
+    return (window, viewport, view)
+}
+
+@MainActor @Test("API6: local input and viewport changes reveal the caret, remote reflow leaves the reader in place")
+func embeddedEditorScrolling() throws {
+    let line = "line\n"
+    let text = String(repeating: line, count: 19)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
+    #expect(viewport.contentOffset.y > 0)
+    viewport.contentOffset = .zero
+    let updated = "new\n" + text
+    view.apply(state(updated, revision: 2, ack: view.flush(), selection: NSRange(location: updated.utf16.count, length: 0)))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    view.frame.size.height = try #require(viewport.measuredHeight)
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    let end = try #require(view.selectedTextRange).end
+    #expect(viewport.bounds.contains(view.convert(view.caretRect(for: end), to: viewport)))
+    let previous = viewport.contentOffset.y
+    viewport.bounds.size.height -= EmbeddedLayout.keyboardHeight
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset.y > previous)
+
+    // The host can cap the height instead of accepting further growth.
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    viewport.contentOffset = .zero
+    view.apply(state("remote\n" + updated, revision: 3, ack: view.flush(), selection: view.selectedRange))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+
+    // A drag can start between a resize and the layout that would reveal the caret.
+    viewport.bounds.size.height -= EmbeddedLayout.accessoryHeight
+    viewport.simulatesDrag = true
+    let remote = "another line\n" + updated
+    view.apply(state(remote, revision: 4, ack: view.flush(), selection: NSRange(location: remote.utf16.count, length: 0)))
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+    viewport.simulatesDrag = false
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+
+    view.selectedRange = NSRange(location: updated.utf16.count - line.utf16.count, length: 0)
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset.y > 0)
+}
+
+@MainActor @Test("API6: a delayed resize cannot reveal the caret after another reflow")
+func embeddedEditorDelayedResize() throws {
+    let text = String(repeating: "line\n", count: 35)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
+    view.insertText("\n")
+    view.layoutIfNeeded()
+    let delayedHeight = try #require(viewport.measuredHeight)
+    try #require(delayedHeight > view.bounds.height)
+
+    viewport.contentOffset = .zero
+    let remote = "remote\n" + text + "\n"
+    view.apply(state(remote, revision: 2, ack: view.flush(), selection: NSRange(location: remote.utf16.count, length: 0)))
+    view.frame.size.height = delayedHeight
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    let newHeight = try #require(viewport.measuredHeight)
+    try #require(newHeight > delayedHeight)
+    #expect(viewport.contentOffset == .zero)
+
+    view.frame.size.height = newHeight
+    viewport.contentSize.height = view.frame.maxY
+    view.layoutIfNeeded()
+    #expect(viewport.contentOffset == .zero)
+}
+
+@MainActor @Test("API6: native undo and redo reveal the restored selection only after acknowledgment")
+func embeddedEditorHistory() throws {
+    let text = String(repeating: "line\n", count: 90)
+    let (window, viewport, view) = try focusedEditor(text)
+    defer { window.isHidden = true }
+    let history = try #require(view.undoManager)
+    viewport.contentInset.bottom = EmbeddedLayout.keyboardHeight
+    view.insertText("a")
+    view.apply(state(text + "a", revision: 2, ack: view.flush(), selection: view.selectedRange))
+
+    func check(_ action: () -> Void, restores restored: String, revision: Int) throws {
+        view.selectedRange = NSRange()
+        view.layoutIfNeeded()
+        viewport.contentOffset = .zero
+        var sequence: Int?
+        view.onInput = { input in
+            if input["history"] != nil { sequence = input["seq"] as? Int }
+        }
+        action()
+        let ack = try #require(sequence)
+        view.layoutIfNeeded()
+        #expect(viewport.contentOffset == .zero)
+
+        let selection = NSRange(location: restored.utf16.count, length: 0)
+        view.apply(state(restored, revision: revision, ack: ack, selection: selection))
+        try #require(view.isFirstResponder)
+        #expect(viewport.contentOffset.y > 0)
+        view.frame.size.height = try #require(viewport.measuredHeight)
+        viewport.contentSize.height = view.frame.maxY
+        view.layoutIfNeeded()
+        #expect(view.selectedRange == selection)
+        let end = try #require(view.selectedTextRange).end
+        let caret = view.convert(view.caretRect(for: end), to: viewport)
+        #expect(viewport.contentSize.height >= caret.maxY)
+        #expect(viewport.bounds.inset(by: viewport.adjustedContentInset).contains(caret))
+    }
+
+    try check(history.undo, restores: text, revision: 3)
+    try check(history.redo, restores: text + "a", revision: 4)
+}
+
 @MainActor @Test func inputsMatchTheSurfaceEvents() throws {
     let view = PenTextView()
     var inputs = [Input]()

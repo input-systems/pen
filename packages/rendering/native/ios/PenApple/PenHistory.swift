@@ -26,10 +26,11 @@ final class PenHistory: UndoManager {
         view.send(["history": undo ? "undo" : "redo"])
     }
 
-    func complete() {
+    func complete() -> Bool {
         let notifications = completions
         completions.removeAll()
         for name in notifications { NotificationCenter.default.post(name: name, object: self) }
+        return !notifications.isEmpty
     }
 }
 #endif

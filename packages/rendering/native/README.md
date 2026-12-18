@@ -56,6 +56,28 @@ Restart Metro and rebuild with `pnpm expo run:ios`.
 
 One ready editor per document. Remount on document changes with `<Note key={noteId} />`.
 
+By default the editor scrolls inside the height you give it. Set `scrollEnabled={false}` to let the whole page scroll together. Pen grows with the text and reveals the caret in the parent scroll view. The host handles keyboard insets. Use `minHeight` to leave room to tap an empty editor.
+
+To switch back, set `scrollEnabled` to `true` or omit it. The same editor uses the height from your layout again.
+
+```tsx
+import { PenEditor } from "@input/pen-native/react-native";
+import type { Editor } from "@input/pen-types";
+import { ScrollView } from "react-native";
+
+export function NotePage({ editor }: { editor: Editor }) {
+  return (
+    <ScrollView>
+      <PenEditor
+        editor={editor}
+        scrollEnabled={false}
+        style={{ minHeight: 96 }}
+      />
+    </ScrollView>
+  );
+}
+```
+
 <details>
 <summary>App.ios.tsx · Editor with undo</summary>
 
@@ -189,13 +211,14 @@ export function SaveNote({ editor, save }: Props) {
 
 ## Options
 
-| Prop           | Purpose                                    | Default                                |
-| -------------- | ------------------------------------------ | -------------------------------------- |
-| `autoFocus`    | Focus on mount                             | Off                                    |
-| `canEdit`      | Allow edits, formatting, history and flush | Allowed                                |
-| `style`        | View layout                                | Supply a height or bounded flex parent |
-| `textStyle`    | Fonts, spacing, indentation and colors     | iOS defaults                           |
-| `resolveColor` | Map document colors to React Native colors | Use document colors directly           |
+| Prop            | Purpose                                    | Default                                 |
+| --------------- | ------------------------------------------ | --------------------------------------- |
+| `autoFocus`     | Focus on mount                             | Off                                     |
+| `canEdit`       | Allow edits, formatting, history and flush | Allowed                                 |
+| `scrollEnabled` | Scroll inside the editor                   | On                                      |
+| `style`         | View layout                                | Bound the height for internal scrolling |
+| `textStyle`     | Fonts, spacing, indentation and colors     | iOS defaults                            |
+| `resolveColor`  | Map document colors to React Native colors | Use document colors directly            |
 
 **Ref** — `focus()`, `blur()`, `toggleFormat()`, `setLink()`, `flush()`
 

@@ -52,6 +52,8 @@ export interface PenEditorProps {
 	accessibilityLabel?: string;
 	autoFocus?: boolean;
 	placeholder?: string;
+	/** Defaults to true. Set false inside a ScrollView to grow with the text and reveal the caret in the parent. */
+	scrollEnabled?: boolean;
 	style?: StyleProp<ViewStyle>;
 	onFormatChange?: (format: PenFormatState) => void;
 	onFocus?: () => void;
