@@ -43,10 +43,8 @@ export function mountEditor(
 ): MountedEditor {
 	const readonly = options.readonly === true;
 	const interactionModel = options.interactionModel ?? "content-first";
-	const releaseChrome =
-		options.chrome === false
-			? undefined
-			: adoptEditorChrome(root.ownerDocument);
+	const chrome = options.chrome !== false;
+	const releaseChrome = chrome ? adoptEditorChrome(root.ownerDocument) : undefined;
 	const fieldEditor = new FieldEditorImpl(editor, {
 		selectAllBehavior: resolveSelectAllBehavior(interactionModel),
 		focusPolicy: options.focusPolicy,
@@ -58,7 +56,7 @@ export function mountEditor(
 		focused: false,
 	});
 
-	const tree = createDocumentTree(editor, fieldEditor, root);
+	const tree = createDocumentTree(editor, fieldEditor, root, chrome);
 	fieldEditor.setReadOnly(readonly);
 	fieldEditor.setRootElement(root);
 	const unregisterVerticalCaret = registerVerticalCaretMeasure(editor, root);

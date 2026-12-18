@@ -29,7 +29,7 @@ describe("HOST6: editor chrome stylesheet", () => {
 		).toEqual([]);
 
 		const bareProperties =
-			SOURCE.match(/var\(--pen-(?:focus-ring|placeholder-color)/g) ?? [];
+			SOURCE.match(/var\(--pen-[a-z-]+/g) ?? [];
 		expect(
 			bareProperties,
 			"sheet custom properties must interpolate EDITOR_CHROME_CUSTOM_PROPERTIES",
@@ -41,12 +41,9 @@ describe("HOST6: editor chrome stylesheet", () => {
 		expect(PEN_EDITOR_CHROME_STYLESHEET).toContain(
 			`[${DATA_ATTRS.placeholderVisible}]`,
 		);
-		expect(PEN_EDITOR_CHROME_STYLESHEET).toContain(
-			EDITOR_CHROME_CUSTOM_PROPERTIES.focusRing,
-		);
-		expect(PEN_EDITOR_CHROME_STYLESHEET).toContain(
-			EDITOR_CHROME_CUSTOM_PROPERTIES.placeholderColor,
-		);
+		for (const token of Object.values(EDITOR_CHROME_CUSTOM_PROPERTIES)) {
+			expect(PEN_EDITOR_CHROME_STYLESHEET).toContain(token);
+		}
 	});
 
 	it("AX5: outline none ships with a :focus-visible ring", () => {

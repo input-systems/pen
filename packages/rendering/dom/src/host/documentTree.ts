@@ -11,7 +11,9 @@ import { createListSemanticsStore } from "../a11y/listSemantics";
 import type { BlockSnapshot } from "../field-editor/blockNotifierTypes";
 import type { FieldEditorImpl } from "../field-editor/fieldEditorImpl";
 import { fullReconcileDeltasToDOM } from "../field-editor/reconciler";
+import { measureWithRoot } from "../geometry/rootGeometry";
 import { urlPolicyFromEditor } from "../security/resolveEditorUrl";
+import { EDITOR_CHROME_CUSTOM_PROPERTIES } from "../styles/editorChrome";
 import {
 	buildDataAttributes,
 	DATA_ATTRS,
@@ -95,12 +97,14 @@ export function createDocumentTree(
 	editor: Editor,
 	fieldEditor: FieldEditorImpl,
 	parent: HTMLElement,
+	chrome = true,
 ): DocumentTree {
 	const ownerDocument = parent.ownerDocument;
 	const content = ownerDocument.createElement("div");
 	content.setAttribute(DATA_ATTRS.editorContent, "");
 	const blocksHost = ownerDocument.createElement("div");
 	blocksHost.setAttribute(DATA_ATTRS.editorBlocksHost, "");
+	setBooleanAttr(blocksHost, DATA_ATTRS.deferChunkLayout, chrome);
 	content.append(blocksHost);
 	// The first sync builds every block into the detached tree, which then
 	// enters the document in one insertion instead of one per node; it is
@@ -147,6 +151,9 @@ export function createDocumentTree(
 		for (const blockId of segmentBlockIds(previous)) {
 			if (!next.has(blockId)) destroyNodes(blockId);
 		}
+		// A replacement document can exchange every block in a single sync.
+		const sampleChunks = chrome && host === root &&
+			(nodesByBlockId.size === 0 || blocksHost.childElementCount < 3);
 		if (syncDepth === 0) focusBeforeSync = focusedElementIn(content);
 		syncDepth += 1;
 		const listItemIds = listItemBlockIds(segments);
@@ -166,7 +173,12 @@ export function createDocumentTree(
 		}
 		reorderSegments(host, segments, nodesByBlockId, ownerDocument);
 		syncDepth -= 1;
-		if (syncDepth === 0) flushAcks();
+		if (syncDepth !== 0) return;
+		attach();
+		if (sampleChunks && blocksHost.childElementCount >= 3) {
+			estimateChunkHeights(parent, blocksHost);
+		}
+		flushAcks();
 	};
 
 	// P4 (W3.R8): a new element is acked in this turn, once the outermost
@@ -174,7 +186,6 @@ export function createDocumentTree(
 	// A move into another list group wrapper blurs the moved element, so a
 	// move that dropped focus held in the tree is acked too.
 	const flushAcks = (): void => {
-		attach();
 		const blockIds = pendingAcks.splice(0);
 		for (const blockId of blockIds) {
 			const element = nodesByBlockId.get(blockId)?.element;
@@ -298,6 +309,45 @@ export function createDocumentTree(
 			listSemantics.dispose();
 		},
 	};
+}
+
+/**
+ * SCALE7: sample the two ends before a same-turn caret move can plan a
+ * scroll. Only the ends need layout. Count blocks inside each skipped chunk
+ * because a single list group can hold thousands of them.
+ */
+function estimateChunkHeights(root: HTMLElement, host: HTMLElement): void {
+	const view = host.ownerDocument.defaultView;
+	if (!view || !host.isConnected) return;
+	const chunks = Array.from(host.children).filter(isDomHTMLElement);
+	const first = chunks.shift();
+	const last = chunks.pop();
+	const sample = chunks.find((chunk) => !chunk.matches(":focus-within"));
+	if (!first || !last || !sample) return;
+	const blockCount = (chunk: HTMLElement): number =>
+		chunk.querySelectorAll(`[${DATA_ATTRS.editorBlock}]`).length;
+	const blockHeight = measureWithRoot(root, () => {
+		// Check support, print and host overrides before requesting layout.
+		if (view.getComputedStyle(sample).contentVisibility !== "auto") return 0;
+		let height = first.offsetHeight + last.offsetHeight;
+		let count = blockCount(first) + blockCount(last);
+		// Trim the tallest and shortest text blocks. One oversized paragraph
+		// at the start otherwise inflates the estimate for every chunk.
+		const heights = [...first.children, ...last.children]
+			.filter(isDomHTMLElement)
+			.filter((child) => child.hasAttribute(DATA_ATTRS.inlineContent))
+			.map((child) => child.offsetHeight);
+		if (heights.length > 2) {
+			height -= Math.max(...heights) + Math.min(...heights);
+			count -= 2;
+		}
+		return count ? height / count : 0;
+	});
+	if (blockHeight <= 0) return;
+	for (const chunk of chunks) {
+		const height = Math.round(blockCount(chunk) * blockHeight);
+		chunk.style.setProperty(EDITOR_CHROME_CUSTOM_PROPERTIES.chunkHeight, `${height}px`);
+	}
 }
 
 /**

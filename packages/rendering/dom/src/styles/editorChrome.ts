@@ -1,13 +1,13 @@
 import { DATA_ATTRS } from "../utils/dataAttributes";
 
 /**
- * Tokens the editor-chrome sheet reads. Theme by setting these on any
- * ancestor of the editor. Interpolated into the sheet so a renamed token
- * cannot leave the rules pointing at a name nothing documents.
+ * Tokens the editor-chrome sheet reads. The host sets colors on any ancestor.
+ * The vanilla tree sets the height estimate on each interior chunk.
  */
 export const EDITOR_CHROME_CUSTOM_PROPERTIES = {
 	focusRing: "--pen-focus-ring",
 	placeholderColor: "--pen-placeholder-color",
+	chunkHeight: "--pen-chunk-height",
 } as const;
 
 const EDITOR_CHROME_STYLE_ID = "pen-editor-chrome";
@@ -38,8 +38,15 @@ const EDITOR_CHROME_STYLE_ID = "pen-editor-chrome";
  * SCALE6: the chunk rule makes each chunk of top-level blocks its own paint
  * layer, so a keystroke pre-paints and repaints its chunk rather than the
  * document's one layer. Zero specificity, like the root rule: any host rule
- * wins. No z-index, so no stacking context: a block's popovers still stack
- * against the page.
+ * wins.
+ *
+ * SCALE7: let the browser skip layout of distant chunks. The first and last
+ * keep their natural size at both ends of the scroll range. A focused chunk
+ * stays uncontained so field chrome can paint beyond its edges. Keep intrinsic
+ * sizing on it through focus changes so the browser remembers resizes and
+ * doesn't shift the newly clicked block on blur. Allow the AX5 outline plus
+ * its offset at the clip edge. Until the browser remembers a size, use the
+ * estimate from the two ends or reserve two lines per element after a split.
  *
  * SCALE6: the blocks-host rule gives the document the line breaking a
  * browser gives an editing host (`overflow-wrap: break-word`,
@@ -65,6 +72,20 @@ export const PEN_EDITOR_CHROME_STYLESHEET = `
 
 :where([${DATA_ATTRS.blockChunk}]) {
 	position: relative;
+}
+
+@media screen {
+	@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1lh) and (overflow-clip-margin: 4px) {
+		:where([${DATA_ATTRS.deferChunkLayout}] > [${DATA_ATTRS.blockChunk}]:not(:first-child, :last-child)) {
+			content-visibility: auto;
+			contain-intrinsic-block-size: auto var(${EDITOR_CHROME_CUSTOM_PROPERTIES.chunkHeight}, 128lh);
+			overflow-clip-margin: 4px;
+		}
+
+		:where([${DATA_ATTRS.deferChunkLayout}] > [${DATA_ATTRS.blockChunk}]:focus-within) {
+			content-visibility: visible;
+		}
+	}
 }
 
 [${DATA_ATTRS.inlineContent}] {
