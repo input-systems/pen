@@ -38,6 +38,20 @@ That snippet is the vanilla mount path. `FieldEditorImpl.setRootElement` alone b
 
 The root export also includes `urlPolicy`, `urlPolicyExtension`, `DomScheduler`, and keyboard helpers such as `bindEditorDocumentKeyDown` and `handleEditorDocumentKeyDown`. Extra subpaths exist on the `exports` map (`./field-editor`, `./constants/selectAll`, and the listed `./utils/*` keys). Prefer the root export unless you already depend on a subpath.
 
+### Large documents
+
+`mountEditor` attaches every block synchronously. On screen, the default stylesheet lets supporting browsers skip layout and paint for distant groups of blocks with `content-visibility: auto`. Unseen blocks still receive edits. Opening a document can take less time and memory, and memory can grow as you scroll. Print, the first and last chunks, and any chunk containing focus use normal layout.
+
+Until a chunk has been laid out, the browser reserves space based on its block count and the heights at the two ends of the document. Scroll height can change as you read. The estimate is stored on the chunk as `--pen-chunk-height`, with a fallback of `128lh`. You can supply a different estimate by setting `contain-intrinsic-block-size` on `[data-pen-block-chunk]`.
+
+Containment creates a stacking context, scopes CSS counters and fixed positioning, and can clip content more than 4px outside the chunk. Browser APIs that report rendered text can omit skipped content. Use the document model to read the full text. If your host needs exact initial geometry, a complete rendered text value, or UI that extends across chunks, use this override.
+
+```css
+[data-pen-block-chunk] {
+  content-visibility: visible;
+}
+```
+
 ## Capabilities
 
 The normative per-surface matrix is `packages/docs/CAPABILITY-MATRIX.md` in the Pen repository. This package is the vanilla surface, and it is also where most capabilities are implemented for the framework bindings — so its column is mostly `bring-your-own-ui`: the behavior is here, and `mountEditor` renders no chrome for it.

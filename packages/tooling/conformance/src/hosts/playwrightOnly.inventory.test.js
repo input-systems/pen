@@ -191,7 +191,8 @@ test("pnpm test is src/hosts/*.test.js; Playwright specs are a separate populati
 	// 103 -> 104: suites/selection/p-listener-write.spec.ts (HOST9/P1, a `selectionChange` listener rewriting select-all).
 	// 104 -> 105: suites/selection/host9-document-shortcuts.spec.ts (HOST9, Mod-a and history on a body focus fell to).
 	// 105 -> 106: scenarios/sec3-browser-sanitizer.spec.ts (SEC3, the browser sanitizer on hostile and clobbering input in real engines).
-	const expectedPlaywrightSpecs = 106;
+	// 106 -> 108: scenarios/{scale-chunks,ax1-vanilla-chunks}.spec.ts (SCALE7, AX1, distant vanilla chunks).
+	const expectedPlaywrightSpecs = 108;
 	assert.equal(
 		playwrightSpecs.length,
 		expectedPlaywrightSpecs,

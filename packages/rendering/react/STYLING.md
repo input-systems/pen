@@ -37,6 +37,9 @@ const release = adoptEditorChrome(document);
 | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
 | `--pen-focus-ring`        | `Highlight` | `:focus-visible` outline on `[data-pen-inline-content]`. Set `transparent` when a caret is enough. |
 | `--pen-placeholder-color` | `GrayText`  | Empty-field `::before` color.                                                                      |
+| `--pen-chunk-height`      | `128lh`     | Vanilla only. Space reserved for a skipped chunk before the browser knows its size.                |
+
+Vanilla `mountEditor` sets `--pen-chunk-height` on interior chunks based on their block counts and the heights at the two ends of the document. Set `contain-intrinsic-block-size` on `[data-pen-block-chunk]` to override the estimate, or use `content-visibility: visible` there to disable deferred layout. React and Vue render without chunk wrappers.
 
 ### Caret overlay
 
