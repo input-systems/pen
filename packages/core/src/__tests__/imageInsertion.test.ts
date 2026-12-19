@@ -1,9 +1,11 @@
+import { yjsAdapter } from "@input/pen-yjs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	beforeApplyFacet,
 	buildSplitBlockRecipe,
 	defineExtension,
 	applyImageEdit,
+	createDocumentSession,
 	createEditor,
 	prepareImageInsertion,
 	spliceInsertOp,
@@ -54,6 +56,65 @@ async function open(veto = false) {
 }
 
 describe("image placement", () => {
+	it("N1: splits at logical offsets and preserves a marked mention in the suffix", async () => {
+		const { editor, id } = await open();
+		const props = { id: "ada", label: "Ada" };
+		const mention = { nodeType: "mention", props };
+		editor.apply([
+			{
+				type: "splice-text",
+				blockId: id,
+				from: 0,
+				to: 5,
+				insert: [mention, "abc", mention, "de"],
+			},
+			{
+				type: "format-text",
+				blockId: id,
+				from: 4,
+				to: 6,
+				marks: { bold: true },
+			},
+		]);
+		editor.selectText(id, 4, 2);
+		expect(prepareImageInsertion(editor)?.(images)).toBe(true);
+		const atom = { type: "mention", props };
+		expect(editor.firstBlock()?.inlineDeltas()).toEqual([
+			{ insert: atom },
+			{ insert: "a" },
+		]);
+		expect(editor.lastBlock()?.inlineDeltas()).toEqual([
+			{ insert: atom, attributes: { bold: true } },
+			{ insert: "d", attributes: { bold: true } },
+			{ insert: "e" },
+		]);
+	});
+
+	it("COL4: keeps a host document session intact without awareness", async () => {
+		const session = createDocumentSession({
+			adapter: yjsAdapter(),
+			destroyWhenIdle: true,
+		});
+		const editor = createEditor({
+			documentSession: session,
+			schema: createDefaultSchema(),
+			preset: { resolve: () => ({ extensions: [] }) },
+		});
+		editors.push(editor);
+		await editor.whenReady();
+		const id = editor.firstBlock()!.id;
+		editor.apply([spliceInsertOp(id, 0, "abcde")]);
+		editor.selectText(id, 2, 2);
+		expect(prepareImageInsertion(editor)?.(images)).toBe(true);
+		expect(editor.getBlock(id)?.textContent()).toBe("abcde");
+		expect(Array.from(editor.blocks(), (block) => block.type)).toEqual([
+			"paragraph",
+			"image",
+			"image",
+			"paragraph",
+		]);
+	});
+
 	it("AN14: an unrelated new paragraph leaves a pending image target valid", async () => {
 		const { editor, id, contents } = await open();
 		editor.selectText(id, 2, 2);

@@ -8,7 +8,7 @@ import {
 } from "@input/pen-types";
 import { usesInlineTextSelection } from "../schema/fieldEditorCapabilities";
 import { isStandaloneDocument } from "../editor/documentSession";
-import { documentOrderedTextPoints } from "../commands/commandSelection";
+import { documentOrderedTextPoints } from "../selection/helpers";
 import {
 	buildSplitBlockRecipe,
 	spliceInsertOp,
