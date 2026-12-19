@@ -39,6 +39,14 @@ public final class PenTextView: UITextView, UITextViewDelegate {
 
     private(set) var snapshotError: Error?
     private(set) var rendered: PenSnapshot?
+    public var acceptsImages = false
+    public var isImportingImages: Bool { photos.loading }
+    public var onImageImportChange: ((Bool) -> Void)?
+    public var onImagePreviewError: ((String, String) -> Void)?
+    public func cancelImageImport() { photos.cancel() }
+    lazy var photos = PenPhotos(view: self)
+    private var needsImageRedraw = false
+    private lazy var pictures = PenImages(view: self)
     private let history = PenHistory()
     private let hint = UILabel()
     private var styles: PenStyles?
@@ -61,6 +69,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         super.init(frame: frame, textContainer: textContainer)
         history.view = self
         delegate = self
+        pictures.installGestures()
         backgroundColor = .clear
         font = .preferredFont(forTextStyle: .body)
         textColor = .label
@@ -114,6 +123,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         if rendered == nil && sequence == 0 { sequence = snapshot.ack }
         guard snapshot.ack == sequence, snapshot.revision >= latestRevision else { return }
         latestRevision = snapshot.revision
+        photos.releaseFiles()
         guard markedTextRange == nil else {
             deferred = snapshot
             return
@@ -126,8 +136,11 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             isEditable = true
         }
         let change = PenEdit.difference(from: sentText, to: snapshot.text)
+        if let change { photos.track(change) }
+        photos.trackImages(snapshot.images)
         if rendered?.textStyle != snapshot.textStyle { styles = nil }
-        if change != nil || sentText != rendered?.text || rendered?.runs != snapshot.runs || styles == nil {
+        if needsImageRedraw || change != nil || sentText != rendered?.text || rendered?.runs != snapshot.runs || rendered?.images != snapshot.images || styles == nil {
+            needsImageRedraw = false
             applyText(snapshot, change: change)
             decorationWidth = nil
         }
@@ -165,6 +178,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         textStorage.beginEditing()
         if let change { textStorage.replaceCharacters(in: change.range, with: change.text) }
         textStorage.applyStyles(snapshot.runs, styles: resolved)
+        pictures.apply(snapshot.images ?? [])
         textStorage.endEditing()
     }
 
@@ -218,6 +232,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             if let deferred { apply(deferred) }
             return
         }
+        photos.track(change)
         sentText = updated
         sentSelection = selectedRange
         deferred = nil
@@ -231,9 +246,43 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         send(["start": selectedRange.location, "end": NSMaxRange(selectedRange)])
     }
 
+    public func pickImages() {
+        guard acceptsImages, isEditable, !isImportingImages else { return }
+        flush()
+        photos.pick()
+    }
+
+    public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), acceptsImages, isEditable, UIPasteboard.general.hasImages { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    public override func paste(_ sender: Any?) {
+        guard acceptsImages, isEditable, UIPasteboard.general.hasImages else { return super.paste(sender) }
+        flush()
+        photos.load(UIPasteboard.general.itemProviders)
+    }
+
+    func redrawImages() {
+        guard let rendered, rendered.ack == sequence, markedTextRange == nil else {
+            needsImageRedraw = true
+            return
+        }
+        applying = true
+        defer { applying = false }
+        let range = selectedRange
+        textStorage.beginEditing()
+        pictures.apply(rendered.images ?? [])
+        textStorage.endEditing()
+        selectedRange = range
+        decorationWidth = nil
+        setNeedsLayout()
+    }
+
     public override func unmarkText() {
         super.unmarkText()
         sendEdit()
+        photos.finishIfReady()
     }
 
     public func textViewDidBeginEditing(_ textView: UITextView) {
@@ -247,6 +296,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     public func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        if text.contains("\u{fffc}") { return false }
         proposed = PenEdit(range: range, text: text)
         return true
     }
@@ -264,6 +314,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        if window == nil { photos.cancel() }
         updateViewport()
     }
 
@@ -344,7 +395,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         defer { layoutEmbeddedEditor(previousOffset: offset) }
         guard let rendered, bounds.width > 0, decorationWidth != bounds.width,
               markedTextRange == nil, rendered.ack == sequence else { return }
-        if styles == nil {
+        if styles == nil || pictures.widthChanged {
             applyText(rendered)
             applyTypingAttributes(rendered)
         }

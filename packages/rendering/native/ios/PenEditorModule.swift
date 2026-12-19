@@ -5,10 +5,19 @@ public final class PenEditorModule: Module {
         Name("PenEditor")
 
         View(PenEditorView.self) {
-            Events("onPenInput", "onPenFocus", "onPenBlur", "onRendered", "onContentHeightChange")
+            Events("onImageImportChange", "onImagePreviewError", "onPenInput", "onPenFocus", "onPenBlur", "onRendered", "onContentHeightChange")
 
             Prop("snapshot") { (view: PenEditorView, snapshot: String) in
                 view.editor.apply(json: snapshot)
+            }
+            Prop("acceptsImages") { (view: PenEditorView, enabled: Bool) in
+                view.editor.acceptsImages = enabled
+            }
+            AsyncFunction("cancelImageImport") { (view: PenEditorView) in
+                view.editor.cancelImageImport()
+            }
+            AsyncFunction("pickImages") { (view: PenEditorView) in
+                view.editor.pickImages()
             }
             Prop("autoFocus") { (view: PenEditorView, autoFocus: Bool) in
                 view.focusOnMount = autoFocus
@@ -30,6 +39,7 @@ public final class PenEditorModule: Module {
             }
             AsyncFunction("flush") { (view: PenEditorView) throws -> Int in
                 if let error = view.editor.snapshotError { throw error }
+                guard !view.editor.isImportingImages else { throw CocoaError(.userCancelled) }
                 return view.editor.flush()
             }
         }
@@ -40,6 +50,8 @@ final class PenEditorView: ExpoView {
     let editor = PenTextView()
     var focusOnMount = false { didSet { setNeedsLayout() } }
     private var didFocus = false
+    let onImageImportChange = EventDispatcher()
+    let onImagePreviewError = EventDispatcher()
     let onPenInput = EventDispatcher()
     let onPenFocus = EventDispatcher()
     let onPenBlur = EventDispatcher()
@@ -48,6 +60,8 @@ final class PenEditorView: ExpoView {
 
     required init(appContext: AppContext? = nil) {
         super.init(appContext: appContext)
+        editor.onImageImportChange = { [weak self] in self?.onImageImportChange(["loading": $0]) }
+        editor.onImagePreviewError = { [weak self] in self?.onImagePreviewError(["id": $0, "uri": $1]) }
         editor.onInput = { [weak self] in self?.onPenInput($0) }
         editor.onFocus = { [weak self] in self?.onPenFocus() }
         editor.onBlur = { [weak self] in self?.onPenBlur() }

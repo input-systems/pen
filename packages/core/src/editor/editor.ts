@@ -57,7 +57,7 @@ import {
 	type DecorationTrigger,
 } from "./decorationCollector";
 import { emptyDecorationSet } from "./decorations";
-import { createDocumentSession } from "./documentSession";
+import { createEditorSession } from "./documentSession";
 
 import { builtinCommandHandlers } from "../commands/builtin";
 import { editorCommandProvider } from "../commands/install";
@@ -129,7 +129,6 @@ import {
 	toTransitionSelection,
 } from "../commands/helpers";
 import { escalateSelectAll } from "../selection/transitions";
-
 
 class EditorImpl implements Editor {
 	private readonly _adapter: CRDTAdapter;
@@ -741,12 +740,7 @@ class EditorImpl implements Editor {
 export function createEditor(options: CreateEditorOptions = {}): Editor {
 	const session =
 		options.documentSession ??
-		createDocumentSession({
-			adapter: options.crdt ?? yjsAdapter(),
-			document: options.document,
-			destroyWhenIdle: true,
-			ownsDocuments: options.document == null,
-		});
+		createEditorSession(options.crdt ?? yjsAdapter(), options.document);
 	try {
 		return new EditorImpl(options, session);
 	} catch (error) {

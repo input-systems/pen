@@ -12,6 +12,13 @@ interface NativeViewProps extends Pick<
 	ref: Ref<ViewMethods>;
 	editorLabel?: string;
 	snapshot: string;
+	acceptsImages: boolean;
+	onImageImportChange: (
+		event: NativeSyntheticEvent<{ loading: boolean }>,
+	) => void;
+	onImagePreviewError: (
+		event: NativeSyntheticEvent<{ id: string; uri: string }>,
+	) => void;
 	onPenInput: (event: NativeSyntheticEvent<NativeInput>) => void;
 	onRendered: (event: NativeSyntheticEvent<{ revision: number }>) => void;
 	onPenFocus: () => void;
@@ -33,7 +40,7 @@ function hex(value?: string) {
 }
 
 type Props = Omit<NativeViewProps, "snapshot" | "onContentHeightChange"> &
-	Pick<PenEditorProps, "textStyle" | "resolveColor"> & {
+	Pick<PenEditorProps, "textStyle" | "resolveColor" | "assets"> & {
 		snapshot: NativeSnapshot;
 	};
 
@@ -41,6 +48,7 @@ export default function NativeEditor({
 	snapshot,
 	textStyle,
 	resolveColor,
+	assets,
 	scrollEnabled,
 	style,
 	...props
@@ -71,6 +79,10 @@ export default function NativeEditor({
 		() =>
 			JSON.stringify({
 				...snapshot,
+				images: snapshot.images.map(({ src, ...image }) => ({
+					...image,
+					uri: assets?.preview?.(src),
+				})),
 				runs,
 				textStyle: textStyle && {
 					...textStyle,
@@ -79,7 +91,7 @@ export default function NativeEditor({
 					placeholderColor: hex(textStyle.placeholderColor),
 				},
 			}),
-		[snapshot, runs, textStyle],
+		[snapshot, runs, textStyle, assets],
 	);
 
 	return (

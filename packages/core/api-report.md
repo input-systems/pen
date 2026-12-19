@@ -18,6 +18,7 @@
 - aiEgressExtension
 - announceEditorA11y
 - applyDirectedBinding
+- applyImageEdit
 - applyMergeBlocks
 - applySplitBlock
 - blockLogicalText
@@ -107,6 +108,7 @@
 - nextWordBoundary
 - normalizePendingBlocksForImport
 - orderSlashMenuItemsByGroup
+- prepareImageInsertion
 - previousGraphemeBoundary
 - previousWordBoundary
 - priorityToPrecedence

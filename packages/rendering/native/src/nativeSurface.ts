@@ -1,4 +1,6 @@
 import {
+	applyImageEdit,
+	prepareImageInsertion,
 	buildSplitBlockRecipe,
 	getCommandRegistry,
 	historyRedo,
@@ -28,6 +30,11 @@ import {
 	type PenFormatState,
 	type TypingMarks,
 } from "./formatting";
+import {
+	importImages,
+	type NativeAssetProvider,
+	type NativeImageFile,
+} from "./images";
 import { PendingChanges } from "./pendingChanges";
 import {
 	getCursors,
@@ -55,6 +62,8 @@ export interface NativeEdit extends NativeSelection {
 export type NativeInput =
 	| NativeSelection
 	| NativeEdit
+	| (NativeSelection & { files: NativeImageFile[]; partial?: boolean })
+	| (NativeSelection & { moveImage: string })
 	| { history: "undo" | "redo"; seq: number; revision: number };
 
 export type NativeSnapshot = ReturnType<
@@ -104,6 +113,7 @@ export function createNativeSurface(
 			native: {
 				text: projection.text,
 				runs: projection.runs,
+				images: projection.images,
 				...selection,
 				ack,
 				revision,
@@ -167,6 +177,14 @@ export function createNativeSurface(
 	}
 
 	function select(range: NativeRange, origin: "pointer" | "keyboard") {
+		const image = projection.images.find(
+			(image) =>
+				range.start === image.start && range.end === image.start + 1,
+		);
+		if (image) {
+			editor.selectBlock(image.id, { origin });
+			return true;
+		}
 		const points = toPenRange(projection, range);
 		if (points)
 			editor.selectTextRange(points.anchor, points.focus, { origin });
@@ -174,6 +192,12 @@ export function createNativeSurface(
 	}
 
 	function insert(anchor: Point, focus: Point, text: string) {
+		if (
+			editor.getBlock(anchor.blockId)?.type === "image" ||
+			editor.getBlock(focus.blockId)?.type === "image"
+		) {
+			return applyImageEdit(editor, { anchor, focus }, { text });
+		}
 		editor.selectTextRange(anchor, focus, { origin: "keyboard" });
 		const marks = getInsertMarks(editor, typing);
 		const [first = "", ...lines] = text.split("\n");
@@ -265,8 +289,19 @@ export function createNativeSurface(
 			const points = toPenRange(projection, { start: from, end: to });
 			return points && { ...points, text };
 		});
+		const touchesImage = ranges.some(
+			(range) =>
+				range &&
+				[range.anchor, range.focus].some(
+					(point) => editor.getBlock(point.blockId)?.type === "image",
+				),
+		);
 		let accepted = false;
-		if (canEdit() && ranges.every((range) => range !== null)) {
+		if (
+			canEdit() &&
+			(!touchesImage || ranges.length === 1) &&
+			ranges.every((range) => range !== null)
+		) {
 			accepted = ranges.every(({ anchor, focus, text }) =>
 				insert(anchor, focus, text),
 			);
@@ -281,9 +316,10 @@ export function createNativeSurface(
 			);
 			// a handled Enter can exit an empty list without inserting a newline (I6)
 			return (
-				accepted &&
-				edit.start === edit.end &&
-				/^(?:\r\n?|\n)$/.test(edit.text)
+				(touchesImage && accepted) ||
+				(accepted &&
+					edit.start === edit.end &&
+					/^(?:\r\n?|\n)$/.test(edit.text))
 			);
 		}
 		const { selectionStart: start, selectionEnd: end } = edit;
@@ -297,7 +333,11 @@ export function createNativeSurface(
 		settle();
 	}
 
-	function receive(input: NativeInput) {
+	function receive(
+		input: NativeInput,
+		assets?: NativeAssetProvider,
+		onImageImportError?: () => void,
+	) {
 		if (!detach || input.seq <= ack) return;
 		if (editor.documentScope !== scope) return settle();
 		rendered(input.revision);
@@ -306,7 +346,35 @@ export function createNativeSurface(
 		try {
 			if ("start" in input && input.revision < unmappedUntil) return;
 			if ("text" in input) accepted = replace(input);
-			else if ("history" in input) {
+			else if ("files" in input || "moveImage" in input) {
+				if (!canEdit()) return;
+				const range = changes.map(input, "replace");
+				if (!range) return;
+				const points = toPenRange(projection, range);
+				if (!points) return;
+				editor.undoManager.stopCapturing();
+				if ("moveImage" in input) {
+					accepted = applyImageEdit(editor, points, {
+						moveImage: input.moveImage,
+					});
+				} else if (assets && input.files.length <= 256) {
+					const insert = prepareImageInsertion(editor, points);
+					if (!insert) return;
+					const count = importImages(
+						editor,
+						input.files,
+						assets,
+						insert,
+					);
+					accepted = count > 0;
+					if (
+						accepted &&
+						(input.partial || count < input.files.length)
+					)
+						onImageImportError?.();
+				}
+				editor.undoManager.stopCapturing();
+			} else if ("history" in input) {
 				if (!canEdit()) return;
 				typing = {};
 				dispatch(
@@ -322,6 +390,7 @@ export function createNativeSurface(
 			receiving = null;
 			// even a refused input advances the sequence so the view can draw the correction
 			if (!accepted) lastRejected = revision + 1;
+			if ("files" in input && !accepted) onImageImportError?.();
 			ack = input.seq;
 			publish();
 		}

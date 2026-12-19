@@ -10,6 +10,8 @@
 
 ### value
 
+- NativeAssetProvider
+- NativeImageFile
 - PenFormat
 - PenFormatState
 
@@ -29,6 +31,8 @@
 
 ### value
 
+- NativeAssetProvider
+- NativeImageFile
 - PenFormat
 - PenFormatState
 

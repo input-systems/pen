@@ -78,7 +78,7 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 	{
 		code: "asset-upload-failed",
 		levels: ["error"],
-		sources: ["extensions/interop/src/html/import/imageSrcPolicy.ts", "rendering/dom/src/field-editor/transferImages.ts"],
+		sources: ["extensions/interop/src/html/import/imageSrcPolicy.ts", "rendering/dom/src/field-editor/transferImages.ts", "rendering/native/src/images.ts"],
 	},
 	{
 		code: "block-direction-resolver",

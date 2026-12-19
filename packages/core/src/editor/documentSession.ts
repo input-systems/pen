@@ -519,6 +519,31 @@ class DocumentSessionImpl implements DocumentSession {
 	}
 }
 
+// Only roots created privately by the editor can be split by copying text.
+// A host-supplied session can have offline writers even with no visible peers.
+const privateRoots = new WeakMap<CRDTDocument, DocumentSession>();
+
+export function createEditorSession(
+	adapter: CRDTAdapter,
+	document?: CRDTDocument,
+) {
+	const session = createDocumentSession({
+		adapter,
+		document,
+		destroyWhenIdle: true,
+		ownsDocuments: document == null,
+	});
+	if (!document) privateRoots.set(session.rootScope.doc, session);
+	return session;
+}
+
+export function isStandaloneDocument(
+	session: DocumentSession | null,
+	doc: CRDTDocument,
+) {
+	return session === privateRoots.get(doc);
+}
+
 export function createDocumentSession(
 	options: CreateDocumentSessionOptions,
 ): DocumentSession {

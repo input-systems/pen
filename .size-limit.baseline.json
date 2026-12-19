@@ -88,9 +88,9 @@
     {
       "name": "@input/pen-native",
       "path": "packages/rendering/native/dist/*.mjs",
-      "baselineBytes": 26936,
-      "limitBytes": 26936,
-      "note": "First baseline for the native surface and React Native binding (SF3, SF6). 19980 -> 21133: the 19980 figure predates the reviewed surface, whose sources weigh 21283 B in the same build. Re-recorded baseline 2026-12-15 (C2, I6, C3): 21107 -> 25120 for stale input mapped through paragraph splits, joins and moves, multiline paste as one commit, and a flush deadline covering the native call that reports unseen remote changes. Re-recorded baseline 2026-12-15 (AX1, C2, SF6): 25120 -> 26936 for document colors and alignment, host typography and tracking equal-text paragraph moves."
+      "baselineBytes": 35131,
+      "limitBytes": 35131,
+      "note": "First baseline for the native surface and React Native binding (SF3, SF6). 19980 -> 21133: the 19980 figure predates the reviewed surface, whose sources weigh 21283 B in the same build. Re-recorded baseline 2026-12-15 (C2, I6, C3): 21107 -> 25120 for stale input mapped through paragraph splits, joins and moves, multiline paste as one commit, and a flush deadline covering the native call that reports unseen remote changes. Re-recorded baseline 2026-12-15 (AX1, C2, SF6): 25120 -> 26936 for document colors and alignment, host typography and tracking equal-text paragraph moves. Re-recorded baseline 2026-12-19 (API6, C2, SF6): 26936 -> 35131 (+8195 B) for native image projection, conflict-aware photo import, preview and Expo bindings. The shared editing operations live in core."
     },
     {
       "name": "@input/pen-interop",

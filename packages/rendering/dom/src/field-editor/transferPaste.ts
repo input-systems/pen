@@ -1,5 +1,6 @@
 import {
 	normalizePendingBlocksForImport,
+	prepareImageInsertion,
 	reportPendingBlockImportViolations,
 	resolveBlockFlowCapability,
 } from "@input/pen-core";
@@ -34,14 +35,10 @@ import {
 	canAcceptImageTransfer,
 	getAssetProvider,
 	getImageFiles,
-	insertUploadedImages,
+	admitUploadedImages,
 	uploadImageFiles,
 } from "./transferImages";
-import {
-	IMAGE_BLOCK_TYPE,
-	type ExecuteTransferOptions,
-	type UploadedImage,
-} from "./transferTypes";
+import { IMAGE_BLOCK_TYPE, type ExecuteTransferOptions } from "./transferTypes";
 import { shouldAllowDirectBlockPaste } from "../utils/flowCapabilities";
 import { originForTransfer } from "./selectionReader";
 
@@ -210,21 +207,16 @@ export async function executePasteTransfer(
 			return false;
 		}
 
+		if (!selectionSnapshotMatches(editor, selectionBefore)) return true;
+		const insert = prepareImageInsertion(editor);
+		if (!insert) return true;
 		const uploaded = await uploadImageFiles(
 			getImageFiles(dataTransfer),
 			assetProvider,
 			{ editor },
 		);
-		if (uploaded.length === 0) {
-			return true;
-		}
-
-		return executePasteImageTransfer({
-			editor,
-			uploaded,
-			cursorBefore,
-			selectionBefore,
-		});
+		insert(admitUploadedImages(editor, uploaded));
+		return true;
 	}
 
 	if (plainText) {
@@ -262,24 +254,6 @@ export async function executePasteTransfer(
 	}
 
 	return false;
-}
-
-function executePasteImageTransfer(options: {
-	editor: Editor;
-	uploaded: UploadedImage[];
-	cursorBefore: ReturnType<typeof getTransferCursorContext>;
-	selectionBefore: ReturnType<typeof snapshotTransferSelection>;
-}): boolean {
-	const { editor, uploaded, cursorBefore, selectionBefore } = options;
-	if (!selectionSnapshotMatches(editor, selectionBefore)) {
-		return true;
-	}
-
-	const { position } = deleteSelectionForTransfer(editor, cursorBefore);
-	insertUploadedImages(editor, uploaded, position ?? "last", {
-		undoGroup: false,
-	});
-	return true;
 }
 
 /**

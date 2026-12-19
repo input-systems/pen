@@ -20,20 +20,31 @@ afterEach(async () => {
 });
 
 /** A collaborative editor bound to a surface, with helpers that act as the native view. */
-export async function open(doc = new Y.Doc(), canEdit?: () => boolean) {
+export async function open(
+	source: Y.Doc | "standalone" = new Y.Doc(),
+	canEdit?: () => boolean,
+) {
+	const shared = source !== "standalone";
+	const doc = shared ? source : new Y.Doc();
 	const crdt = yjsAdapter({ awareness: createYjsAwareness });
 	const editor = createHeadlessEditor({
-		crdt,
-		document: wrapYjsDocument(crdt, doc),
+		...(shared ? { crdt, document: wrapYjsDocument(crdt, doc) } : {}),
 		documentProfile: "structured",
 		preset: {
 			resolve: () => ({
 				schema: createDefaultSchema(),
 				extensions: [
 					undoExtension(),
-					multiplayerExtension({
-						user: { id: String(doc.clientID), name: "Writer" },
-					}),
+					...(shared
+						? [
+								multiplayerExtension({
+									user: {
+										id: String(doc.clientID),
+										name: "Writer",
+									},
+								}),
+							]
+						: []),
 				],
 			}),
 		},

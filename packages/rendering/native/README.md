@@ -2,7 +2,7 @@
 
 **Pen** — rich text on iOS 16.4+ via UIKit or Expo
 
-**Your app** — toolbar, images, tables, storage, sync
+**Your app** — toolbar, image storage, tables, sync
 
 ## Install
 
@@ -220,7 +220,7 @@ export function SaveNote({ editor, save }: Props) {
 | `textStyle`     | Fonts, spacing, indentation and colors     | iOS defaults                            |
 | `resolveColor`  | Map document colors to React Native colors | Use document colors directly            |
 
-**Ref** — `focus()`, `blur()`, `toggleFormat()`, `setLink()`, `flush()`
+**Ref** — `focus()`, `blur()`, `toggleFormat()`, `setLink()`, `pickImages()`, `cancelImageImport()`, `flush()`
 
 Set `placeholder` to show a hint while the editor is empty. The hint follows the block’s font, alignment and indentation, including lists and quotes.
 
@@ -252,6 +252,14 @@ export function StyledNote({ editor }: { editor: Editor }) {
 ```
 
 </details>
+
+## Images on iOS
+
+Pass a `NativeAssetProvider` to `<PenEditor assets={assets} />`. Return an authorized local file URL or `undefined` from `assets.preview(src)`. Pen renders each image at its paragraph position, constrains it to the editor width, and displays a placeholder until the file is available. The renderer never fetches a document URL directly.
+
+Paste an image or call `pickImages()` to open Photos. In `assets.upload(file)`, synchronously move the temporary file into app storage and return an `AssetRef`. Return the durable block source from `assets.resolve(ref)`. Use the optional `beginImport()` and `finishImport(committed)` hooks to stage a batch and release every file whose reference was declined. Upload to the network separately. Throw to skip a file. Handle `onImageImportError` for failed imports. Tap to select an image, press Delete to remove it or hold and drag to move it. Selection, moves and undo use Pen block IDs.
+
+Use `onImageImportChange` to show progress and offer `cancelImageImport()`. Typing can continue during a paste or import. Pen tracks the target from the moment Photos opens. In a shared document, a mid-paragraph photo goes directly below the paragraph so concurrent edits keep their original character identities. Changing the selected content cancels the import. Each batch keeps readable images in order and reports failures once. A failed preview reports its document source through `onImagePreviewError` so the host can supply a fresh file.
 
 ## Other native hosts
 

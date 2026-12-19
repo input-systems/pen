@@ -201,7 +201,7 @@ function emitAssetBlockedUrl(editor: Editor, raw: unknown): void {
 	});
 }
 
-function admitUploadedImages(
+export function admitUploadedImages(
 	editor: Editor,
 	uploaded: UploadedImage[],
 ): UploadedImage[] {

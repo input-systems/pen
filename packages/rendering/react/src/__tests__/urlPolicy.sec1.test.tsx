@@ -7,7 +7,7 @@ import { createEditor as createCoreEditor } from "@input/pen-core";
 import { urlPolicyExtension, type UrlPolicy } from "@input/pen-dom";
 import { defaultPreset } from "@input/pen";
 import { defaultSchema } from "@input/pen-schema";
-import type { DocumentOp } from "@input/pen-types";
+import type { AssetProvider, DocumentOp } from "@input/pen-types";
 import { Pen } from "../primitives/index";
 
 (
@@ -63,9 +63,27 @@ const SURFACES: Array<{
 		attribute: "href",
 		selector: '[data-block-id="linked"] a',
 		ops: (url) => [
-			{ type: "insert-block", blockId: "linked", blockType: "paragraph", props: {}, position: "last" },
-			{ type: "splice-text", blockId: "linked", from: 0, to: 0, insert: "click" },
-			{ type: "format-text", blockId: "linked", from: 0, to: 5, marks: { link: { href: url } } },
+			{
+				type: "insert-block",
+				blockId: "linked",
+				blockType: "paragraph",
+				props: {},
+				position: "last",
+			},
+			{
+				type: "splice-text",
+				blockId: "linked",
+				from: 0,
+				to: 0,
+				insert: "click",
+			},
+			{
+				type: "format-text",
+				blockId: "linked",
+				from: 0,
+				to: 5,
+				marks: { link: { href: url } },
+			},
 		],
 	},
 	{
@@ -74,9 +92,29 @@ const SURFACES: Array<{
 		selector:
 			'[data-pen-table-cell][data-cell-row="0"][data-cell-col="0"] a',
 		ops: (url) => [
-			{ type: "insert-block", blockId: "t1", blockType: "table", props: {}, position: "last" },
-			{ type: "splice-text", blockId: "t1", cell: CELL, from: 0, to: 0, insert: "click" },
-			{ type: "format-text", blockId: "t1", cell: CELL, from: 0, to: 5, marks: { link: { href: url } } },
+			{
+				type: "insert-block",
+				blockId: "t1",
+				blockType: "table",
+				props: {},
+				position: "last",
+			},
+			{
+				type: "splice-text",
+				blockId: "t1",
+				cell: CELL,
+				from: 0,
+				to: 0,
+				insert: "click",
+			},
+			{
+				type: "format-text",
+				blockId: "t1",
+				cell: CELL,
+				from: 0,
+				to: 5,
+				marks: { link: { href: url } },
+			},
 		],
 	},
 ];
@@ -84,6 +122,7 @@ const SURFACES: Array<{
 async function renderUrl(
 	surface: (typeof SURFACES)[number],
 	url: string,
+	preview?: AssetProvider["preview"],
 ): Promise<{ element: Element | null; html: string }> {
 	const editor = createCoreEditor({
 		schema: defaultSchema,
@@ -99,9 +138,19 @@ async function renderUrl(
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
+	const assets: AssetProvider | undefined = preview
+		? {
+				upload: async () => {
+					throw new Error("unexpected upload");
+				},
+				resolve: (ref) => ref.url,
+				delete: async () => {},
+				preview,
+			}
+		: undefined;
 	await act(async () => {
 		root.render(
-			<Pen.Editor.Root editor={editor}>
+			<Pen.Editor.Root editor={editor} assets={assets}>
 				<Pen.Editor.Content />
 			</Pen.Editor.Root>,
 		);
@@ -117,6 +166,19 @@ async function renderUrl(
 }
 
 describe("SEC1 React host urlPolicy", () => {
+	it("SEC1: renders only authorized previews and never falls back to the stored URL", async () => {
+		const raw = "https://example.test/original.png";
+		const surface = SURFACES[0]!;
+		const allowed = await renderUrl(surface, raw, (src) =>
+			src === raw ? ADMITTED_BLOB : undefined,
+		);
+		expect(allowed.element?.getAttribute("src")).toBe(ADMITTED_BLOB);
+		for (const url of [undefined, DENIED]) {
+			const blocked = await renderUrl(surface, raw, () => url);
+			expect(blocked.element?.getAttribute("src")).toBeNull();
+		}
+	});
+
 	it.each(SURFACES)(
 		"SEC1: $name omits a default-admitted URL the host wrap denies",
 		async (surface) => {

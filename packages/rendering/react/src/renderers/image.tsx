@@ -18,8 +18,14 @@ function ImageFigure({
 	block: BlockHandle;
 	ctx: BlockRenderContext;
 }) {
-	const { editor } = useEditorContext();
-	const src = resolveEditorUrl(editor, block.props?.src, "image");
+	const { editor, assets } = useEditorContext();
+	const source = block.props?.src;
+	// A pending preview must not fall through to a network request for the document source.
+	const preview =
+		assets?.preview && typeof source === "string"
+			? assets.preview(source)
+			: source;
+	const src = resolveEditorUrl(editor, preview, "image");
 	const caption = (block.props?.caption as string) ?? "";
 	const width = block.props?.width as number | undefined;
 	const a11y = resolveSchemaA11y(editor, {
