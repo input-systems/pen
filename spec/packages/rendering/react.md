@@ -99,3 +99,7 @@ Workspace package at version `0.7.0`; intended usage is current-state but still 
 - Do not push core runtime, transport, or auth concerns into the React layer.
 - Do not let React component state become a second document authority.
 - Do not reimplement shared document keyboard, selection transition, table-cell, or DOM editing behavior locally just because React is the primary renderer.
+
+## Image previews
+
+The default image renderer asks `assets.preview(src)` for the display source when provided. An unresolved preview leaves the image unloaded. The editor URL policy applies to the preview. Rendering never changes the stored source.

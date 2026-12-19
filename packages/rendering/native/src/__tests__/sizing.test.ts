@@ -29,6 +29,9 @@ it("API6: only an embedded editor overrides the host height", async () => {
 			root.render(
 				createElement(NativeEditor, {
 					ref: null,
+					acceptsImages: false,
+					onImagePreviewError: () => {},
+					onImageImportChange: () => {},
 					snapshot: native(),
 					scrollEnabled,
 					style,

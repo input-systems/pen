@@ -109,3 +109,7 @@ Workspace package at version `0.7.0`; intended usage is current-state but still 
 - Do not put React- or Vue-specific component abstractions here.
 - Do not let DOM convenience code become a second source of document truth.
 - Do not collapse host-app keyboard UX, app chrome, or renderer composition into the field-editor engine.
+
+## Image file paste
+
+Capture the target with `prepareImageInsertion` before upload. Admit uploaded sources through the editor URL policy and pass the batch to core. Drop uses its pointer target.

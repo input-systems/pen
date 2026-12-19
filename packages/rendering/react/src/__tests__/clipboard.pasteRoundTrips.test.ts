@@ -224,7 +224,13 @@ describe("@input/pen-react clipboard: paste round-trips", () => {
 			: null;
 
 		expect(assetProvider.upload).toHaveBeenCalledTimes(1);
-		expect(blockOrder).toHaveLength(2);
+		// Pasting at the end leaves the caret in a new editable paragraph.
+		expect(blockOrder).toHaveLength(3);
+		expect(editor.lastBlock()?.type).toBe("paragraph");
+		expect(editor.selection).toMatchObject({
+			type: "text",
+			focus: { blockId: blockOrder[2], offset: 0 },
+		});
 		expect(insertedImage?.type).toBe("image");
 		expect(insertedImage?.props).toMatchObject({
 			src: "memory://test.png",

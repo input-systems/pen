@@ -30,6 +30,7 @@ const ASSET_PROVIDER_KEYS = [
 	"maxSize",
 	"upload",
 	"resolve",
+	"preview",
 	"delete",
 ] as const satisfies readonly (keyof AssetProvider)[];
 
@@ -109,9 +110,9 @@ describe("PenPersistence (DUR6 / API10)", () => {
 		expect(loaded.state).toBeInstanceOf(Uint8Array);
 	});
 
-	it("DUR6: locks the four AssetProvider members", () => {
-		expect(ASSET_PROVIDER_KEYS).toHaveLength(4);
-		expect(new Set(ASSET_PROVIDER_KEYS).size).toBe(4);
+	it("DUR6: locks the five AssetProvider members", () => {
+		expect(ASSET_PROVIDER_KEYS).toHaveLength(5);
+		expect(new Set(ASSET_PROVIDER_KEYS).size).toBe(5);
 	});
 
 	it("DUR6: a host implementation satisfies AssetProvider", async () => {

@@ -23,7 +23,8 @@ Types live in `persistence.ts`. This file does not change them.
 | --- | --- | --- |
 | `maxSize` | implemented | Read by `uploadImageFiles` and `applyHtmlImageSrcPolicy` before `upload`; forwarded as `AssetUploadOptions.maxSize`. |
 | `upload` | implemented | Called by `uploadImageFiles` (paste/drop) and `applyHtmlImageSrcPolicy` when `imageSrc` is `"ingest"`. |
-| `resolve` | implemented | Called after a successful `upload` at the same two sites. |
+| `resolve` | implemented | Returns the durable source after upload. |
+| `preview` | optional | Resolve a source for display only. The native renderer accepts only local file URLs. |
 | `delete` | host-implemented | Pen never calls it. Hosts own reference counting; a removed block is not a delete. |
 
 ## AssetUploadOptions

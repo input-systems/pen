@@ -5,3 +5,4 @@ export {
 	type PenTextStyle,
 } from "./PenEditor";
 export type { PenFormat, PenFormatState } from "./formatting";
+export type { NativeImageFile, NativeAssetProvider } from "./images";

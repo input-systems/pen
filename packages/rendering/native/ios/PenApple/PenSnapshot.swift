@@ -12,6 +12,16 @@ public struct PenSnapshot: Decodable, Sendable {
     let canRedo: Bool
     let cursors: [Cursor]
 
+    var images: [Image]?
+    struct Image: Decodable, Equatable, Sendable {
+        let start: Int
+        let id: String
+        let revision: Int?
+        let alt: String
+        let width: CGFloat?
+        let uri: String?
+    }
+
     var textStyle: TextStyle?
 
     struct TextStyle: Decodable, Equatable, Sendable {

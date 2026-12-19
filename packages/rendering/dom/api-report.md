@@ -540,6 +540,7 @@
 
 ### function
 
+- admitUploadedImages
 - canAcceptImageTransfer
 - getAssetProvider
 - getImageFiles

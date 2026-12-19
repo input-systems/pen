@@ -1,5 +1,6 @@
 import Foundation
 #if canImport(UIKit)
+import PhotosUI
 import UIKit
 #endif
 import Testing
@@ -685,5 +686,189 @@ func historyAvailabilityFollowsTheAcceptedSnapshot() throws {
     #expect(input["selectionStart"] as? Int == 4)
     #expect(input["selectionEnd"] as? Int == 4)
     #expect(inputs.count == 1)
+}
+#endif
+
+#if canImport(UIKit)
+@MainActor @Test("N1: an image fills one unit, resizes with the view and clears on removal")
+func imageAttachment() async throws {
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 360)).image { context in
+        UIColor.systemTeal.setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 720, height: 360))
+    }
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    try image.pngData()?.write(to: url)
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 352, height: 500), textContainer: nil)
+    view.apply(json: """
+        {"text":"A\\n\\ufffc\\nB","runs":[],"images":[{"id":"photo","start":2,"alt":"Lake","uri":"\(url.absoluteString)"}],
+        "start":2,"end":3,"ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[]}
+        """)
+    #expect(view.snapshotError == nil)
+    func attachment() -> NSTextAttachment? {
+        view.textStorage.attribute(.attachment, at: 2, effectiveRange: nil) as? NSTextAttachment
+    }
+    let deadline = ContinuousClock.now + .seconds(3)
+    while attachment()?.bounds.width != 320 && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(attachment()?.bounds.size == CGSize(width: 320, height: 160))
+    #expect(attachment()?.accessibilityLabel == "Lake")
+    #expect(view.selectedRange == NSRange(location: 2, length: 1))
+    view.frame.size.width = 224
+    view.setNeedsLayout()
+    view.layoutIfNeeded()
+    #expect(attachment()?.bounds.width == 192)
+    view.apply(json: frame)
+    #expect(attachment() == nil)
+}
+
+@MainActor @Test("N1: image moves take priority over attachment gestures but leave the enclosing scroll view alone")
+func imageGesturePriority() throws {
+    let view = PenTextView(frame: .zero, textContainer: nil)
+    let scroll = UIScrollView()
+    scroll.addSubview(view)
+    let press = try #require(view.gestureRecognizers?.first { $0 is UILongPressGestureRecognizer && $0.delegate is PenImages })
+    let images = try #require(press.delegate as? PenImages)
+    let lift = UIPanGestureRecognizer()
+    view.addGestureRecognizer(lift)
+    #expect(images.gestureRecognizer(press, shouldBeRequiredToFailBy: lift))
+    #expect(!images.gestureRecognizer(press, shouldBeRequiredToFailBy: scroll.panGestureRecognizer))
+}
+
+@MainActor @Test("N1: paste reads a local image as a temporary file without putting the bytes into the document")
+func importPhoto() async throws {
+    let (window, _, view) = try focusedEditor("Hello")
+    defer { window.isHidden = true }
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 8)).image { context in
+        context.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
+    }
+    let source = NSItemProvider(item: image.pngData()! as NSData, typeIdentifier: "public.png")
+    let photos = PenPhotos(view: view)
+    var files: [[String: Any]]?
+    view.onInput = { files = $0["files"] as? [[String: Any]] }
+    photos.load([source])
+    let deadline = ContinuousClock.now + .seconds(3)
+    while photos.loading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    let file = try #require(files?.first)
+    let url = try #require((file["uri"] as? String).flatMap(URL.init(string:)))
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(file["mimetype"] as? String == "image/png")
+    #expect(try Data(contentsOf: url) == image.pngData())
+    #expect(view.text == "Hello")
+}
+
+@MainActor @Test("N1: keep typing during a partial paste and place surviving images at the original caret")
+func partialPaste() async throws {
+    let (window, _, view) = try focusedEditor("Hello")
+    defer { window.isHidden = true }
+    let bytes = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { _ in }
+    let good = NSItemProvider(item: bytes as NSData, typeIdentifier: "public.png")
+    let broken = NSItemProvider(item: Data([1]) as NSData, typeIdentifier: "public.png")
+    var event: [String: Any]?
+    view.onInput = { if $0["files"] != nil { event = $0 } }
+    view.photos.load([broken, good])
+    #expect(view.isImportingImages)
+    #expect(view.textView(view, shouldChangeTextIn: view.selectedRange, replacementText: "!"))
+    view.insertText("!")
+    let deadline = ContinuousClock.now + .seconds(3)
+    while view.isImportingImages && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(view.text == "Hello!")
+    #expect(event?["start"] as? Int == 5)
+    #expect(event?["partial"] as? Bool == true)
+    #expect((event?["files"] as? [[String: Any]])?.count == 1)
+}
+
+@MainActor @Test("C2: track the target while Photos is open and ignore a superseded picker")
+func pickerConflict() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), textContainer: nil)
+    view.apply(state("abcde", selection: NSRange(location: 1, length: 3)))
+    var imports = [Bool]()
+    var rejected = 0
+    view.onImageImportChange = { imports.append($0) }
+    view.onInput = { if ($0["files"] as? [Any])?.isEmpty == true { rejected += 1 } }
+    let picker = PHPickerViewController(configuration: PHPickerConfiguration())
+    view.photos.beginPicking(picker)
+    view.photos.finishIfReady()
+    #expect(view.isImportingImages)
+    view.apply(state("abPEERcde", revision: 2, selection: NSRange(location: 1, length: 7)))
+    #expect(!view.isImportingImages)
+    #expect(view.text == "abPEERcde")
+    #expect(rejected == 1)
+    let next = PHPickerViewController(configuration: PHPickerConfiguration())
+    view.photos.beginPicking(next)
+    view.photos.picker(picker, didFinishPicking: [])
+    #expect(view.isImportingImages)
+    view.photos.picker(next, didFinishPicking: [])
+    #expect(imports == [true, false, true, false])
+    #expect(rejected == 1)
+}
+
+@MainActor @Test("C2: a replacement photo cancels an import targeting the old photo")
+func changedPhotoDuringImport() throws {
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 240), textContainer: nil)
+    func render(_ revision: Int) {
+        view.apply(json: """
+            {"text":"\\ufffc","runs":[],"images":[{"id":"photo","revision":\(revision),"start":0,"alt":"Lake"}],
+            "start":0,"end":1,"ack":0,"revision":\(revision),"canUndo":false,"canRedo":false,"cursors":[]}
+            """)
+    }
+    render(1)
+    var rejected = false
+    view.onInput = { rejected = ($0["files"] as? [Any])?.isEmpty == true }
+    let bytes = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { _ in }
+    view.photos.load([NSItemProvider(item: bytes as NSData, typeIdentifier: "public.png")])
+    #expect(view.isImportingImages)
+    render(2)
+    #expect(!view.isImportingImages)
+    #expect(rejected)
+}
+
+@MainActor @Test("N1: cancelling an import releases the editor and drops late completions")
+func cancelledPaste() async throws {
+    let (window, _, view) = try focusedEditor("Hello")
+    defer { window.isHidden = true }
+    let bytes = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { _ in }
+    let source = NSItemProvider(item: bytes as NSData, typeIdentifier: "public.png")
+    var events = [Bool]()
+    view.onImageImportChange = { events.append($0) }
+    view.onInput = { #expect($0["files"] == nil) }
+    view.photos.load([source])
+    view.photos.cancel()
+    #expect(!view.isImportingImages)
+    #expect(events == [true, false])
+    view.photos.load([source])
+    view.removeFromSuperview()
+    #expect(!view.isImportingImages)
+    #expect(events == [true, false, true, false])
+}
+
+@MainActor @Test("N1: a corrupt preview reports one failure and accepts refreshed bytes")
+func retryImagePreview() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    try Data([1]).write(to: url)
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 352, height: 500), textContainer: nil)
+    var failures = [String]()
+    view.onImagePreviewError = { id, uri in
+        #expect(uri == url.absoluteString)
+        failures.append(id)
+    }
+    let image = """
+        {"text":"\\ufffc","runs":[],"images":[{"id":"photo","start":0,"alt":"Lake","width":100,"uri":"\(url.absoluteString)"}],
+        "start":0,"end":0,"ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[]}
+        """
+    view.apply(json: image)
+    let deadline = ContinuousClock.now + .seconds(3)
+    while failures.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(failures == ["photo"])
+    view.redrawImages()
+    view.apply(json: frame)
+    try UIGraphicsImageRenderer(size: CGSize(width: 100, height: 80)).pngData { _ in }.write(to: url)
+    view.apply(json: image.replacingOccurrences(of: "\"revision\":1", with: "\"revision\":100"))
+    func width() -> CGFloat? { (view.textStorage.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?.bounds.width }
+    while width() != 100 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(width() == 100)
+    #expect(failures == ["photo"])
 }
 #endif

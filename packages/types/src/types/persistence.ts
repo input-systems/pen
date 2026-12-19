@@ -147,7 +147,11 @@ export interface AssetUploadOptions {
 	onProgress?: (progress: number) => void;
 }
 
-export interface AssetProvider {
+/** Hosts choose the file type and whether local storage is synchronous. */
+export interface AssetProvider<
+	TFile = File | Blob,
+	TResult extends AssetRef | Promise<AssetRef> = Promise<AssetRef>,
+> {
 	/**
 	 * Host-declared maximum upload size in bytes.
 	 *
@@ -165,14 +169,16 @@ export interface AssetProvider {
 	 * `@input/pen-interop/html` `applyHtmlImageSrcPolicy` when `imageSrc` is
 	 * `"ingest"`.
 	 */
-	upload(file: File | Blob, options?: AssetUploadOptions): Promise<AssetRef>;
+	upload(file: TFile, options?: AssetUploadOptions): TResult;
 	/**
-	 * Return a URL the renderer can use for `ref`.
+	 * Return the durable source stored in the image block.
 	 *
 	 * @remarks
 	 * Called after a successful `upload` at the same two sites.
 	 */
 	resolve(ref: AssetRef): string;
+	/** Display-only URL for a stored source. Never save a preview in the document. */
+	preview?(src: string): string | undefined;
 	/**
 	 * Remove an asset from host storage.
 	 *

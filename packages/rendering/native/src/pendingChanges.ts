@@ -76,14 +76,26 @@ function getSplices(
 		const split = !splice.insertLength;
 		const [source, target] = split ? [after, before] : [before, after];
 		const start = (split ? current.end : prior.end) + 1;
-		const next = [...source.blocks.values()].find(
-			(other) => other.start === start,
-		);
+		// Inserting photos puts other blocks between the split's head and tail.
+		const destination =
+			split &&
+			summary.structural.find(
+				(change) =>
+					change.type === "block-split" &&
+					change.blockId === current.id,
+			);
+		const next =
+			destination && destination.type === "block-split"
+				? after.blocks.get(destination.newBlockId)
+				: [...source.blocks.values()].find(
+						(other) => other.start === start,
+					);
 		const moved = split
 			? before.text.slice(prior.start + splice.from, prior.end)
 			: after.text.slice(current.start + splice.from, current.end);
 		if (
 			!next ||
+			next.start < start ||
 			target.blocks.has(next.id) ||
 			source.text.slice(next.start, next.end) !== moved
 		)
@@ -216,15 +228,42 @@ export class PendingChanges {
 		after: Projection,
 		summary?: ChangeSummary,
 	) {
-		// Moving equal paragraphs changes their identity at an offset without changing the text.
-		if (before.text === after.text && !summary?.structural.length) return;
+		// A replacement photo can occupy the same object character with different content.
+		const images = new Map(
+			after.images.map((image) => [image.id, image.src]),
+		);
+		const replaced = before.images.filter(
+			(image) => images.get(image.id) !== image.src,
+		);
+		if (
+			!replaced.length &&
+			before.text === after.text &&
+			!summary?.structural.length
+		)
+			return;
 		this.pending.push({
 			revision,
-			plan: (input) =>
-				summary
+			plan: (input) => {
+				const splices = summary
 					? getSplices(before, after, summary, input)
-					: [getTextDifference(before.text, after.text)],
-			structural: Boolean(summary?.structural.length),
+					: [getTextDifference(before.text, after.text)];
+				for (const { start } of replaced) {
+					if (
+						!splices.some(
+							({ from, to }) => from <= start && start < to,
+						)
+					) {
+						splices.push({
+							from: start,
+							to: start + 1,
+							insertLength: 1,
+						});
+					}
+				}
+				return splices.sort((a, b) => a.from - b.from);
+			},
+			structural:
+				replaced.length > 0 || Boolean(summary?.structural.length),
 		});
 	}
 
@@ -257,11 +296,19 @@ export class PendingChanges {
 		);
 	}
 
-	map(range: NativeRange): NativeRange {
+	map(range: NativeRange): NativeRange;
+	map(range: NativeRange, mode: "replace"): NativeRange | null;
+	map(range: NativeRange, mode?: "replace"): NativeRange | null {
 		let { start, end } = range;
 		for (const change of this.pending) {
 			const { typingEnd } = change;
 			const splices = change.splices ?? change.plan({ start, end });
+			// A photo replaces a contiguous range. Never include unseen edits in it.
+			if (
+				mode === "replace" &&
+				splices.some(({ from, to }) => start < to && from < end)
+			)
+				return null;
 			start = mapOffset(
 				splices,
 				start,

@@ -61,6 +61,14 @@ function markColor(mark: unknown) {
 export function getProjection(editor: Editor) {
 	const blocks = new Map<string, ProjectedBlock>();
 	const runs: TextRun[] = [];
+	const images: Array<{
+		id: string;
+		revision: number;
+		start: number;
+		src: string;
+		alt: string;
+		width?: number;
+	}> = [];
 	const links: Array<NativeRange & { href: string }> = [];
 	const lists = getListItemSemantics(
 		editor,
@@ -68,7 +76,10 @@ export function getProjection(editor: Editor) {
 	);
 	let text = "";
 	for (const block of editor.documentState.allBlocks()) {
-		if (!usesInlineTextSelection(editor.schema.resolve(block.type)))
+		if (
+			block.type !== "image" &&
+			!usesInlineTextSelection(editor.schema.resolve(block.type))
+		)
 			continue;
 		if (blocks.size) text += "\n";
 		const start = text.length;
@@ -90,33 +101,48 @@ export function getProjection(editor: Editor) {
 			underline: false,
 			strikethrough: false,
 		};
-		for (const { insert, attributes } of block.inlineDeltas()) {
-			const from = text.length;
-			text += typeof insert === "string" ? insert : "\uFFFC";
-			const href = (attributes?.link as { href?: unknown } | null)?.href;
-			const link = typeof href === "string" ? href : undefined;
-			// a link spans several runs when the text inside it changes style
-			const previous = links[links.length - 1];
-			if (link && previous?.href === link && previous.end === from)
-				previous.end = text.length;
-			else if (link)
-				links.push({ start: from, end: text.length, href: link });
-			runs.push({
-				...style,
-				start: from,
-				end: text.length,
-				bold: Boolean(attributes?.bold),
-				italic: Boolean(attributes?.italic),
-				underline: Boolean(attributes?.underline),
-				strikethrough: Boolean(attributes?.strikethrough),
-				link,
-				textColor: markColor(attributes?.textColor),
-				backgroundColor:
-					markColor(attributes?.backgroundColor) ??
-					markColor(attributes?.highlight),
-				code: attributes?.code ? true : undefined,
+		if (block.type === "image") {
+			const { src, alt, width } = block.props;
+			images.push({
+				id: block.id,
+				revision: editor.getBlockRevision(block.id),
+				start,
+				src: typeof src === "string" ? src : "",
+				alt: typeof alt === "string" ? alt : "",
+				width:
+					typeof width === "number" && width > 0 ? width : undefined,
 			});
-		}
+			text += "\uFFFC";
+			runs.push({ ...style, start, end: text.length });
+		} else
+			for (const { insert, attributes } of block.inlineDeltas()) {
+				const from = text.length;
+				text += typeof insert === "string" ? insert : "\uFFFC";
+				const href = (attributes?.link as { href?: unknown } | null)
+					?.href;
+				const link = typeof href === "string" ? href : undefined;
+				// a link spans several runs when the text inside it changes style
+				const previous = links[links.length - 1];
+				if (link && previous?.href === link && previous.end === from)
+					previous.end = text.length;
+				else if (link)
+					links.push({ start: from, end: text.length, href: link });
+				runs.push({
+					...style,
+					start: from,
+					end: text.length,
+					bold: Boolean(attributes?.bold),
+					italic: Boolean(attributes?.italic),
+					underline: Boolean(attributes?.underline),
+					strikethrough: Boolean(attributes?.strikethrough),
+					link,
+					textColor: markColor(attributes?.textColor),
+					backgroundColor:
+						markColor(attributes?.backgroundColor) ??
+						markColor(attributes?.highlight),
+					code: attributes?.code ? true : undefined,
+				});
+			}
 		if (text.length === start) runs.push({ ...style, start, end: start });
 		blocks.set(block.id, {
 			id: block.id,
@@ -128,7 +154,7 @@ export function getProjection(editor: Editor) {
 			hasChildren: editor.documentState.childrenOf(block.id).length > 0,
 		});
 	}
-	return { text, runs, blocks, links };
+	return { text, runs, blocks, links, images };
 }
 
 export type Projection = ReturnType<typeof getProjection>;
@@ -182,6 +208,12 @@ function toNativeRange(projection: Projection, anchor: Point, focus: Point) {
 
 export function getSelection(editor: Editor, projection: Projection) {
 	const selection = editor.selection;
+	if (selection?.type === "block") {
+		const image = projection.images.find(
+			(item) => item.id === selection.head,
+		);
+		if (image) return { start: image.start, end: image.start + 1 };
+	}
 	const range =
 		selection?.type === "text"
 			? toNativeRange(projection, selection.anchor, selection.focus)

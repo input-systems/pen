@@ -235,6 +235,7 @@ export {
 	spliceDeleteOp,
 	spliceInsertOp,
 } from "./ops/recipes";
+export { applyImageEdit, prepareImageInsertion } from "./ops/images";
 export {
 	replaceRangeOps,
 	type RangeReplaceResult,

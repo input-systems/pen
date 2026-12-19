@@ -13,11 +13,14 @@ import {
 import type { StyleProp, ViewStyle } from "react-native";
 
 import type { PenFormat, PenFormatState } from "./formatting";
+import type { NativeAssetProvider } from "./images";
 import { createNativeSurface } from "./nativeSurface";
 
 /** Imperative controls for the mounted editor. Await flush before serializing or closing the document. */
 export interface PenEditorRef {
 	focus(): void;
+	pickImages(): void;
+	cancelImageImport(): void;
 	/** Resolves to true when the flushed frame shows another writer's change the view had not rendered when flush was called. */
 	flush(): Promise<boolean>;
 	blur(): void;
@@ -40,6 +43,13 @@ export interface PenTextStyle {
 /** Supply a ready Pen editor. The host owns its lifetime and any surrounding toolbar. */
 export interface PenEditorProps {
 	editor: Editor;
+	/** Upload returns a durable ref. Only preview() can supply a local file URL to UIKit. */
+	assets?: NativeAssetProvider;
+	onImageImportError?: () => void;
+	/** Reports pending picker and paste work. Typing remains available. */
+	onImageImportChange?: (loading: boolean) => void;
+	/** The host may supply a fresh file for a preview that could not be decoded. */
+	onImagePreviewError?: (src: string) => void;
 	textStyle?: PenTextStyle;
 	/** Translate document palette names to CSS colors before rendering. */
 	resolveColor?: (
@@ -61,7 +71,10 @@ export interface PenEditorProps {
 }
 
 // the view's flush commits marked text and returns the last input sequence
-export type ViewMethods = Pick<PenEditorRef, "focus" | "blur"> & {
+export type ViewMethods = Pick<
+	PenEditorRef,
+	"focus" | "blur" | "pickImages" | "cancelImageImport"
+> & {
 	flush(): Promise<number>;
 };
 
@@ -76,6 +89,10 @@ export function PenEditor({
 	autoFocus,
 	accessibilityLabel,
 	onFormatChange,
+	assets,
+	onImageImportError,
+	onImageImportChange,
+	onImagePreviewError,
 	onFocus,
 	onBlur,
 	...props
@@ -120,6 +137,8 @@ export function PenEditor({
 				return surface.flush(view.current.flush());
 			},
 			focus: () => view.current?.focus(),
+			pickImages: () => view.current?.pickImages(),
+			cancelImageImport: () => view.current?.cancelImageImport(),
 			blur: () => view.current?.blur(),
 			toggleFormat: surface.toggleFormat,
 			setLink: surface.setLink,
@@ -136,11 +155,28 @@ export function PenEditor({
 			<EditorView
 				key={editor.internals.viewId}
 				{...props}
+				assets={assets}
 				ref={view}
 				autoFocus={focusOnMount.current}
 				editorLabel={accessibilityLabel}
 				snapshot={snapshot.native}
-				onPenInput={({ nativeEvent }) => surface.receive(nativeEvent)}
+				acceptsImages={!!assets}
+				onImageImportChange={({ nativeEvent }) =>
+					onImageImportChange?.(nativeEvent.loading)
+				}
+				onImagePreviewError={({ nativeEvent }) => {
+					const image = snapshot.native.images.find(
+						(item) => item.id === nativeEvent.id,
+					);
+					if (
+						image &&
+						assets?.preview?.(image.src) === nativeEvent.uri
+					)
+						onImagePreviewError?.(image.src);
+				}}
+				onPenInput={({ nativeEvent }) =>
+					surface.receive(nativeEvent, assets, onImageImportError)
+				}
 				onRendered={({ nativeEvent }) =>
 					surface.rendered(nativeEvent.revision)
 				}

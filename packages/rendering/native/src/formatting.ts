@@ -1,4 +1,8 @@
-import { convertBlockOps, marksAtOffset } from "@input/pen-core";
+import {
+	convertBlockOps,
+	marksAtOffset,
+	usesInlineTextSelection,
+} from "@input/pen-core";
 import type { Editor } from "@input/pen-types";
 
 import type { NativeRange, Projection } from "./projection";
@@ -38,14 +42,18 @@ export function getFormatState(
 	const { start, end } = range;
 	const hasSelection = start !== end;
 	const selected = projection.runs.filter(
-		(run) => run.start < run.end && start < run.end && end > run.start,
+		(run) =>
+			run.block !== "image" &&
+			run.start < run.end &&
+			start < run.end &&
+			end > run.start,
 	);
 	const active = projection.runs.find((run) => start <= run.end);
-	const blockType =
-		hasSelection &&
-		editor.getSelectedBlocks().some((block) => block.type !== active?.block)
-			? undefined
-			: active?.block;
+	const blocks = hasSelection ? selectedTextBlocks(editor) : [];
+	const first = blocks[0]?.type ?? active?.block;
+	const blockType = blocks.every((block) => block.type === first)
+		? first
+		: undefined;
 	const hasMark = (mark: MarkFormat) => {
 		if (hasSelection)
 			return selected.length > 0 && selected.every((run) => run[mark]);
@@ -76,6 +84,14 @@ export function getInsertMarks(editor: Editor, typing: TypingMarks) {
 	};
 }
 
+function selectedTextBlocks(editor: Editor) {
+	return editor
+		.getSelectedBlocks()
+		.filter((block) =>
+			usesInlineTextSelection(editor.schema.resolve(block.type)),
+		);
+}
+
 /** Turn the selected blocks into the format, or back into paragraphs when it is active. */
 export function toggleBlockFormat(
 	editor: Editor,
@@ -83,10 +99,8 @@ export function toggleBlockFormat(
 	active: boolean,
 ) {
 	const newType = active ? "paragraph" : format;
-	const ops = editor
-		.getSelectedBlocks()
-		.flatMap((block) =>
-			convertBlockOps(editor, { blockId: block.id, newType }),
-		);
+	const ops = selectedTextBlocks(editor).flatMap((block) =>
+		convertBlockOps(editor, { blockId: block.id, newType }),
+	);
 	if (ops.length) editor.apply(ops, { origin: "user" });
 }
