@@ -5,6 +5,7 @@ import ImageIO
 
 @MainActor
 final class PenPhotos: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    private static let imageLimit = 20
     private unowned let view: PenTextView
     private var activePicker: PHPickerViewController?
     private(set) var loading = false
@@ -40,7 +41,7 @@ final class PenPhotos: NSObject, PHPickerViewControllerDelegate, UIAdaptivePrese
         var config = PHPickerConfiguration()
         config.filter = .images
         config.selection = .ordered
-        config.selectionLimit = 20
+        config.selectionLimit = Self.imageLimit
         config.preferredAssetRepresentationMode = .compatible
         let picker = PHPickerViewController(configuration: config)
         beginPicking(picker)
@@ -74,9 +75,11 @@ final class PenPhotos: NSObject, PHPickerViewControllerDelegate, UIAdaptivePrese
     }
 
     func load(_ providers: [NSItemProvider]) {
-        guard !loading, !providers.isEmpty else { return }
+        guard !loading else { return }
+        let images = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+        guard !images.isEmpty else { return }
         captureTarget()
-        read(providers)
+        read(images)
     }
 
     private func captureTarget() {
@@ -86,9 +89,9 @@ final class PenPhotos: NSObject, PHPickerViewControllerDelegate, UIAdaptivePrese
         view.onImageImportChange?(true)
     }
 
-    private func read(_ providers: [NSItemProvider]) {
-        total = providers.count
-        pending = providers.prefix(20).filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+    private func read(_ images: [NSItemProvider]) {
+        total = images.count
+        pending = Array(images.prefix(Self.imageLimit))
         next()
     }
 

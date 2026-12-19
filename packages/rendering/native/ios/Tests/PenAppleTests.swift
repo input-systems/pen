@@ -736,23 +736,27 @@ func imageGesturePriority() throws {
     #expect(!images.gestureRecognizer(press, shouldBeRequiredToFailBy: scroll.panGestureRecognizer))
 }
 
-@MainActor @Test("N1: paste reads a local image as a temporary file without putting the bytes into the document")
-func importPhoto() async throws {
+@MainActor @Test("N1: only photos count toward the paste limit and partial failures",
+                 arguments: [(0, 1), (1, 1), (20, 1), (1, 21)])
+func importPhoto(textCount: Int, photoCount: Int) async throws {
     let (window, _, view) = try focusedEditor("Hello")
     defer { window.isHidden = true }
     let image = UIGraphicsImageRenderer(size: CGSize(width: 12, height: 8)).image { context in
         context.fill(CGRect(x: 0, y: 0, width: 12, height: 8))
     }
     let source = NSItemProvider(item: image.pngData()! as NSData, typeIdentifier: "public.png")
-    let photos = PenPhotos(view: view)
-    var files: [[String: Any]]?
-    view.onInput = { files = $0["files"] as? [[String: Any]] }
-    photos.load([source])
+    let text = NSItemProvider(item: "Caption" as NSString, typeIdentifier: "public.utf8-plain-text")
+    var event: [String: Any]?
+    view.onInput = { if $0["files"] != nil { event = $0 } }
+    view.photos.load(Array(repeating: text, count: textCount) + Array(repeating: source, count: photoCount))
+    defer { view.photos.releaseFiles() }
     let deadline = ContinuousClock.now + .seconds(3)
-    while photos.loading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-    let file = try #require(files?.first)
+    while view.isImportingImages && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(event?["partial"] as? Bool == (photoCount > 20))
+    let files = try #require(event?["files"] as? [[String: Any]])
+    #expect(files.count == min(photoCount, 20))
+    let file = try #require(files.first)
     let url = try #require((file["uri"] as? String).flatMap(URL.init(string:)))
-    defer { try? FileManager.default.removeItem(at: url) }
     #expect(file["mimetype"] as? String == "image/png")
     #expect(try Data(contentsOf: url) == image.pngData())
     #expect(view.text == "Hello")
