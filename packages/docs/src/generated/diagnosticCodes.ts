@@ -228,7 +228,7 @@ export const DIAGNOSTIC_CODE_ROWS: readonly DiagnosticCodeRow[] = [
 	{
 		code: "paste-target-missing",
 		levels: ["warn"],
-		sources: ["rendering/dom/src/field-editor/transferBlockPlacement.ts"],
+		sources: ["core/src/ops/blockPlacement.ts"],
 	},
 	{
 		code: "PEN_APPLY_002",
