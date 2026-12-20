@@ -26,6 +26,9 @@ export interface PenEditorRef {
 	blur(): void;
 	toggleFormat(key: PenFormat): void;
 	setLink(url: string | null): void;
+	setColor(key: "textColor" | "backgroundColor", color: string | null): void;
+	setAlignment(alignment: "left" | "center" | "right"): void;
+	indent(direction: "indent" | "outdent"): void;
 }
 
 /** Host defaults for the native text view. Dimensions are in points. Document marks take precedence. */
@@ -142,6 +145,9 @@ export function PenEditor({
 			blur: () => view.current?.blur(),
 			toggleFormat: surface.toggleFormat,
 			setLink: surface.setLink,
+			setColor: surface.setColor,
+			setAlignment: surface.setAlignment,
+			indent: surface.indent,
 		}),
 		[surface],
 	);

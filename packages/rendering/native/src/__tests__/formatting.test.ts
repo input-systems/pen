@@ -116,3 +116,56 @@ describe("native formatting", () => {
 		expect(native().runs[0]?.bold).toBe(false);
 	});
 });
+
+it("renders an inline node as one editable unit with its schema label", async () => {
+	const { editor, native, edit, select, format } = await open();
+	const blockId = editor.firstBlock()!.id;
+	editor.apply([
+		{
+			type: "splice-text",
+			blockId,
+			from: 0,
+			to: 0,
+			insert: [
+				"😀",
+				{
+					nodeType: "mention",
+					props: { id: "contact-1", label: "Ada" },
+				},
+				"!",
+			],
+		},
+	]);
+	expect(native().text).toBe("😀\uFFFC!");
+	expect(native().runs[1]).toMatchObject({
+		start: 2,
+		end: 3,
+		atom: { text: "@Ada", label: "@Ada" },
+	});
+	select(2, 3);
+	expect(format().inlineLabel).toBe("@Ada");
+	edit(2, 3, "");
+	expect(native().text).toBe("😀!");
+});
+
+it("changes heading level, text and highlight colors and clears a typing color", async () => {
+	const { surface, edit, select, format, native } = await open();
+	edit(0, 0, "hello");
+	select(0, 5);
+	surface.toggleFormat("heading2");
+	expect(format().heading2).toBe(true);
+	surface.setColor("textColor", "blue");
+	surface.setColor("backgroundColor", "yellow");
+	expect(native().runs[0]).toMatchObject({
+		block: "heading",
+		level: 2,
+		textColor: "blue",
+		backgroundColor: "yellow",
+	});
+	select(5, 5);
+	surface.setColor("textColor", null);
+	edit(5, 5, "!");
+	expect(native().runs.at(-1)?.textColor).toBeUndefined();
+	surface.toggleFormat("paragraph");
+	expect(format().paragraph).toBe(true);
+});

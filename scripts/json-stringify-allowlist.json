@@ -47,6 +47,11 @@
       "reason": "Debug display — unknown-block fallback pretty-prints props in development only."
     },
     {
+      "file": "packages/rendering/native/src/clipboard.ts",
+      "symbol": "copySelection",
+      "reason": "Clipboard wire format. PenApple retains the copied inline segments locally until the pasteboard changes."
+    },
+    {
       "file": "packages/rendering/native/src/NativeEditor.tsx",
       "symbol": "NativeEditor",
       "reason": "Expo wire format. PenApple decodes the text, styles, selection and revision from this snapshot."

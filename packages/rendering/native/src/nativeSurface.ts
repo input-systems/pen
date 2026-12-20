@@ -1,30 +1,30 @@
 import {
+	copySelection,
+	readPaste,
+	insertBlocks,
+	type NativePaste,
+} from "./clipboard";
+import {
 	applyImageEdit,
 	prepareImageInsertion,
-	buildSplitBlockRecipe,
 	getCommandRegistry,
 	historyRedo,
 	historyUndo,
+	indent,
+	outdent,
 	insertText,
 	isCollapsed,
-	spliceDeleteOp,
-	spliceInsertOp,
 	splitBlock,
 	toggleMark,
 } from "@input/pen-core";
-import {
-	generateId,
-	type ChangeSummary,
-	type DocumentOp,
-	type Editor,
-	type Point,
-} from "@input/pen-types";
+import { type ChangeSummary, type Editor, type Point } from "@input/pen-types";
 
 import {
 	getFormatState,
 	getInsertMarks,
 	getLinkRange,
 	isBlockFormat,
+	selectedTextBlocks,
 	toggleBlockFormat,
 	type PenFormat,
 	type PenFormatState,
@@ -62,6 +62,7 @@ export interface NativeEdit extends NativeSelection {
 export type NativeInput =
 	| NativeSelection
 	| NativeEdit
+	| (NativeSelection & { paste: NativePaste })
 	| (NativeSelection & { files: NativeImageFile[]; partial?: boolean })
 	| (NativeSelection & { moveImage: string })
 	| { history: "undo" | "redo"; seq: number; revision: number };
@@ -113,6 +114,7 @@ export function createNativeSurface(
 			native: {
 				text: projection.text,
 				runs: projection.runs,
+				clipboard: copySelection(editor, projection, selection),
 				images: projection.images,
 				...selection,
 				ack,
@@ -210,67 +212,19 @@ export function createNativeSurface(
 					dispatch(insertText, { text: "" })) &&
 				dispatch(splitBlock, undefined)
 			);
-		const start = editor.getBlock(anchor.blockId);
-		const end = editor.getBlock(focus.blockId);
-		if (!start || !end) return false;
-		// pasted lines are one commit: they take the start line's type and the end line keeps the text after the range
-		const order = editor.documentState.preorderBlockIds();
-		const tail = start.id === end.id ? generateId() : end.id;
-		const split =
-			tail === end.id
-				? null
-				: buildSplitBlockRecipe({
-						block: start,
-						offset: focus.offset,
-						newBlockId: tail,
-					});
-		const ops: DocumentOp[] = split
-			? [
-					...split.ops,
-					{
-						type: "set-props",
-						blockId: tail,
-						props: { ...start.props },
-					},
-				]
-			: [
-					spliceDeleteOp(end.id, 0, focus.offset),
-					...order
-						.slice(
-							order.indexOf(start.id) + 1,
-							order.indexOf(end.id),
-						)
-						.map((blockId): DocumentOp => ({
-							type: "delete-block",
-							blockId,
-						})),
-				];
-		ops.push(
-			spliceDeleteOp(
-				start.id,
-				anchor.offset,
-				(split ? focus.offset : start.length()) - anchor.offset,
-			),
-			spliceInsertOp(start.id, anchor.offset, first, marks),
-			spliceInsertOp(tail, 0, last, marks),
+		const block = editor.getBlock(anchor.blockId);
+		if (!block) return false;
+		return insertBlocks(
+			editor,
+			anchor,
+			focus,
+			[first, ...lines, last].map((line) => ({
+				type: block.type,
+				props: { ...block.props },
+				segments: [{ type: "text", text: line, attributes: marks }],
+			})),
+			false,
 		);
-		let previous = start.id;
-		for (const line of lines) {
-			const blockId = generateId();
-			ops.push(
-				{
-					type: "insert-block",
-					blockId,
-					blockType: start.type,
-					props: { ...start.props },
-					position: { after: previous },
-				},
-				spliceInsertOp(blockId, 0, line, marks),
-			);
-			previous = blockId;
-		}
-		editor.apply(ops, { origin: "user", structural: split?.structural });
-		return true;
 	}
 
 	function replace(edit: NativeEdit) {
@@ -346,14 +300,38 @@ export function createNativeSurface(
 		try {
 			if ("start" in input && input.revision < unmappedUntil) return;
 			if ("text" in input) accepted = replace(input);
-			else if ("files" in input || "moveImage" in input) {
+			else if (
+				"files" in input ||
+				"moveImage" in input ||
+				"paste" in input
+			) {
 				if (!canEdit()) return;
 				const range = changes.map(input, "replace");
 				if (!range) return;
 				const points = toPenRange(projection, range);
 				if (!points) return;
 				editor.undoManager.stopCapturing();
-				if ("moveImage" in input) {
+				if ("paste" in input) {
+					const blocks = readPaste(editor, input.paste);
+					typing = {};
+					if (blocks.length)
+						accepted = insertBlocks(
+							editor,
+							points.anchor,
+							points.focus,
+							blocks,
+							true,
+						);
+					else if (
+						input.paste.plain &&
+						!input.paste.plain.includes("\uFFFC")
+					)
+						accepted = insert(
+							points.anchor,
+							points.focus,
+							input.paste.plain.replace(/\r\n?/g, "\n"),
+						);
+				} else if ("moveImage" in input) {
 					accepted = applyImageEdit(editor, points, {
 						moveImage: input.moveImage,
 					});
@@ -396,7 +374,18 @@ export function createNativeSurface(
 		}
 	}
 
-	function format(key: PenFormat | "link", value?: { href: string } | null) {
+	function format(
+		key:
+			| PenFormat
+			| "link"
+			| "textColor"
+			| "backgroundColor"
+			| "textAlignment"
+			| "indent"
+			| "outdent",
+		value?: { href: string } | { color: string } | null,
+		alignment?: string,
+	) {
 		if (!detach || editor.documentScope !== scope || !canEdit()) return;
 		const { native, format: state } = snapshot;
 		if (!editor.selection) select(native, "pointer");
@@ -410,9 +399,33 @@ export function createNativeSurface(
 			if (!link || !select(link, "pointer")) return;
 		}
 		editor.undoManager.stopCapturing();
-		if (isBlockFormat(key)) toggleBlockFormat(editor, key, state[key]);
+		if (key === "indent" || key === "outdent")
+			dispatch(key === "indent" ? indent : outdent, undefined);
+		else if (key === "textAlignment") {
+			const ops = selectedTextBlocks(editor)
+				.filter(
+					(block) =>
+						editor.schema.resolve(block.type)?.propSchema
+							.textAlignment,
+				)
+				.map((block) => ({
+					type: "set-props" as const,
+					blockId: block.id,
+					props: { textAlignment: alignment },
+				}));
+			if (ops.length) editor.apply(ops, { origin: "user" });
+		} else if (isBlockFormat(key))
+			toggleBlockFormat(editor, key, state[key]);
 		else if (key !== "link" && !state.hasSelection) {
-			typing = { ...typing, [key]: state[key] ? null : true };
+			const mark =
+				value === undefined
+					? state[key]
+						? null
+						: true
+					: value && "color" in value
+						? value
+						: null;
+			typing = { ...typing, [key]: mark };
 			publish();
 		} else dispatch(toggleMark, { mark: key, value });
 		editor.undoManager.stopCapturing();
@@ -486,6 +499,13 @@ export function createNativeSurface(
 			});
 		},
 		toggleFormat: (key: PenFormat) => format(key),
+		setColor: (
+			key: "textColor" | "backgroundColor",
+			color: string | null,
+		) => format(key, color ? { color } : null),
+		setAlignment: (alignment: "left" | "center" | "right") =>
+			format("textAlignment", undefined, alignment),
+		indent: (direction: "indent" | "outdent") => format(direction),
 		setLink: (url: string | null) =>
 			format("link", url ? { href: url } : null),
 	};

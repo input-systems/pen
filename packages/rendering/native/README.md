@@ -152,6 +152,14 @@ UIKit holds incoming frames until keyboard composition finishes.
 
 </details>
 
+## Formatting and the clipboard
+
+Use `onFormatChange` to reflect the current selection. The ref offers `toggleFormat` for marks, paragraphs, headings 1–3, code blocks, lists and quotes. Use `setAlignment`, `indent("indent" | "outdent")`, `setLink` and `setColor("textColor" | "backgroundColor", value)` for the other controls. Pass `null` to clear a link or color. Rebuild the iOS view with the binding.
+
+Inline nodes take one UTF-16 unit. Their schema supplies visible text through `toText` or `toMarkdown` and an accessible label through `a11y.label`. Tap to select a node and read its `inlineLabel` in the format state.
+
+Copy and cut publish HTML and visible text. The running app keeps a private copy of the selected segments for pasting nodes and marks while the pasteboard is unchanged. For HTML and RTF from other apps, register a synchronous HTML parser on the editor's `clipboardFacet`. Unsupported content falls back to plain text. Image paste uses the host's asset provider.
+
 ## Save
 
 Await `flush()` before saving, sending or closing.

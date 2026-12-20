@@ -26,6 +26,7 @@ export interface TextRun extends NativeRange {
 	textColor?: string;
 	backgroundColor?: string;
 	code?: boolean;
+	atom?: { text: string; label: string };
 }
 
 interface ProjectedBlock extends NativeRange {
@@ -127,7 +128,22 @@ export function getProjection(editor: Editor) {
 					previous.end = text.length;
 				else if (link)
 					links.push({ start: from, end: text.length, href: link });
+				let atom: TextRun["atom"];
+				if (typeof insert !== "string") {
+					const schema = editor.schema.resolveInline(insert.type);
+					const { props } = insert;
+					const describe = schema?.a11y?.label;
+					const label =
+						(typeof describe === "function"
+							? describe(props)
+							: describe) || insert.type;
+					const display =
+						schema?.serialize.toText?.(props) ||
+						schema?.serialize.toMarkdown?.("", props);
+					atom = { text: display || label, label };
+				}
 				runs.push({
+					atom,
 					...style,
 					start: from,
 					end: text.length,
