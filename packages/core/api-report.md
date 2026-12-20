@@ -74,6 +74,7 @@
 - getFlowCapabilityFromType
 - getInlineCompletionController
 - getInlineTextRuns
+- getLastDescendantBlockId
 - getListItemSemantics
 - getListSegments
 - getNumberedListItemValue
@@ -108,6 +109,7 @@
 - nextWordBoundary
 - normalizePendingBlocksForImport
 - orderSlashMenuItemsByGroup
+- placeBlocksAtCaret
 - prepareImageInsertion
 - previousGraphemeBoundary
 - previousWordBoundary

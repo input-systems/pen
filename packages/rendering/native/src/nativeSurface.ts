@@ -140,8 +140,8 @@ export function createNativeSurface(
 	}
 
 	function refresh(summary?: ChangeSummary) {
-		// a native replacement is already on screen, and replace records any correction itself
-		if (receiving && "text" in receiving) return;
+		// replacements and pastes each record one mapping for the complete input
+		if (receiving && ("text" in receiving || "paste" in receiving)) return;
 		if (editor.documentScope !== scope) return settle();
 		const next = getProjection(editor);
 		changes.record(revision + 1, projection, next, summary);
@@ -223,7 +223,6 @@ export function createNativeSurface(
 				props: { ...block.props },
 				segments: [{ type: "text", text: line, attributes: marks }],
 			})),
-			false,
 		);
 	}
 
@@ -320,7 +319,6 @@ export function createNativeSurface(
 							points.anchor,
 							points.focus,
 							blocks,
-							true,
 						);
 					else if (
 						input.paste.plain &&
@@ -330,6 +328,15 @@ export function createNativeSurface(
 							points.anchor,
 							points.focus,
 							input.paste.plain.replace(/\r\n?/g, "\n"),
+						);
+					// UIKit still has the old selection until the acknowledgment is drawn.
+					// Map follow-up typing through the whole paste, not its intermediate splits.
+					projection = getProjection(editor);
+					if (accepted)
+						changes.recordPaste(
+							revision + 1,
+							range,
+							getSelection(editor, projection).end,
 						);
 				} else if ("moveImage" in input) {
 					accepted = applyImageEdit(editor, points, {

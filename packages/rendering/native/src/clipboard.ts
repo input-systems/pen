@@ -1,21 +1,13 @@
 import {
-	buildMergeBlocksRecipe,
-	buildSplitBlockRecipe,
+	applyImageEdit,
 	clipboardFacet,
-	convertBlockOps,
-	inlineContentToOps,
-	spliceDeleteOp,
+	placeBlocksAtCaret,
 	urlPolicy,
 	urlPolicyFacet,
 	usesInlineTextSelection,
 	type PendingBlock,
 } from "@input/pen-core";
-import {
-	generateId,
-	type DocumentOp,
-	type Editor,
-	type Point,
-} from "@input/pen-types";
+import { type Editor, type Point } from "@input/pen-types";
 import {
 	inlineLabel,
 	toPenRange,
@@ -184,20 +176,19 @@ export function readPaste(editor: Editor, paste: NativePaste): PendingBlock[] {
 					return [];
 			}
 		}
-		return blocks.length === 1 && !length(blocks[0]!) ? [] : blocks;
+		const first = blocks[0];
+		if (
+			blocks.length === 1 &&
+			!first?.content &&
+			!first?.segments?.some(
+				(segment) => segment.type === "node" || segment.text.length,
+			)
+		)
+			return [];
+		return blocks.map((block) => ({ ...block, props: block.props ?? {} }));
 	} catch {
 		return [];
 	}
-}
-
-function length(block: PendingBlock) {
-	return block.segments?.length
-		? block.segments.reduce(
-				(sum, segment) =>
-					sum + (segment.type === "text" ? segment.text.length : 1),
-				0,
-			)
-		: (block.content?.length ?? 0);
 }
 
 /** Replace a projected range in one undo step. Keep the unselected ends of both boundary blocks. */
@@ -206,108 +197,18 @@ export function insertBlocks(
 	anchor: Point,
 	focus: Point,
 	blocks: PendingBlock[],
-	rich: boolean,
 ) {
-	const first = blocks[0];
-	const start = editor.getBlock(anchor.blockId);
-	const end = editor.getBlock(focus.blockId);
 	if (
-		!first ||
-		!start ||
-		!end ||
-		start.type === "image" ||
-		end.type === "image"
+		editor.getBlock(anchor.blockId)?.type === "image" ||
+		editor.getBlock(focus.blockId)?.type === "image"
 	)
-		return false;
-	const order = editor.documentState.preorderBlockIds();
-	const middle = order.slice(
-		order.indexOf(start.id) + 1,
-		order.indexOf(end.id),
-	);
-	const ops: DocumentOp[] = middle.map((blockId) => ({
-		type: "delete-block",
-		blockId,
-	}));
-	const last = blocks.length > 1 ? blocks[blocks.length - 1] : undefined;
-	const tail = start.id === end.id ? generateId() : end.id;
-	const split =
-		last && start.id === end.id
-			? buildSplitBlockRecipe({
-					block: start,
-					offset: focus.offset,
-					newBlockId: tail,
-				})
-			: null;
-	const merge =
-		!last && start.id !== end.id
-			? buildMergeBlocksRecipe({ target: start, source: end })
-			: null;
-	if (split) ops.unshift(...split.ops);
-	if (merge) ops.push(...merge.ops);
-	if (start.id !== end.id && last)
-		ops.push(spliceDeleteOp(end.id, 0, focus.offset));
-	const deletionEnd =
-		start.id === end.id
-			? focus.offset
-			: start.length() + (merge ? focus.offset : 0);
-	ops.push(
-		spliceDeleteOp(start.id, anchor.offset, deletionEnd - anchor.offset),
-	);
-	if (
-		rich &&
-		anchor.offset === 0 &&
-		(last || focus.offset === end.length())
-	) {
-		ops.push(
-			...convertBlockOps(editor, {
-				blockId: start.id,
-				newType: first.type,
-				newProps: first.props,
-			}),
-		);
-	}
-	ops.push(...inlineContentToOps(first, start.id, anchor.offset));
-	if (last) {
-		const parentId = editor.documentState.parentOf(start.id);
-		const parent = parentId ? { parentId } : {};
-		if (rich && focus.offset === end.length()) {
-			// A split tail has no live handle yet. Inherit the original end's container.
-			for (const op of convertBlockOps(editor, {
-				blockId: end.id,
-				newType: last.type,
-				newProps: last.props,
-			})) {
-				if (op.type === "set-props") ops.push({ ...op, blockId: tail });
-			}
-		} else if (split)
-			ops.push({
-				type: "set-props",
-				blockId: tail,
-				props: { ...start.props },
-			});
-		ops.push(...inlineContentToOps(last, tail));
-		for (const block of blocks.slice(1, -1)) {
-			const id = generateId();
-			ops.push(
-				{
-					type: "insert-block",
-					blockId: id,
-					blockType: block.type,
-					props: { ...block.props, ...parent },
-					position: { before: tail },
-				},
-				...inlineContentToOps(block, id),
-			);
-		}
-	}
-	editor.apply(ops, {
-		origin: "user",
-		structural: split?.structural ?? merge?.structural,
-		undoGroup: rich,
+		return applyImageEdit(editor, { anchor, focus }, { blocks });
+	const caret = placeBlocksAtCaret(editor, blocks, anchor, {
+		undoGroup: false,
+		end: focus,
 	});
-	const caret = last
-		? { blockId: tail, offset: length(last) }
-		: { blockId: start.id, offset: anchor.offset + length(first) };
-	editor.selectTextRange(caret, caret, { origin: "keyboard" });
+	if (caret?.offset === undefined) return false;
+	const point = { blockId: caret.blockId, offset: caret.offset };
+	editor.selectTextRange(point, point, { origin: "keyboard" });
 	return true;
 }

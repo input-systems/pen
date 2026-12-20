@@ -228,7 +228,7 @@ export class PendingChanges {
 		after: Projection,
 		summary?: ChangeSummary,
 	) {
-		// A replacement photo can occupy the same object character with different content.
+		// Photos and inline atoms share one projected character. Keep identity changes and same-width splices.
 		const images = new Map(
 			after.images.map((image) => [image.id, image.src]),
 		);
@@ -238,7 +238,8 @@ export class PendingChanges {
 		if (
 			!replaced.length &&
 			before.text === after.text &&
-			!summary?.structural.length
+			!summary?.structural.length &&
+			!summary?.blockText.some(({ splices }) => splices.length)
 		)
 			return;
 		this.pending.push({
@@ -264,6 +265,20 @@ export class PendingChanges {
 			},
 			structural:
 				replaced.length > 0 || Boolean(summary?.structural.length),
+		});
+	}
+
+	recordPaste(revision: number, range: NativeRange, caret: number) {
+		this.pending.push({
+			revision,
+			plan: () => [
+				{
+					from: range.start,
+					to: range.end,
+					insertLength: caret - range.start,
+				},
+			],
+			structural: false,
 		});
 	}
 

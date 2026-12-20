@@ -4,6 +4,10 @@
 
 `@input/pen-core` is the headless runtime authority for Pen. It owns editor creation, document state, selection, extension dispatch, normalization, decorations, and the canonical mutation path.
 
+## Paste placement
+
+Both DOM and native hosts use `placeBlocksAtCaret` to apply parsed blocks and return the final caret (IOP9). A replacement can keep both surviving boundary paragraphs in one commit. A split always precedes content insertion in its own structural commit so anchors follow the suffix (AN14). The commits share one undo step. `getLastDescendantBlockId` finds the insertion boundary after a parent and its descendants. Image endpoints use `applyImageEdit` with parsed blocks so the unselected part of the range survives.
+
 ## Image edits
 
 `prepareImageInsertion(editor)` captures a target before asynchronous file reads. A collapsed caret follows text edits at its original position. An unrelated structural edit leaves an unchanged target valid. A structural edit together with a target revision change invalidates the caret because the paragraph may have split (AN14). A replacement refuses changed blocks or a different document. `applyImageEdit` handles ordered root ranges, including revision-mapped native input. In a private editor, inserting at a caret splits the paragraph and carries its formatting onto the tail. A host-supplied document or session can have offline writers. Mid-paragraph insertion keeps the original text together above the images to preserve its CRDT identities (COL4). A batch preserves later typing and inserts an editable paragraph when the last image has no text neighbor. The edit goes through `editor.apply` in one undo group.

@@ -6,6 +6,8 @@ import {
 	type Position,
 	type TextSelection,
 } from "@input/pen-types";
+import { placeBlocksAtCaret, insertBlocks } from "./blockPlacement";
+import type { PendingBlock } from "../importerUtils";
 import { usesInlineTextSelection } from "../schema/fieldEditorCapabilities";
 import { isStandaloneDocument } from "../editor/documentSession";
 import { documentOrderedTextPoints } from "../selection/helpers";
@@ -176,10 +178,20 @@ export function applyImageEdit(
 	input:
 		| { images: readonly ImageProps[] }
 		| { moveImage: string }
-		| { text: string },
+		| { text: string }
+		| { blocks: PendingBlock[] },
 ): boolean {
 	const block = imageEditTarget(editor, { anchor, focus });
 	if (!block) return false;
+	if ("blocks" in input) {
+		if (
+			!input.blocks.length ||
+			(block.type !== "image" &&
+				editor.getBlock(focus.blockId)?.type !== "image")
+		)
+			return false;
+		return pasteAcrossImage(editor, anchor, focus, input.blocks);
+	}
 	if ("text" in input) {
 		if (block.id === focus.blockId && block.type !== "image") return false;
 		return replaceImage(editor, anchor, focus, input.text);
@@ -369,6 +381,46 @@ function applyReplacement(editor: Editor, ops: DocumentOp[]) {
 		off();
 		editor.undoManager.stopCapturing();
 	}
+}
+
+// Trim only the selected ends. A surviving text endpoint is the paste line.
+function pasteAcrossImage(
+	editor: Editor,
+	anchor: Point,
+	focus: Point,
+	blocks: PendingBlock[],
+) {
+	const single = anchor.blockId === focus.blockId;
+	const range = single ? null : trimSelection(editor, anchor, focus, "text");
+	if (!single && !range) return false;
+	const ops = range?.ops ?? [];
+	if (single && anchor.offset < focus.offset)
+		ops.push({ type: "delete-block", blockId: anchor.blockId });
+	const target = range?.left ?? range?.right;
+	if (target) {
+		if (ops.length) editor.apply(ops, { origin: "user", undoGroup: true });
+		const point = placeBlocksAtCaret(
+			editor,
+			blocks,
+			{ blockId: target, offset: range?.left ? anchor.offset : 0 },
+			{ undoGroup: !ops.length },
+		);
+		if (!point) return false;
+		caret(editor, point.blockId, point.offset);
+		return true;
+	}
+	const position =
+		anchor.offset === 0
+			? { before: anchor.blockId }
+			: { after: anchor.blockId };
+	const placement = insertBlocks(editor, blocks, position);
+	if (
+		!placement.caret ||
+		!applyReplacement(editor, [...placement.ops, ...ops])
+	)
+		return false;
+	caret(editor, placement.caret.blockId, placement.caret.offset);
+	return true;
 }
 
 function replaceAcrossImage(

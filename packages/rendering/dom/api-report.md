@@ -786,7 +786,6 @@
 - getAdjacentVisibleBlockId
 - getChildBlockIds
 - getInsertSiblingBlockOp
-- getLastDescendantBlockId
 - getRootBlockEndpoints
 - getRootBlockIds
 - getVisibleBlockIds
@@ -794,6 +793,7 @@
 
 ### value
 
+- getLastDescendantBlockId
 - getParentIdChildBlockIds
 
 ## ./utils/fieldEditorTextEntryAttrs

@@ -1,8 +1,11 @@
 import {
+	getLastDescendantBlockId,
 	isContainerBlockType,
 	shouldRenderContainerChildren,
 } from "@input/pen-core";
 import type { DocumentOp, Editor } from "@input/pen-types";
+
+export { getLastDescendantBlockId };
 
 /** The top-level sibling list, kept by core's document index (`rootBlockIds`). */
 export function getRootBlockIds(editor: Editor): readonly string[] {
@@ -174,22 +177,6 @@ export function getInsertSiblingBlockOp(
 	} as DocumentOp;
 }
 
-export function getLastDescendantBlockId(
-	editor: Editor,
-	parentBlockId: string,
-): string | null {
-	const blockOrder = editor.documentState.blockOrder;
-	let lastDescendantBlockId: string | null = null;
-
-	for (const blockId of blockOrder) {
-		if (isDescendantOf(editor, blockId, parentBlockId)) {
-			lastDescendantBlockId = blockId;
-		}
-	}
-
-	return lastDescendantBlockId;
-}
-
 function collectVisibleBlockIds(
 	editor: Editor,
 	blockId: string,
@@ -204,19 +191,4 @@ function collectVisibleBlockIds(
 	for (const childBlockId of getChildBlockIds(editor, blockId)) {
 		collectVisibleBlockIds(editor, childBlockId, visibleBlockIds);
 	}
-}
-
-function isDescendantOf(
-	editor: Editor,
-	blockId: string,
-	ancestorBlockId: string,
-): boolean {
-	let currentParentId = editor.documentState.parentOf(blockId);
-	while (currentParentId) {
-		if (currentParentId === ancestorBlockId) {
-			return true;
-		}
-		currentParentId = editor.documentState.parentOf(currentParentId);
-	}
-	return false;
 }

@@ -235,6 +235,10 @@ export {
 	spliceDeleteOp,
 	spliceInsertOp,
 } from "./ops/recipes";
+export {
+	placeBlocksAtCaret,
+	getLastDescendantBlockId,
+} from "./ops/blockPlacement";
 export { applyImageEdit, prepareImageInsertion } from "./ops/images";
 export {
 	replaceRangeOps,
