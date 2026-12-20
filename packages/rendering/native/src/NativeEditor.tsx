@@ -1,3 +1,4 @@
+import { generateId } from "@input/pen-types";
 import { requireNativeView } from "expo";
 import { useMemo, useState, type Ref } from "react";
 import { processColor, type NativeSyntheticEvent } from "react-native";
@@ -40,12 +41,28 @@ function hex(value?: string) {
 }
 
 type Props = Omit<NativeViewProps, "snapshot" | "onContentHeightChange"> &
-	Pick<PenEditorProps, "textStyle" | "resolveColor" | "assets"> & {
+	Pick<
+		PenEditorProps,
+		"textStyle" | "resolveColor" | "assets" | "clipboardScope"
+	> & {
 		snapshot: NativeSnapshot;
 	};
 
+// Only an opaque ID crosses the native bridge. The host owns the lifetime of the scope.
+const clipboardScopes = new WeakMap<object, string>();
+function clipboardScopeId(scope?: object) {
+	if (!scope) return;
+	let id = clipboardScopes.get(scope);
+	if (!id) {
+		id = generateId();
+		clipboardScopes.set(scope, id);
+	}
+	return id;
+}
+
 export default function NativeEditor({
 	snapshot,
+	clipboardScope,
 	textStyle,
 	resolveColor,
 	assets,
@@ -79,6 +96,7 @@ export default function NativeEditor({
 		() =>
 			JSON.stringify({
 				...snapshot,
+				clipboardScope: clipboardScopeId(clipboardScope),
 				images: snapshot.images.map(({ src, ...image }) => ({
 					...image,
 					uri: assets?.preview?.(src),
@@ -91,7 +109,7 @@ export default function NativeEditor({
 					placeholderColor: hex(textStyle.placeholderColor),
 				},
 			}),
-		[snapshot, runs, textStyle, assets],
+		[snapshot, runs, textStyle, assets, clipboardScope],
 	);
 
 	return (

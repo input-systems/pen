@@ -20,20 +20,24 @@ final class PenClipboard {
     }
 
     // Contact metadata and other application props stay in this process.
-    private var local: (change: Int, content: String)?
+    private var local: (change: Int, scope: String?, content: String)?
+
+    var changeCount: Int { board.changeCount }
 
     var hasRichText: Bool {
         board.contains(pasteboardTypes: [UTType.html.identifier, UTType.rtf.identifier])
     }
 
-    func write(_ value: PenSnapshot.Clipboard) {
+    func write(_ value: PenSnapshot.Clipboard, scope: String?) {
         board.items = [[UTType.utf8PlainText.identifier: value.plain, UTType.html.identifier: Data(value.html.utf8)]]
-        local = (board.changeCount, value.content)
+        local = (board.changeCount, scope, value.content)
     }
 
-    func richText() -> [String: String]? {
-        if let local, local.change == board.changeCount { return ["content": local.content, "plain": board.string ?? ""] }
-        local = nil
+    func richText(scope: String? = nil) -> [String: String]? {
+        if local?.change != board.changeCount { local = nil }
+        if let local, local.scope == scope {
+            return ["content": local.content, "plain": board.string ?? ""]
+        }
         if let data = board.data(forPasteboardType: UTType.html.identifier), data.count <= 4_000_000,
            let html = String(data: data, encoding: .utf8), !html.isEmpty {
             return ["html": html, "plain": board.string ?? ""]

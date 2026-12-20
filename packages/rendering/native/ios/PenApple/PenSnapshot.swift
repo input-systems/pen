@@ -14,6 +14,7 @@ public struct PenSnapshot: Decodable, Sendable {
 
     #if canImport(UIKit)
     var clipboard: Clipboard?
+    var clipboardScope: String?
     #endif
     var images: [Image]?
     struct Image: Decodable, Equatable, Sendable {

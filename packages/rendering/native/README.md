@@ -158,7 +158,7 @@ Use `onFormatChange` to reflect the current selection. The ref offers `toggleFor
 
 Inline nodes take one UTF-16 unit. Their schema supplies visible text through `toText` or `toMarkdown` and an accessible label through `a11y.label`. Tap to select a node and read its `inlineLabel` in the format state.
 
-Copy and cut publish HTML and visible text. The running app keeps a private copy of the selected segments for pasting nodes and marks while the pasteboard is unchanged. For HTML and RTF from other apps, register a synchronous HTML parser on the editor's `clipboardFacet`. Unsupported content falls back to plain text. Image paste uses the host's asset provider.
+Copy and cut publish HTML and visible text. The app can restore private nodes and marks while the pasteboard is unchanged. For apps with multiple accounts, pass the same opaque object as `clipboardScope` to editors in one login and a new object for each new login. A different scope receives only the public formats. Omitting the prop shares a single scope across the running app. For HTML and RTF from other apps, register a synchronous HTML parser on the editor's `clipboardFacet`. Unsupported content falls back to plain text. Image paste uses the host's asset provider.
 
 ## Save
 

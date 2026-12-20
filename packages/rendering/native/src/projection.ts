@@ -3,7 +3,7 @@ import {
 	multiplayerControllerFacet,
 	usesInlineTextSelection,
 } from "@input/pen-core";
-import type { Editor, Point } from "@input/pen-types";
+import type { Editor, InlineNodeDeltaInsert, Point } from "@input/pen-types";
 
 /** A range of UTF-16 offsets in the projected text. */
 export interface NativeRange {
@@ -56,6 +56,20 @@ function toLevel(value: unknown, min: number, max: number) {
 function markColor(mark: unknown) {
 	if (!mark || typeof mark !== "object" || !("color" in mark)) return;
 	return typeof mark.color === "string" ? mark.color : undefined;
+}
+
+export function inlineLabel(editor: Editor, insert: InlineNodeDeltaInsert) {
+	const schema = editor.schema.resolveInline(insert.type);
+	const { props } = insert;
+	const describe = schema?.a11y?.label;
+	const label =
+		(typeof describe === "function" ? describe(props) : describe) ||
+		insert.type;
+	const text =
+		schema?.serialize.toText?.(props) ||
+		schema?.serialize.toMarkdown?.("", props) ||
+		label;
+	return { text, label };
 }
 
 /** The editable blocks as one string, with a newline between blocks and one unit per inline atom. */
@@ -128,20 +142,10 @@ export function getProjection(editor: Editor) {
 					previous.end = text.length;
 				else if (link)
 					links.push({ start: from, end: text.length, href: link });
-				let atom: TextRun["atom"];
-				if (typeof insert !== "string") {
-					const schema = editor.schema.resolveInline(insert.type);
-					const { props } = insert;
-					const describe = schema?.a11y?.label;
-					const label =
-						(typeof describe === "function"
-							? describe(props)
-							: describe) || insert.type;
-					const display =
-						schema?.serialize.toText?.(props) ||
-						schema?.serialize.toMarkdown?.("", props);
-					atom = { text: display || label, label };
-				}
+				const atom =
+					typeof insert === "string"
+						? undefined
+						: inlineLabel(editor, insert);
 				runs.push({
 					atom,
 					...style,

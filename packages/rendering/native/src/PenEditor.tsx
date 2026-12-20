@@ -46,6 +46,8 @@ export interface PenTextStyle {
 /** Supply a ready Pen editor. The host owns its lifetime and any surrounding toolbar. */
 export interface PenEditorProps {
 	editor: Editor;
+	/** Share one opaque object across editors in a session. Only that session can paste private inline data. */
+	clipboardScope?: object;
 	/** Upload returns a durable ref. Only preview() can supply a local file URL to UIKit. */
 	assets?: NativeAssetProvider;
 	onImageImportError?: () => void;

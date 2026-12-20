@@ -3,7 +3,7 @@ import UIKit
 import ImageIO
 
 @MainActor
-final class PenImages: NSObject, UIGestureRecognizerDelegate {
+final class PenImages: NSObject, UIGestureRecognizerDelegate, UITextDragDelegate {
     private unowned let view: PenTextView
     private var width: CGFloat = 0
     private var displayed = false
@@ -105,7 +105,17 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
         return attachment
     }
 
+    // UIKit would move only the attachment character, losing the Pen node.
+    func textDraggableView(_ textDraggableView: UIView & UITextDraggable, itemsForDrag request: UITextDragRequest) -> [UIDragItem] {
+        let start = view.offset(from: view.beginningOfDocument, to: request.dragRange.start)
+        let end = view.offset(from: view.beginningOfDocument, to: request.dragRange.end)
+        guard start >= 0, end >= start, end <= view.textStorage.length,
+              !view.textStorage.containsAttachments(in: NSRange(location: start, length: end - start)) else { return [] }
+        return request.suggestedItems
+    }
+
     func installGestures() {
+        view.textDragDelegate = self
         let tap = UITapGestureRecognizer(target: self, action: #selector(selectImage(_:)))
         let press = UILongPressGestureRecognizer(target: self, action: #selector(moveImage(_:)))
         press.minimumPressDuration = 0.25

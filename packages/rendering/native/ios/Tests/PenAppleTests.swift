@@ -906,6 +906,34 @@ func retryImagePreview() async throws {
 #endif
 
 #if canImport(UIKit)
+@MainActor @Test func nativeCopyWaitsForItsSelectionAndRespectsNewerCopies() {
+    let board = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: board.name) }
+    let view = PenTextView(frame: CGRect(x: 0, y: 0, width: 300, height: 100), textContainer: nil)
+    view.clipboard = PenClipboard(board: board)
+    view.onInput = { _ in }
+    func select(_ ack: Int) {
+        view.apply(json: """
+            {"text":"\u{fffc}","runs":[{"start":0,"end":1,"atom":{"text":"@Ada","label":"Ada"},"block":"paragraph","bold":false,"italic":false,"underline":false,"strikethrough":false}],
+            "clipboard":{"plain":"@Ada","html":"<p>@Ada</p>","content":"private-contact"},
+            "start":0,"end":\(ack == 0 ? 0 : 1),"ack":\(ack),"revision":\(ack + 1),"canUndo":false,"canRedo":false,"cursors":[]}
+            """)
+    }
+    select(0)
+    view.selectedRange = NSRange(location: 0, length: 1)
+    view.textViewDidBeginEditing(view)
+    view.copy(nil)
+    select(1)
+    #expect(board.string == "@Ada")
+    #expect(view.clipboard.richText()?["content"] == "private-contact")
+    view.textViewDidBeginEditing(view)
+    view.cut(nil)
+    board.string = "newer"
+    select(2)
+    #expect(board.string == "newer")
+    #expect(view.textStorage.length == 1)
+}
+
 @MainActor @Test func nativeCopyKeepsPropsPrivateUntilAnotherCopy() throws {
     let board = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: board.name) }
@@ -927,6 +955,19 @@ func retryImagePreview() async throws {
     #expect(paste["content"] == "private-contact")
     #expect(input["start"] as? Int == 0)
     #expect(input["end"] as? Int == 1)
+    let other = PenTextView(frame: view.frame, textContainer: nil)
+    other.clipboard = view.clipboard
+    other.onInput = { input = $0 }
+    other.apply(json: """
+        {"text":"","runs":[],"clipboardScope":"new-session","start":0,"end":0,
+        "ack":0,"revision":1,"canUndo":false,"canRedo":false,"cursors":[]}
+        """)
+    other.paste(nil)
+    let external = try #require(input["paste"] as? [String: String])
+    #expect(external["content"] == nil)
+    #expect(external["html"] == "<p>@Ada</p>")
+    #expect(external["plain"] == "@Ada")
+    #expect(view.clipboard.richText()?["content"] == "private-contact")
     board.string = "@Ada"
     #expect(view.clipboard.richText()?["content"] == nil)
 }

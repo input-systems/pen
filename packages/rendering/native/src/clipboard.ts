@@ -5,6 +5,8 @@ import {
 	convertBlockOps,
 	inlineContentToOps,
 	spliceDeleteOp,
+	urlPolicy,
+	urlPolicyFacet,
 	usesInlineTextSelection,
 	type PendingBlock,
 } from "@input/pen-core";
@@ -14,7 +16,12 @@ import {
 	type Editor,
 	type Point,
 } from "@input/pen-types";
-import { toPenRange, type Projection, type NativeRange } from "./projection";
+import {
+	inlineLabel,
+	toPenRange,
+	type Projection,
+	type NativeRange,
+} from "./projection";
 
 export interface NativePaste {
 	plain: string;
@@ -37,13 +44,14 @@ function markedHTML(
 	let html = escape(text);
 	for (const [mark, value] of Object.entries(attributes ?? {})) {
 		if (!value) continue;
-		const props =
+		let props =
 			typeof value === "object" ? (value as Record<string, unknown>) : {};
-		if (
-			mark === "link" &&
-			!/^(?:https?:\/\/|mailto:|tel:)/i.test(String(props.href))
-		)
-			continue;
+		if (mark === "link") {
+			const policy = editor.facet(urlPolicyFacet) ?? urlPolicy;
+			const href = policy.resolve(props.href, "link");
+			if (href === null) continue;
+			props = { ...props, href };
+		}
 		if (
 			(mark === "textColor" || mark === "backgroundColor") &&
 			!/^[#\w(),.% -]+$/.test(String(props.color))
@@ -102,13 +110,7 @@ export function copySelection(
 				);
 				segments.push({ type: "text", text, attributes });
 			} else {
-				const serialize = editor.schema.resolveInline(
-					insert.type,
-				)?.serialize;
-				text =
-					serialize?.toText?.(insert.props) ||
-					serialize?.toMarkdown?.("", insert.props) ||
-					insert.type;
+				text = inlineLabel(editor, insert).text;
 				segments.push({
 					type: "node",
 					nodeType: insert.type,
@@ -266,12 +268,17 @@ export function insertBlocks(
 	}
 	ops.push(...inlineContentToOps(first, start.id, anchor.offset));
 	if (last) {
+		const parentId = editor.documentState.parentOf(start.id);
+		const parent = parentId ? { parentId } : {};
 		if (rich && focus.offset === end.length()) {
-			ops.push({
-				type: "set-props",
-				blockId: tail,
-				props: { type: last.type, ...last.props },
-			});
+			// A split tail has no live handle yet. Inherit the original end's container.
+			for (const op of convertBlockOps(editor, {
+				blockId: end.id,
+				newType: last.type,
+				newProps: last.props,
+			})) {
+				if (op.type === "set-props") ops.push({ ...op, blockId: tail });
+			}
 		} else if (split)
 			ops.push({
 				type: "set-props",
@@ -279,7 +286,6 @@ export function insertBlocks(
 				props: { ...start.props },
 			});
 		ops.push(...inlineContentToOps(last, tail));
-		let previous = start.id;
 		for (const block of blocks.slice(1, -1)) {
 			const id = generateId();
 			ops.push(
@@ -287,12 +293,11 @@ export function insertBlocks(
 					type: "insert-block",
 					blockId: id,
 					blockType: block.type,
-					props: block.props,
-					position: { after: previous },
+					props: { ...block.props, ...parent },
+					position: { before: tail },
 				},
 				...inlineContentToOps(block, id),
 			);
-			previous = id;
 		}
 	}
 	editor.apply(ops, {
@@ -300,11 +305,9 @@ export function insertBlocks(
 		structural: split?.structural ?? merge?.structural,
 		undoGroup: rich,
 	});
-	if (rich) {
-		const caret = last
-			? { blockId: tail, offset: length(last) }
-			: { blockId: start.id, offset: anchor.offset + length(first) };
-		editor.selectTextRange(caret, caret, { origin: "keyboard" });
-	}
+	const caret = last
+		? { blockId: tail, offset: length(last) }
+		: { blockId: start.id, offset: anchor.offset + length(first) };
+	editor.selectTextRange(caret, caret, { origin: "keyboard" });
 	return true;
 }
