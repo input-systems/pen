@@ -1294,8 +1294,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       ws:
-        specifier: ^8.23.2
-        version: 8.23.2
+        specifier: ^8.23.3
+        version: 8.23.3
       y-protocols:
         specifier: ^1.0.7
         version: 1.0.7(yjs@13.6.33)
@@ -5785,6 +5785,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   xcode@4.0.0:
     resolution: {integrity: sha512-dDaoWzc9EP2fp9FS9PVZUkyvFxY4y1TOV9pcKaKLk++Ei/qb97XDFEVP7GnW7Osii/TzVABJ0jq2F+9/lq0TVA==}
     engines: {node: '>=14.17.0'}
@@ -6662,7 +6674,7 @@ snapshots:
       '@expo/router-server': 58.0.27(expo-constants@58.0.16(@typescript/typescript6@6.0.2)(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.4)(react@19.3.1)))(expo-font@58.0.12(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.3.4)(react@19.3.1))(react@19.3.1))(expo-server@58.1.1)(expo@58.1.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@expo/schema-utils': 58.0.3
       '@expo/spawn-async': 1.8.0
-      '@expo/ws-tunnel': 2.1.2(@typescript/typescript6@6.0.2)(ws@8.23.2)
+      '@expo/ws-tunnel': 2.1.2(@typescript/typescript6@6.0.2)(ws@8.23.3)
       '@expo/xcpretty': 4.4.7
       '@react-native/asset-utils': 0.88.2
       '@react-native/dev-middleware': 0.88.2
@@ -6700,7 +6712,7 @@ snapshots:
       tinyglobby: 0.2.17
       toqr: 0.1.1
       wrap-ansi: 7.0.0
-      ws: 8.23.2
+      ws: 8.23.3
     optionalDependencies:
       react-native: 0.88.2(@babel/core@7.29.19)(@types/react@19.3.4)(react@19.3.1)
     transitivePeerDependencies:
@@ -6991,11 +7003,11 @@ snapshots:
 
   '@expo/sudo-prompt@9.3.2': {}
 
-  '@expo/ws-tunnel@2.1.2(@typescript/typescript6@6.0.2)(ws@8.23.2)':
+  '@expo/ws-tunnel@2.1.2(@typescript/typescript6@6.0.2)(ws@8.23.3)':
     dependencies:
       2g: 1.0.1(@typescript/typescript6@6.0.2)
       fetch-nodeshim: 0.4.12
-      ws: 8.23.2
+      ws: 8.23.3
     transitivePeerDependencies:
       - typescript
 
@@ -10745,6 +10757,8 @@ snapshots:
   ws@7.5.15: {}
 
   ws@8.23.2: {}
+
+  ws@8.23.3: {}
 
   xcode@4.0.0:
     dependencies:
