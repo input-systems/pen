@@ -313,6 +313,49 @@ it("C2 refuses stale paste over a peer's same-width inline replacement", async (
 	expect(native().runs[0]?.atom?.text).toBe("@Bea");
 });
 
+it.each([
+	[2, 2, "abA\nXYZil"],
+	[2, 4, "abA\nXYZ"],
+	[0, 2, "A\nXYZil"],
+	[0, 4, "A\nXYZ"],
+] as const)(
+	"IOP9 joins rich lines across a photo from offset %i to %i",
+	async (start, end, expected) => {
+		const { editor, native, surface, edit } = await open();
+		edit(0, 0, "abcd\ntail");
+		editor.apply([
+			{
+				type: "insert-block",
+				blockType: "image",
+				blockId: "pic",
+				props: { src: "asset:one" },
+				position: { after: editor.firstBlock()!.id },
+			},
+		]);
+		const original = native().text;
+		expect(original).toBe("abcd\n\uFFFC\ntail");
+		surface.receive({
+			seq: 2,
+			revision: native().revision,
+			start,
+			end: original.indexOf("tail") + end,
+			paste: richLines,
+		});
+		expect(native().text).toBe(expected);
+		expect(native().start).toBe(start + richLines.plain.length);
+		expect(native().runs.find((run) => run.start === start + 2)?.bold).toBe(
+			true,
+		);
+		if (end === 2) expect(native().runs.at(-1)?.bold).not.toBe(true);
+		surface.receive({
+			seq: 3,
+			revision: native().revision,
+			history: "undo",
+		});
+		expect(native().text).toBe(original);
+	},
+);
+
 it.each(["first", "last"] as const)(
 	"replaces a selection including the %s photo with formatted lines",
 	async (position) => {

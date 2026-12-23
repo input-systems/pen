@@ -6,7 +6,7 @@
 
 ## Paste placement
 
-Both DOM and native hosts use `placeBlocksAtCaret` to apply parsed blocks and return the final caret (IOP9). A replacement can keep both surviving boundary paragraphs in one commit. A split always precedes content insertion in its own structural commit so anchors follow the suffix (AN14). The commits share one undo step. `getLastDescendantBlockId` finds the insertion boundary after a parent and its descendants. Image endpoints use `applyImageEdit` with parsed blocks so the unselected part of the range survives.
+Both DOM and native hosts use `placeBlocksAtCaret` to apply parsed blocks and return the final caret (IOP9). A replacement can keep both surviving boundary paragraphs in one commit. A split always precedes content insertion in its own structural commit so anchors follow the suffix (AN14). The commits share one undo step. `getLastDescendantBlockId` finds the insertion boundary after a parent and its descendants. When a range spans an image, `applyImageEdit` passes both text endpoints to the same placement rule. Only ranges starting or ending on an image need separate trimming.
 
 ## Image edits
 
