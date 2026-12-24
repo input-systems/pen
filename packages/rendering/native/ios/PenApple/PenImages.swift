@@ -3,7 +3,7 @@ import UIKit
 import ImageIO
 
 @MainActor
-final class PenImages: NSObject, UIGestureRecognizerDelegate {
+final class PenImages: NSObject, UIGestureRecognizerDelegate, UITextDragDelegate {
     private unowned let view: PenTextView
     private var width: CGFloat = 0
     private var displayed = false
@@ -12,15 +12,17 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
     private var failed = Set<String>()
     private var dragging: String?
     private let marker = UIView()
-    var widthChanged: Bool { width != view.bounds.width && !(view.rendered?.images ?? []).isEmpty }
+    var widthChanged: Bool { width != view.bounds.width && displayed }
 
     init(view: PenTextView) {
         self.view = view
     }
 
-    func apply(_ images: [PenSnapshot.Image]) {
-        if images.isEmpty && !displayed { return }
-        displayed = !images.isEmpty
+    func apply(_ snapshot: PenSnapshot) {
+        let images = snapshot.images ?? []
+        let atoms = snapshot.runs.filter { $0.atom != nil }
+        if images.isEmpty && atoms.isEmpty && !displayed { return }
+        displayed = !images.isEmpty || !atoms.isEmpty
         width = view.bounds.width
         let live = Set(images.compactMap(\.uri))
         for (uri, request) in requests where !live.contains(uri) {
@@ -32,6 +34,11 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
         let storage = view.textStorage
         storage.removeAttribute(.attachment, range: NSRange(location: 0, length: storage.length))
         let available = max(1, width - view.textContainerInset.left - view.textContainerInset.right)
+        for run in atoms where run.start >= 0 && run.start < storage.length {
+            guard let atom = run.atom, (storage.string as NSString).character(at: run.start) == 0xfffc else { continue }
+            let attachment = inlineAttachment(atom, run: run, available: available)
+            storage.addAttribute(.attachment, value: attachment, range: NSRange(location: run.start, length: 1))
+        }
         for image in images where image.start >= 0 && image.start < storage.length {
             guard (storage.string as NSString).character(at: image.start) == 0xfffc else { continue }
             let attachment = NSTextAttachment()
@@ -76,7 +83,39 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    private func inlineAttachment(_ atom: PenSnapshot.Run.Atom, run: PenSnapshot.Run, available: CGFloat) -> NSTextAttachment {
+        let attributes = view.textStorage.attributes(at: run.start, effectiveRange: nil)
+        let font = attributes[.font] as? UIFont ?? .preferredFont(forTextStyle: .body)
+        let label = UILabel()
+        label.font = font
+        label.text = atom.text
+        label.lineBreakMode = .byTruncatingTail
+        label.textColor = run.textColor == nil ? view.tintColor : attributes[.foregroundColor] as? UIColor
+        let size = CGSize(width: min(available, max(1, ceil(label.intrinsicContentSize.width) + 6)), height: ceil(font.lineHeight))
+        label.frame = CGRect(x: 3, y: 0, width: max(1, size.width - 6), height: size.height)
+        let attachment = NSTextAttachment()
+        attachment.accessibilityLabel = atom.label
+        attachment.bounds = CGRect(origin: CGPoint(x: 0, y: font.descender), size: size)
+        attachment.image = UIGraphicsImageRenderer(size: size).image { context in
+            view.tintColor.withAlphaComponent(0.10).setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4).fill()
+            context.cgContext.translateBy(x: 3, y: 0)
+            label.layer.render(in: context.cgContext)
+        }
+        return attachment
+    }
+
+    // UIKit would move only the attachment character, losing the Pen node.
+    func textDraggableView(_ textDraggableView: UIView & UITextDraggable, itemsForDrag request: UITextDragRequest) -> [UIDragItem] {
+        let start = view.offset(from: view.beginningOfDocument, to: request.dragRange.start)
+        let end = view.offset(from: view.beginningOfDocument, to: request.dragRange.end)
+        guard start >= 0, end >= start, end <= view.textStorage.length,
+              !view.textStorage.containsAttachments(in: NSRange(location: start, length: end - start)) else { return [] }
+        return request.suggestedItems
+    }
+
     func installGestures() {
+        view.textDragDelegate = self
         let tap = UITapGestureRecognizer(target: self, action: #selector(selectImage(_:)))
         let press = UILongPressGestureRecognizer(target: self, action: #selector(moveImage(_:)))
         press.minimumPressDuration = 0.25
@@ -88,12 +127,14 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
         marker.isUserInteractionEnabled = false
     }
 
-    private func image(at point: CGPoint) -> PenSnapshot.Image? {
+    private func attachment(at point: CGPoint, includingInline: Bool) -> Int? {
         guard let snapshot = view.rendered, let position = view.closestPosition(to: point) else { return nil }
         let index = view.offset(from: view.beginningOfDocument, to: position)
-        return snapshot.images?.first { image in
-            guard (image.start ... image.start + 1).contains(index),
-                  let start = view.position(from: view.beginningOfDocument, offset: image.start),
+        var positions = snapshot.images?.map(\.start) ?? []
+        if includingInline { positions += snapshot.runs.compactMap { $0.atom == nil ? nil : $0.start } }
+        return positions.first { offset in
+            guard (offset ... offset + 1).contains(index),
+                  let start = view.position(from: view.beginningOfDocument, offset: offset),
                   let end = view.position(from: start, offset: 1),
                   let range = view.textRange(from: start, to: end) else { return false }
             return view.firstRect(for: range).insetBy(dx: -4, dy: -4).contains(point)
@@ -101,7 +142,7 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        view.isEditable && image(at: touch.location(in: view)) != nil
+        view.isEditable && attachment(at: touch.location(in: view), includingInline: gestureRecognizer is UITapGestureRecognizer) != nil
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
@@ -111,15 +152,15 @@ final class PenImages: NSObject, UIGestureRecognizerDelegate {
     }
 
     @objc private func selectImage(_ gesture: UITapGestureRecognizer) {
-        guard let image = image(at: gesture.location(in: view)) else { return }
+        guard let offset = attachment(at: gesture.location(in: view), includingInline: true) else { return }
         view.becomeFirstResponder()
-        view.selectedRange = NSRange(location: image.start, length: 1)
+        view.selectedRange = NSRange(location: offset, length: 1)
     }
 
     @objc private func moveImage(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: view)
         if gesture.state == .began {
-            guard let image = image(at: point) else { return }
+            guard let offset = attachment(at: point, includingInline: false), let image = view.rendered?.images?.first(where: { $0.start == offset }) else { return }
             dragging = image.id
             view.addSubview(marker)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()

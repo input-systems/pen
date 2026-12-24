@@ -26,6 +26,9 @@ export interface PenEditorRef {
 	blur(): void;
 	toggleFormat(key: PenFormat): void;
 	setLink(url: string | null): void;
+	setColor(key: "textColor" | "backgroundColor", color: string | null): void;
+	setAlignment(alignment: "left" | "center" | "right"): void;
+	indent(direction: "indent" | "outdent"): void;
 }
 
 /** Host defaults for the native text view. Dimensions are in points. Document marks take precedence. */
@@ -43,6 +46,8 @@ export interface PenTextStyle {
 /** Supply a ready Pen editor. The host owns its lifetime and any surrounding toolbar. */
 export interface PenEditorProps {
 	editor: Editor;
+	/** Share one opaque object across editors in a session. Only that session can paste private inline data. */
+	clipboardScope?: object;
 	/** Upload returns a durable ref. Only preview() can supply a local file URL to UIKit. */
 	assets?: NativeAssetProvider;
 	onImageImportError?: () => void;
@@ -142,6 +147,9 @@ export function PenEditor({
 			blur: () => view.current?.blur(),
 			toggleFormat: surface.toggleFormat,
 			setLink: surface.setLink,
+			setColor: surface.setColor,
+			setAlignment: surface.setAlignment,
+			indent: surface.indent,
 		}),
 		[surface],
 	);

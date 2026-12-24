@@ -39,6 +39,8 @@ public final class PenTextView: UITextView, UITextViewDelegate {
 
     private(set) var snapshotError: Error?
     private(set) var rendered: PenSnapshot?
+    var clipboard = PenClipboard.general
+    private var pendingCopy: (cut: Bool, range: NSRange, scope: String?, change: Int)?
     public var acceptsImages = false
     public var isImportingImages: Bool { photos.loading }
     public var onImageImportChange: ((Bool) -> Void)?
@@ -111,6 +113,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             apply(try JSONDecoder().decode(PenSnapshot.self, from: Data(json.utf8)))
         } catch {
             deferred = nil
+            pendingCopy = nil
             snapshotError = error
             isEditable = false
         }
@@ -130,7 +133,6 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         }
 
         applying = true
-        defer { applying = false }
         if snapshotError != nil {
             snapshotError = nil
             isEditable = true
@@ -165,7 +167,14 @@ public final class PenTextView: UITextView, UITextViewDelegate {
             caretReveal = .requested
             updateCaretVisibility()
         }
+        applying = false
         onRendered?(snapshot.revision)
+        if let pending = pendingCopy {
+            pendingCopy = nil
+            guard pending.range == selectedRange, pending.scope == snapshot.clipboardScope,
+                  pending.change == clipboard.changeCount, change == nil else { return }
+            copySelection(cut: pending.cut)
+        }
     }
 
     private func applyText(_ snapshot: PenSnapshot, change: PenEdit? = nil) {
@@ -178,7 +187,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         textStorage.beginEditing()
         if let change { textStorage.replaceCharacters(in: change.range, with: change.text) }
         textStorage.applyStyles(snapshot.runs, styles: resolved)
-        pictures.apply(snapshot.images ?? [])
+        pictures.apply(snapshot)
         textStorage.endEditing()
     }
 
@@ -218,6 +227,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     func send(_ input: [String: Any]) {
+        pendingCopy = nil
         sequence += 1
         onInput?(input.merging(["seq": sequence, "revision": rendered?.revision ?? 0]) { $1 })
     }
@@ -253,14 +263,42 @@ public final class PenTextView: UITextView, UITextViewDelegate {
     }
 
     public override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), acceptsImages, isEditable, UIPasteboard.general.hasImages { return true }
+        if action == #selector(paste(_:)), isEditable, clipboard.hasRichText || (acceptsImages && UIPasteboard.general.hasImages) { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 
+    public override func copy(_ sender: Any?) { copySelection(cut: false) }
+    public override func cut(_ sender: Any?) { copySelection(cut: true) }
+
+    private func copySelection(cut: Bool) {
+        guard !cut || isEditable, selectedRange.length > 0 else { return }
+        guard markedTextRange == nil else { return cut ? super.cut(nil) : super.copy(nil) }
+        // The user can copy before the frame for a new selection reaches UIKit.
+        if sentSelection != selectedRange { sendSelection() }
+        guard let rendered else { return }
+        if rendered.ack != sequence {
+            pendingCopy = (cut, selectedRange, rendered.clipboardScope, clipboard.changeCount)
+            return
+        }
+        guard let selection = rendered.clipboard else {
+            return cut ? super.cut(nil) : super.copy(nil)
+        }
+        clipboard.write(selection, scope: rendered.clipboardScope)
+        if cut { deleteBackward() }
+    }
+
     public override func paste(_ sender: Any?) {
-        guard acceptsImages, isEditable, UIPasteboard.general.hasImages else { return super.paste(sender) }
-        flush()
-        photos.load(UIPasteboard.general.itemProviders)
+        guard isEditable else { return }
+        if acceptsImages && UIPasteboard.general.hasImages {
+            flush()
+            photos.load(UIPasteboard.general.itemProviders)
+        } else if let paste = clipboard.richText(scope: rendered?.clipboardScope) {
+            flush()
+            send(["start": selectedRange.location, "end": NSMaxRange(selectedRange), "paste": paste])
+            requestCaretReveal()
+        } else {
+            super.paste(sender)
+        }
     }
 
     func redrawImages() {
@@ -272,7 +310,7 @@ public final class PenTextView: UITextView, UITextViewDelegate {
         defer { applying = false }
         let range = selectedRange
         textStorage.beginEditing()
-        pictures.apply(rendered.images ?? [])
+        pictures.apply(rendered)
         textStorage.endEditing()
         selectedRange = range
         decorationWidth = nil
@@ -314,7 +352,10 @@ public final class PenTextView: UITextView, UITextViewDelegate {
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { photos.cancel() }
+        if window == nil {
+            pendingCopy = nil
+            photos.cancel()
+        }
         updateViewport()
     }
 

@@ -6,6 +6,8 @@ import {
 	type Position,
 	type TextSelection,
 } from "@input/pen-types";
+import { placeBlocksAtCaret, insertBlocks } from "./blockPlacement";
+import type { PendingBlock } from "../importerUtils";
 import { usesInlineTextSelection } from "../schema/fieldEditorCapabilities";
 import { isStandaloneDocument } from "../editor/documentSession";
 import { documentOrderedTextPoints } from "../selection/helpers";
@@ -88,25 +90,20 @@ function imageEditTarget(editor: Editor, { anchor, focus }: ImageRange) {
 			return null;
 	}
 	if (block.id === end.id && anchor.offset > focus.offset) return null;
+	let hasImage = block.type === "image";
 	if (block.id !== end.id) {
 		const covered = rangeBlocks(editor, { anchor, focus });
-		if (
-			!covered.length ||
-			covered.some((id) => {
-				const item = editor.getBlock(id);
-				return (
-					!item ||
-					editor.documentState.childrenOf(id).length > 0 ||
-					(item.type !== "image" &&
-						!usesInlineTextSelection(
-							editor.schema.resolve(item.type),
-						))
-				);
-			})
-		)
-			return null;
+		if (!covered.length) return null;
+		for (const id of covered) {
+			const item = editor.getBlock(id);
+			if (!item || editor.documentState.childrenOf(id).length > 0)
+				return null;
+			if (item.type === "image") hasImage = true;
+			else if (!usesInlineTextSelection(editor.schema.resolve(item.type)))
+				return null;
+		}
 	}
-	return block;
+	return { block, end, hasImage };
 }
 
 /** Capture before asynchronous file reads. Follow a caret, but never replace changed content. */
@@ -176,10 +173,26 @@ export function applyImageEdit(
 	input:
 		| { images: readonly ImageProps[] }
 		| { moveImage: string }
-		| { text: string },
+		| { text: string }
+		| { blocks: PendingBlock[] },
 ): boolean {
-	const block = imageEditTarget(editor, { anchor, focus });
-	if (!block) return false;
+	const target = imageEditTarget(editor, { anchor, focus });
+	if (!target) return false;
+	const { block, end, hasImage } = target;
+	if ("blocks" in input) {
+		if (!input.blocks.length || !hasImage) return false;
+		// Text endpoints need the intact range so the last pasted line joins the suffix.
+		const point =
+			block.type === "image" || end.type === "image"
+				? pasteAtImageEndpoint(editor, anchor, focus, input.blocks)
+				: placeBlocksAtCaret(editor, input.blocks, anchor, {
+						end: focus,
+						undoGroup: true,
+					});
+		if (!point) return false;
+		caret(editor, point.blockId, point.offset);
+		return true;
+	}
 	if ("text" in input) {
 		if (block.id === focus.blockId && block.type !== "image") return false;
 		return replaceImage(editor, anchor, focus, input.text);
@@ -369,6 +382,41 @@ function applyReplacement(editor: Editor, ops: DocumentOp[]) {
 		off();
 		editor.undoManager.stopCapturing();
 	}
+}
+
+function pasteAtImageEndpoint(
+	editor: Editor,
+	anchor: Point,
+	focus: Point,
+	blocks: PendingBlock[],
+) {
+	const single = anchor.blockId === focus.blockId;
+	const range = single ? null : trimSelection(editor, anchor, focus, "text");
+	if (!single && !range) return null;
+	const ops = range?.ops ?? [];
+	if (single && anchor.offset < focus.offset)
+		ops.push({ type: "delete-block", blockId: anchor.blockId });
+	const target = range?.left ?? range?.right;
+	if (target) {
+		if (ops.length) editor.apply(ops, { origin: "user", undoGroup: true });
+		return placeBlocksAtCaret(
+			editor,
+			blocks,
+			{ blockId: target, offset: range?.left ? anchor.offset : 0 },
+			{ undoGroup: !ops.length },
+		);
+	}
+	const position =
+		anchor.offset === 0
+			? { before: anchor.blockId }
+			: { after: anchor.blockId };
+	const placement = insertBlocks(editor, blocks, position);
+	if (
+		!placement.caret ||
+		!applyReplacement(editor, [...placement.ops, ...ops])
+	)
+		return null;
+	return placement.caret;
 }
 
 function replaceAcrossImage(

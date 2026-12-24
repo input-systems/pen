@@ -12,6 +12,10 @@ public struct PenSnapshot: Decodable, Sendable {
     let canRedo: Bool
     let cursors: [Cursor]
 
+    #if canImport(UIKit)
+    var clipboard: Clipboard?
+    var clipboardScope: String?
+    #endif
     var images: [Image]?
     struct Image: Decodable, Equatable, Sendable {
         let start: Int
@@ -46,6 +50,11 @@ public struct PenSnapshot: Decodable, Sendable {
         let textAlignment: String?
         let textColor: String?
         let backgroundColor: String?
+        struct Atom: Decodable, Equatable, Sendable {
+            let text: String
+            let label: String
+        }
+        let atom: Atom?
         let code: Bool?
         let link: String?
         let level: Int?

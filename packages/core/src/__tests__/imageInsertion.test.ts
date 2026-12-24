@@ -175,6 +175,33 @@ describe("image placement", () => {
 			focus: { blockId: id, offset: 2 },
 		});
 	});
+	it.each([
+		[1, "Yde"],
+		[3, "Y"],
+	] as const)(
+		"IOP9: pastes across an image through suffix offset %i",
+		async (offset, tail) => {
+			const { editor, id, contents } = await open();
+			editor.selectText(id, 2, 2);
+			expect(prepareImageInsertion(editor)?.(images)).toBe(true);
+			const last = editor.lastBlock()!.id;
+			const blocks = ["X", "Y"].map((content) => ({
+				type: "paragraph",
+				props: {},
+				content,
+			}));
+			const range = {
+				anchor: { blockId: id, offset: 1 },
+				focus: { blockId: last, offset },
+			};
+			expect(applyImageEdit(editor, range, { blocks })).toBe(true);
+			expect(contents()).toEqual(["aX", tail]);
+			expect(editor.selection).toMatchObject({
+				focus: { blockId: editor.lastBlock()!.id, offset: 1 },
+			});
+		},
+	);
+
 	it("N2: replaces a selected image and refuses a move over text", async () => {
 		const { editor, id, contents } = await open();
 		editor.selectText(id, 0, 0);
